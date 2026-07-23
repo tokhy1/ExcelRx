@@ -1,0 +1,986 @@
+# ExcelRx — 3-Week Implementation Task List
+
+> **Timeline:** 3 Weeks (21 Days)  
+> **Start Date:** TBD  
+> **Target Launch:** TBD + 21 days  
+> **Priority:** P0 = Must Have | P1 = Should Have | P2 = Nice to Have  
+> **Environment:** 🟢 **LOCAL DEVELOPMENT** — No AWS services. All cloud services have local replacements.
+
+> [!IMPORTANT]
+> **DEVELOPMENT MODE ONLY.** We are building everything locally using Docker Compose. AWS (EC2, RDS, S3, SES, Route 53) will be used for production later but is NOT part of this 3-week sprint. The goal is a working local demo to show the client.
+
+---
+
+## Timeline Overview
+
+```mermaid
+gantt
+    title ExcelRx 3-Week Sprint Plan
+    dateFormat  YYYY-MM-DD
+    axisFormat  %d %b
+
+    section Phase 1 - Foundation
+    Monorepo & DevOps Setup       :a1, 2026-07-28, 2d
+    Database & Auth               :a2, after a1, 3d
+    Pre-Launch Lock Screen        :a3, after a1, 1d
+
+    section Phase 2 - Core Platform
+    Product Catalog & CMS         :b1, 2026-08-01, 3d
+    Questionnaire Engine          :b2, after b1, 2d
+    Consultation Flow             :b3, after b1, 2d
+
+    section Phase 3 - Commerce
+    Stripe & Checkout             :c1, 2026-08-06, 3d
+    Admin Panel                   :c2, 2026-08-06, 3d
+    User Dashboard                :c3, after c1, 2d
+
+    section Phase 4 - Polish
+    UI/UX & Responsive            :d1, 2026-08-11, 2d
+    SEO & Performance             :d2, 2026-08-11, 2d
+    Security Hardening            :d3, after d1, 2d
+    Compliance                    :d4, after d1, 1d
+
+    section Phase 5 - Launch
+    Testing & QA                  :e1, 2026-08-14, 2d
+    Staging & UAT                 :e2, after e1, 1d
+    Production Deploy             :e3, after e2, 1d
+```
+
+---
+
+## Recommended Tech Stack
+
+| Layer | Technology |
+| :--- | :--- |
+| **Frontend** | Next.js (App Router), React, Zustand, Zod |
+| **Backend** | NestJS (Modular Monolith) |
+| **Database & ORM** | PostgreSQL (Docker), Drizzle ORM |
+| **Auth** | NextAuth.js (Auth.js) + Argon2id |
+| **CMS** | Payload CMS |
+| **Payments** | Stripe Elements + Webhooks (test mode) |
+| **Email** | MailHog (dev) → AWS SES (prod) |
+| **Storage** | MinIO (dev) → AWS S3 (prod) |
+| **Search** | PostgreSQL Full-Text Search |
+| **Analytics** | PostHog (self-hostable) |
+| **Monitoring** | Sentry |
+| **Testing** | Vitest + Playwright |
+| **Infrastructure** | Docker Compose (dev) → AWS EC2 (prod) |
+| **CI/CD** | GitHub Actions |
+| **Monorepo** | Turborepo + pnpm |
+
+---
+
+## Development vs Production Service Mapping
+
+> [!IMPORTANT]
+> **Agents: USE THE DEV COLUMN.** All code must use environment variables so swapping to production is just a config change. Never hardcode AWS-specific logic.
+
+| Purpose | 🟢 Development (NOW) | 🔵 Production (LATER) | Env Variable |
+| :--- | :--- | :--- | :--- |
+| **Database** | PostgreSQL in Docker (port 5432) | AWS RDS PostgreSQL | `DATABASE_URL` |
+| **File Storage** | MinIO in Docker (port 9000, console 9001) | AWS S3 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` |
+| **Email** | MailHog in Docker (SMTP 1025, UI 8025) | AWS SES | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` |
+| **Compute** | `pnpm dev` / Docker Compose on localhost | AWS EC2 + Nginx | — |
+| **DNS** | `localhost:3000` (web), `localhost:4000` (api) | Route 53 → EC2 | `FRONTEND_URL`, `API_URL` |
+| **Payments** | Stripe test mode (`sk_test_...`, `pk_test_...`) | Stripe live mode | `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY` |
+| **SSL** | Not needed (HTTP localhost) | Certbot / Let's Encrypt | — |
+
+### Why This Approach?
+- **MinIO** is 100% S3-compatible. Same SDK (`@aws-sdk/client-s3`), same API. Zero code changes for prod.
+- **MailHog** catches all emails locally with a web UI at `http://localhost:8025`. No emails actually sent.
+- **Stripe test mode** provides full checkout simulation with test card numbers.
+- **Docker Compose** runs the entire stack with one command: `docker compose up`.
+
+---
+
+## System Architecture (Local Development)
+
+> [!IMPORTANT]
+> **Everything runs locally via Docker Compose.** No AWS, no cloud, no external infra. The goal is a fully working local environment to demo to the client.
+
+```mermaid
+graph TD
+    Client[Client Browser] --> NextJS
+    
+    subgraph "Docker Compose - localhost"
+        NextJS[Next.js :3000]
+        NestJS[NestJS API :4000]
+        Postgres[(PostgreSQL :5432)]
+        MinIO[MinIO S3 :9000]
+        MailHog[MailHog :8025]
+        
+        NextJS -.->|API Calls| NestJS
+        NestJS --> Postgres
+        NestJS --> MinIO
+        NestJS --> MailHog
+    end
+    
+    subgraph "External Services - Test Mode"
+        Stripe[Stripe Test API]
+        Sentry[Sentry]
+    end
+    
+    NestJS --> Stripe
+    NestJS --> Sentry
+```
+
+### Local Services via Docker Compose
+
+| Service | Image | Ports | Purpose |
+| :--- | :--- | :--- | :--- |
+| **PostgreSQL** | `postgres:16-alpine` | `5432` | Database (replaces AWS RDS) |
+| **MinIO** | `minio/minio:latest` | `9000` (API), `9001` (Console UI) | S3-compatible storage (replaces AWS S3) |
+| **MailHog** | `mailhog/mailhog:latest` | `1025` (SMTP), `8025` (Web UI) | Email catcher (replaces AWS SES) |
+
+### How to Access Locally
+
+| What | URL |
+| :--- | :--- |
+| Next.js Frontend | `http://localhost:3000` |
+| NestJS API | `http://localhost:4000/api/v1` |
+| Admin Panel | `http://localhost:3001` |
+| MinIO Console (file browser) | `http://localhost:9001` (user: `minioadmin` / pass: `minioadmin`) |
+| MailHog (see all emails) | `http://localhost:8025` |
+| PostgreSQL | `localhost:5432` (user: `postgres` / pass: `postgres` / db: `excelrx`) |
+
+---
+
+## Production Architecture (FUTURE — Not Part of This Sprint)
+
+> [!NOTE]
+> **This section is for reference only.** We will set up AWS when ready to go live. For now, focus 100% on local development.
+
+| # | AWS Service | Replaces Local | Est. $/mo |
+| :--- | :--- | :--- | :--- |
+| 1 | **EC2** (t3.medium) | Docker Compose on localhost | ~$30 |
+| 2 | **RDS** (db.t4g.micro) | PostgreSQL Docker container | ~$15 |
+| 3 | **S3** | MinIO Docker container | ~$2 |
+| 4 | **SES** | MailHog Docker container | ~$1 |
+| 5 | **Route 53** | localhost | ~$1 |
+| | **Total** | | **~$50/mo** |
+
+---
+
+## Monorepo Folder Structure
+
+```text
+excelrx/
+├── apps/
+│   ├── web/              # Next.js (User Frontend)
+│   ├── api/              # NestJS (Backend API)
+│   └── admin/            # Next.js (Admin Dashboard)
+├── packages/
+│   ├── ui/               # Shared React Components
+│   ├── config/           # ESLint, Prettier, TSConfig
+│   ├── database/         # Drizzle schema & migrations
+│   ├── types/            # Shared Zod schemas & TS types
+│   ├── utils/            # Formatters, constants, helpers
+│   └── email/            # React Email templates
+├── docker/
+│   └── docker-compose.dev.yml
+├── .github/workflows/ci.yml
+├── turbo.json
+├── pnpm-workspace.yaml
+└── package.json
+```
+
+```mermaid
+graph TD
+    subgraph "Apps"
+        Web[apps/web]
+        Admin[apps/admin]
+        API[apps/api]
+    end
+    subgraph "Packages"
+        UI[packages/ui]
+        Types[packages/types]
+        DB[packages/database]
+        Utils[packages/utils]
+        Email[packages/email]
+    end
+    Web --> UI
+    Web --> Types
+    Web --> Utils
+    Admin --> UI
+    Admin --> Types
+    API --> DB
+    API --> Types
+    API --> Utils
+    API --> Email
+```
+
+---
+
+## Complete Database ERD
+
+```mermaid
+erDiagram
+    users ||--o{ sessions : has
+    users ||--o{ refresh_tokens : owns
+    users ||--o{ email_verifications : has
+    users ||--o{ password_resets : has
+    users ||--o{ user_addresses : has
+    users ||--o{ user_devices : owns
+    users ||--o{ user_roles : assigned
+    roles ||--o{ user_roles : contains
+    roles ||--o{ role_permissions : grants
+    permissions ||--o{ role_permissions : included_in
+    users ||--o| doctors : is_a
+    users ||--o| pharmacists : is_a
+    users ||--o{ consultations : patient
+    doctors ||--o{ consultations : reviews
+    consultations ||--o| prescriptions : results_in
+    pharmacists ||--o{ prescriptions : dispenses
+    users ||--o| medical_history : has
+    questionnaire_templates ||--o{ questionnaire_questions : contains
+    consultations ||--o{ questionnaire_responses : includes
+    questionnaire_questions ||--o{ questionnaire_responses : answered_by
+    questionnaire_responses ||--o{ questionnaire_answer_audit : audited
+    categories ||--o{ products : categorizes
+    products ||--o{ product_variants : has
+    products ||--o{ product_images : shows
+    treatments ||--o{ products : treats_with
+    product_variants ||--o| inventory : tracked_by
+    users ||--o{ orders : places
+    orders ||--o{ order_items : contains
+    product_variants ||--o{ order_items : purchased_as
+    orders ||--o{ order_status_history : tracked
+    orders ||--o| payments : paid_via
+    payments ||--o{ refunds : has
+    orders ||--o| invoices : billed_as
+    coupons ||--o{ coupon_usage : used_in
+    orders ||--o{ coupon_usage : applies
+    cms_pages ||--o{ seo_metadata : describes
+    cms_menus ||--o{ cms_menu_items : has
+    cms_pages ||--o{ cms_versions : history
+    blog_categories ||--o{ blog_posts : groups
+    blog_posts ||--o{ blog_post_tags : has
+    blog_tags ||--o{ blog_post_tags : tags
+    users ||--o{ notifications : receives
+    users ||--o| notification_preferences : configures
+    users ||--o{ audit_logs : performs
+    users ||--o{ support_tickets : opens
+    users ||--o{ reviews : writes
+    products ||--o{ reviews : receives
+```
+
+---
+
+## Database Table Definitions
+
+> [!NOTE]
+> **Common patterns on ALL tables:**
+> - Primary Keys: `UUID v4` (prevents enumeration attacks)
+> - Timestamps: `created_at` (TIMESTAMPTZ, DEFAULT NOW()), `updated_at` (TIMESTAMPTZ, auto-updated)
+> - Soft Delete: `deleted_at` (TIMESTAMPTZ, nullable) where applicable
+> - Metadata: `metadata` (JSONB) for extensible key-value storage
+
+### Users & Auth Tables
+
+| Table | Key Columns | Indexes | Notes |
+| :--- | :--- | :--- | :--- |
+| **`users`** | `id` UUID PK, `email` VARCHAR(255) UNIQUE NOT NULL, `password_hash` VARCHAR(255), `first_name` VARCHAR(100), `last_name` VARCHAR(100), `phone` VARCHAR(20) UNIQUE, `date_of_birth` DATE, `gender` VARCHAR(50), `gp_details` JSONB, `nhs_number` VARCHAR(20) UNIQUE, `email_verified` BOOL DEFAULT false, `mfa_enabled` BOOL DEFAULT false, `mfa_secret` VARCHAR(255), `status` VARCHAR(50) DEFAULT 'active' | `idx_users_email` UNIQUE, `idx_users_phone`, `idx_users_nhs_number` | Core identity for patients, doctors, admins |
+| **`sessions`** | `id` UUID PK, `user_id` UUID FK→users, `token` VARCHAR(255) UNIQUE, `expires_at` TIMESTAMPTZ, `ip_address` INET, `user_agent` TEXT | `idx_sessions_token` | Active login sessions |
+| **`refresh_tokens`** | `id` UUID PK, `user_id` UUID FK→users, `token_hash` VARCHAR(255) UNIQUE, `family_id` UUID, `expires_at` TIMESTAMPTZ, `revoked_at` TIMESTAMPTZ | `idx_refresh_family` | Rotation + reuse detection |
+| **`email_verifications`** | `id` UUID PK, `user_id` UUID FK→users, `token_hash` VARCHAR(255), `expires_at` TIMESTAMPTZ, `verified_at` TIMESTAMPTZ | | 24-hour expiry |
+| **`password_resets`** | `id` UUID PK, `user_id` UUID FK→users, `token_hash` VARCHAR(255), `expires_at` TIMESTAMPTZ, `used_at` TIMESTAMPTZ | | 1-hour expiry |
+| **`user_addresses`** | `id` UUID PK, `user_id` UUID FK, `type` VARCHAR(20), `address_line_1`, `address_line_2`, `city`, `county`, `postcode`, `country` DEFAULT 'UK', `is_default` BOOL | `idx_user_addresses_user_id` | Shipping & billing |
+| **`user_devices`** | `id` UUID PK, `user_id` UUID FK, `device_id` VARCHAR(255), `name` TEXT, `ip_address` INET, `user_agent` TEXT, `is_trusted` BOOL, `last_used_at` TIMESTAMPTZ | | Suspicious login detection |
+
+### Roles & Permissions Tables
+
+| Table | Key Columns | Notes |
+| :--- | :--- | :--- |
+| **`roles`** | `id` UUID PK, `name` VARCHAR(50) UNIQUE, `description` TEXT, `is_system` BOOL | Seed: SuperAdmin, Admin, Doctor, Pharmacist, Support, User |
+| **`permissions`** | `id` UUID PK, `resource` VARCHAR(50), `action` VARCHAR(50), `description` TEXT — UNIQUE(`resource`,`action`) | e.g. `consultations:read`, `prescriptions:approve` |
+| **`role_permissions`** | `role_id` UUID FK, `permission_id` UUID FK — PK(`role_id`,`permission_id`) | Junction table |
+| **`user_roles`** | `user_id` UUID FK, `role_id` UUID FK, `assigned_by` UUID FK — PK(`user_id`,`role_id`) | Who assigned which role |
+
+### Medical Tables
+
+| Table | Key Columns | Indexes | Notes |
+| :--- | :--- | :--- | :--- |
+| **`doctors`** | `id` UUID PK, `user_id` UUID FK UNIQUE, `gmc_number` VARCHAR(50) UNIQUE NOT NULL, `specialties` JSONB, `bio` TEXT, `signature_image_url` VARCHAR(255), `verification_status` VARCHAR(50) | | GMC registered prescribers |
+| **`pharmacists`** | `id` UUID PK, `user_id` UUID FK UNIQUE, `gphc_number` VARCHAR(50) UNIQUE NOT NULL, `verification_status` VARCHAR(50) | | GPhC registered dispensers |
+| **`consultations`** | `id` UUID PK, `patient_id` UUID FK→users, `doctor_id` UUID FK→doctors (nullable), `treatment_id` UUID FK→treatments, `status` VARCHAR(50), `clinical_notes` TEXT, `rejection_reason` TEXT | `idx_consultations_patient`, `idx_consultations_status` | Status: pending, reviewing, approved, rejected, info_required |
+| **`prescriptions`** | `id` UUID PK, `consultation_id` UUID FK, `doctor_id` UUID FK, `pharmacist_id` UUID FK (nullable), `status` VARCHAR(50), `valid_until` DATE, `issued_at` TIMESTAMPTZ, `dispensed_at` TIMESTAMPTZ, `pdf_url` VARCHAR(255) | | Status: issued, dispensed, cancelled |
+| **`medical_history`** | `id` UUID PK, `user_id` UUID FK UNIQUE, `conditions` JSONB, `allergies` JSONB, `current_medications` JSONB | | Read-only for patients |
+
+### Questionnaire Tables
+
+| Table | Key Columns | Notes |
+| :--- | :--- | :--- |
+| **`questionnaire_templates`** | `id` UUID PK, `treatment_id` UUID FK, `title` VARCHAR(255), `version` INT, `is_active` BOOL | Versioned per treatment |
+| **`questionnaire_questions`** | `id` UUID PK, `template_id` UUID FK, `question_text` TEXT, `type` VARCHAR(50), `options` JSONB, `is_required` BOOL, `order_index` INT, `flag_rules` JSONB | Types: single_choice, multiple_choice, text, boolean. flag_rules = auto-reject logic |
+| **`questionnaire_responses`** | `id` UUID PK, `consultation_id` UUID FK, `question_id` UUID FK, `answer_value` JSONB, `is_flagged` BOOL | Linked to consultation |
+| **`questionnaire_answer_audit`** | `id` UUID PK, `response_id` UUID FK, `old_value` JSONB, `new_value` JSONB, `changed_by` UUID FK→users, `ip_address` INET, `user_agent` TEXT, `action_type` VARCHAR(50), `changed_at` TIMESTAMPTZ | **Append-only.** action_type: INITIAL_SUBMIT, REVISION_DURING_DRAFT, REVISION_AFTER_REJECTION |
+
+### Products & Catalog Tables
+
+| Table | Key Columns | Notes |
+| :--- | :--- | :--- |
+| **`categories`** | `id` UUID PK, `name` VARCHAR(255), `slug` VARCHAR(255) UNIQUE, `parent_id` UUID FK (self-ref), `order_index` INT | Nested categories |
+| **`products`** | `id` UUID PK, `name` VARCHAR(255) NOT NULL, `slug` VARCHAR(255) UNIQUE, `description` TEXT, `is_prescription_only` BOOL DEFAULT false, `category_id` UUID FK, `status` VARCHAR(50) | Status: active, draft, archived |
+| **`product_variants`** | `id` UUID PK, `product_id` UUID FK, `sku` VARCHAR(100) UNIQUE, `strength` VARCHAR(100), `pack_size` VARCHAR(100), `price` DECIMAL(10,2), `compare_at_price` DECIMAL(10,2), `status` VARCHAR(50) | Price in GBP |
+| **`product_images`** | `id` UUID PK, `product_id` UUID FK, `url` VARCHAR(255), `alt_text` VARCHAR(255), `order_index` INT | S3 URLs |
+| **`treatments`** | `id` UUID PK, `name` VARCHAR(255), `slug` VARCHAR(255) UNIQUE, `description` TEXT, `category_id` UUID FK, `status` VARCHAR(50) | Condition → product mapping |
+| **`inventory`** | `id` UUID PK, `variant_id` UUID FK UNIQUE, `quantity` INT DEFAULT 0, `low_stock_threshold` INT DEFAULT 10 | Stock tracking |
+
+### Orders & Payments Tables
+
+| Table | Key Columns | Notes |
+| :--- | :--- | :--- |
+| **`orders`** | `id` UUID PK, `order_number` VARCHAR(50) UNIQUE, `user_id` UUID FK, `consultation_id` UUID FK (nullable), `status` VARCHAR(50), `subtotal` DECIMAL(10,2), `shipping_fee` DECIMAL(10,2), `discount_total` DECIMAL(10,2), `total` DECIMAL(10,2), `shipping_address_id` UUID FK, `billing_address_id` UUID FK | See order state machine below |
+| **`order_items`** | `id` UUID PK, `order_id` UUID FK, `variant_id` UUID FK, `quantity` INT, `unit_price` DECIMAL(10,2), `total_price` DECIMAL(10,2) | Line items |
+| **`order_status_history`** | `id` UUID PK, `order_id` UUID FK, `from_status` VARCHAR(50), `to_status` VARCHAR(50), `changed_by` UUID FK, `note` TEXT | Full status audit trail |
+| **`payments`** | `id` UUID PK, `order_id` UUID FK, `stripe_payment_intent_id` VARCHAR(255) UNIQUE, `stripe_charge_id` VARCHAR(255), `amount` DECIMAL(10,2), `currency` VARCHAR(3) DEFAULT 'GBP', `status` VARCHAR(50) | Status: requires_payment_method, processing, succeeded, failed |
+| **`refunds`** | `id` UUID PK, `payment_id` UUID FK, `stripe_refund_id` VARCHAR(255) UNIQUE, `amount` DECIMAL(10,2), `reason` TEXT, `status` VARCHAR(50) | Full or partial |
+| **`invoices`** | `id` UUID PK, `order_id` UUID FK UNIQUE, `invoice_number` VARCHAR(100) UNIQUE, `pdf_url` VARCHAR(255), `issued_at` TIMESTAMPTZ | Stored in S3 |
+| **`coupons`** | `id` UUID PK, `code` VARCHAR(50) UNIQUE, `type` VARCHAR(20), `value` DECIMAL(10,2), `min_order` DECIMAL(10,2), `max_uses` INT, `expires_at` TIMESTAMPTZ, `is_active` BOOL | Types: percentage, fixed_amount |
+| **`coupon_usage`** | `id` UUID PK, `coupon_id` UUID FK, `order_id` UUID FK, `user_id` UUID FK | Prevents duplicate usage |
+
+### CMS & Blog Tables
+
+| Table | Key Columns | Notes |
+| :--- | :--- | :--- |
+| **`cms_pages`** | `id` UUID PK, `title` VARCHAR(255), `slug` VARCHAR(255) UNIQUE, `content` JSONB, `status` VARCHAR(50), `published_at` TIMESTAMPTZ | Payload CMS managed |
+| **`cms_blocks`** | `id` UUID PK, `page_id` UUID FK, `type` VARCHAR(100), `data` JSONB, `order_index` INT | Hero, FAQ, Testimonials, etc. |
+| **`cms_menus`** | `id` UUID PK, `identifier` VARCHAR(100) UNIQUE, `name` VARCHAR(255) | e.g. main_nav, footer |
+| **`cms_menu_items`** | `id` UUID PK, `menu_id` UUID FK, `label` VARCHAR(255), `url` VARCHAR(255), `parent_id` UUID FK, `order_index` INT | Nested menu items |
+| **`cms_media`** | `id` UUID PK, `filename` VARCHAR(255), `url` VARCHAR(255), `mime_type` VARCHAR(100), `size_bytes` INT, `alt_text` VARCHAR(255) | S3 media library |
+| **`cms_versions`** | `id` UUID PK, `page_id` UUID FK, `content` JSONB, `published_by` UUID FK, `version_number` INT | Rollback support |
+| **`seo_metadata`** | `id` UUID PK, `entity_type` VARCHAR(50), `entity_id` UUID, `title` VARCHAR(255), `description` TEXT, `canonical_url` VARCHAR(255), `og_image_url` VARCHAR(255) | Polymorphic: pages, posts, products |
+| **`blog_posts`** | `id` UUID PK, `title` VARCHAR(255), `slug` VARCHAR(255) UNIQUE, `content` JSONB, `excerpt` TEXT, `author_id` UUID FK, `category_id` UUID FK, `status` VARCHAR(50), `published_at` TIMESTAMPTZ, `reading_time_minutes` INT | Rich text via Payload |
+| **`blog_categories`** | `id` UUID PK, `name` VARCHAR(255), `slug` VARCHAR(255) UNIQUE | |
+| **`blog_tags`** | `id` UUID PK, `name` VARCHAR(100), `slug` VARCHAR(100) UNIQUE | |
+| **`blog_post_tags`** | `post_id` UUID FK, `tag_id` UUID FK — PK(`post_id`,`tag_id`) | Junction |
+
+### System Tables
+
+| Table | Key Columns | Notes |
+| :--- | :--- | :--- |
+| **`audit_logs`** | `id` UUID PK, `actor_id` UUID FK, `action` VARCHAR(100), `entity_type` VARCHAR(100), `entity_id` UUID, `old_data` JSONB, `new_data` JSONB, `ip_address` INET, `user_agent` TEXT, `created_at` TIMESTAMPTZ | **APPEND-ONLY. No updates/deletes.** |
+| **`notifications`** | `id` UUID PK, `user_id` UUID FK, `type` VARCHAR(50), `title` VARCHAR(255), `message` TEXT, `is_read` BOOL DEFAULT false, `link` VARCHAR(255) | In-app notifications |
+| **`notification_preferences`** | `id` UUID PK, `user_id` UUID FK UNIQUE, `email_orders` BOOL, `email_marketing` BOOL, `email_consultations` BOOL | Granular opt-in |
+| **`feature_flags`** | `id` UUID PK, `key` VARCHAR(100) UNIQUE, `enabled` BOOL, `description` TEXT | e.g. `is_public_launch` |
+| **`settings`** | `id` UUID PK, `key` VARCHAR(100) UNIQUE, `value` JSONB | System config |
+| **`api_keys`** | `id` UUID PK, `name` VARCHAR(100), `key_hash` VARCHAR(255), `permissions` JSONB, `expires_at` TIMESTAMPTZ | External API access |
+| **`waitlist_emails`** | `id` UUID PK, `email` VARCHAR(255) UNIQUE, `status` VARCHAR(20), `ip_address` INET, `verified_at` TIMESTAMPTZ | Pre-launch waitlist |
+| **`support_tickets`** | `id` UUID PK, `user_id` UUID FK, `subject` VARCHAR(255), `message` TEXT, `status` VARCHAR(50), `priority` VARCHAR(20) | |
+| **`reviews`** | `id` UUID PK, `user_id` UUID FK, `product_id` UUID FK, `rating` INT CHECK(1-5), `title` VARCHAR(255), `body` TEXT, `is_verified` BOOL, `status` VARCHAR(50) | Moderated reviews |
+
+---
+
+## RBAC Permission Matrix
+
+| Feature | Super Admin | Admin | Doctor | Pharmacist | Support | User |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Manage System Config | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Manage Users/Roles | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
+| View Medical History | ✅ | ❌ | ✅ | ✅ (Limited) | ❌ | ✅ (Self) |
+| Approve Prescriptions | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
+| Mark as Dispensed | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ |
+| View Orders | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ (Self) |
+| Refund Orders | ✅ | ✅ | ❌ | ❌ | ✅ (Partial) | ❌ |
+| Edit CMS Content | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
+| View Audit Logs | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Manage Feature Flags | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+
+---
+
+## API Endpoints Reference
+
+### Auth (`/api/v1/auth`)
+| Method | Path | Description | Auth |
+|--------|------|-------------|------|
+| `POST` | `/auth/register` | Create account | Public |
+| `POST` | `/auth/login` | Login + JWT | Public |
+| `POST` | `/auth/refresh` | Rotate tokens | Refresh Token |
+| `POST` | `/auth/logout` | Invalidate session | User |
+| `POST` | `/auth/verify-email` | Verify email token | Public |
+| `POST` | `/auth/forgot-password` | Request reset | Public |
+| `POST` | `/auth/reset-password` | Reset password | Public |
+| `POST` | `/auth/mfa/setup` | Enable 2FA | User |
+| `POST` | `/auth/mfa/verify` | Verify TOTP | User |
+
+### Users (`/api/v1/users`)
+| Method | Path | Description | Auth |
+|--------|------|-------------|------|
+| `GET` | `/users/me` | Current profile | User |
+| `PATCH` | `/users/me` | Update profile | User |
+| `GET` | `/users/me/addresses` | List addresses | User |
+| `POST` | `/users/me/addresses` | Add address | User |
+| `GET` | `/users/me/orders` | My orders | User |
+| `GET` | `/users/me/consultations` | My consultations | User |
+
+### Catalog (`/api/v1/catalog`)
+| Method | Path | Description | Auth |
+|--------|------|-------------|------|
+| `GET` | `/catalog/treatments` | List treatments | Public |
+| `GET` | `/catalog/treatments/:slug` | Treatment detail | Public |
+| `GET` | `/catalog/products` | Search products | Public |
+| `GET` | `/catalog/products/:slug` | Product detail | Public |
+| `GET` | `/catalog/categories` | List categories | Public |
+
+### Consultations (`/api/v1/consultations`)
+| Method | Path | Description | Auth |
+|--------|------|-------------|------|
+| `POST` | `/consultations` | Start consultation | User |
+| `GET` | `/consultations/:id` | Get status | User/Doctor |
+| `POST` | `/consultations/:id/questionnaire` | Submit answers | User |
+| `PATCH` | `/consultations/:id/review` | Doctor review | Doctor |
+
+### Orders (`/api/v1/orders`)
+| Method | Path | Description | Auth |
+|--------|------|-------------|------|
+| `POST` | `/orders/checkout` | Create order | User |
+| `GET` | `/orders` | List orders | User |
+| `GET` | `/orders/:id` | Order details | User |
+| `PATCH` | `/orders/:id/status` | Update status | Admin |
+
+### Payments (`/api/v1/payments`)
+| Method | Path | Description | Auth |
+|--------|------|-------------|------|
+| `POST` | `/payments/intent` | Create PaymentIntent | User |
+| `POST` | `/payments/webhook` | Stripe webhooks | Stripe Signature |
+
+### Admin (`/api/v1/admin`)
+| Method | Path | Description | Auth |
+|--------|------|-------------|------|
+| `GET` | `/admin/stats/dashboard` | KPI metrics | Admin |
+| `GET` | `/admin/users` | All users | Admin |
+| `GET` | `/admin/orders` | All orders | Admin |
+| `POST` | `/admin/products` | Create product | Admin |
+| `POST` | `/admin/refunds` | Issue refund | Admin |
+
+### Error Response Format (RFC 7807)
+```json
+{
+  "type": "https://api.excelrx.com/errors/validation-failed",
+  "title": "Validation Failed",
+  "status": 400,
+  "detail": "Patient must be 18 or older.",
+  "errors": [{ "field": "date_of_birth", "message": "Patient must be 18 or older." }]
+}
+```
+
+### Rate Limiting
+| Tier | Limit |
+|------|-------|
+| Public endpoints | 100 req/min |
+| Authenticated users | 300 req/min |
+| Sensitive (login, reset) | 10 req/min |
+
+---
+
+## Authentication Flows
+
+### Registration Flow
+```mermaid
+flowchart TD
+    A[User Submits Form] --> B{Zod Validation}
+    B -- Invalid --> C[Return Errors]
+    B -- Valid --> D{Email Exists?}
+    D -- Yes --> E[Generic Error - prevent enumeration]
+    D -- No --> F[Hash Password - Argon2id]
+    F --> G[Create User in DB]
+    G --> H[Generate Verification Token]
+    H --> I[Send Email via SES]
+    I --> J[Show Check Email Page]
+    K[Click Verify Link] --> L{Token Valid?}
+    L -- No --> M[Error / Resend]
+    L -- Yes --> N[Mark Verified → Redirect to Dashboard]
+```
+
+### Password Reset Flow
+```mermaid
+flowchart TD
+    A[Request Reset] --> B{Account Exists?}
+    B -- No --> C[Generic Success - prevent enumeration]
+    B -- Yes --> D[Generate Token + 1hr Expiry]
+    D --> E[Send Reset Email]
+    E --> C
+    F[Click Reset Link] --> G{Token Valid?}
+    G -- No --> H[Error / Resend]
+    G -- Yes --> I[Show Reset Form]
+    I --> J{Password Policy OK?}
+    J -- No --> K[Show Errors]
+    J -- Yes --> L{HaveIBeenPwned Check}
+    L -- Pwned --> M[Reject]
+    L -- Safe --> N[Hash + Update DB]
+    N --> O[Invalidate All Sessions]
+    O --> P[Redirect to Login]
+```
+
+---
+
+## Order State Machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending: Order Created
+    pending --> awaiting_review: Consultation Submitted
+    awaiting_review --> rejected: Doctor Denies
+    rejected --> [*]
+    awaiting_review --> approved: Doctor Approves
+    approved --> payment_pending: User Selects Meds
+    payment_pending --> paid: Stripe Success
+    payment_pending --> cancelled: User Aborts
+    paid --> processing: Sent to Pharmacy
+    processing --> dispensed: Pharmacist Confirms
+    dispensed --> shipped: Tracking Added
+    shipped --> delivered: Carrier Update
+    delivered --> completed: 14 Days Post-Delivery
+    paid --> refunded: Admin Action
+    processing --> refunded
+```
+
+### Stripe Webhook Events
+
+| Event | System Action |
+| :--- | :--- |
+| `payment_intent.succeeded` | Order → `paid`, trigger pharmacy, send email |
+| `payment_intent.payment_failed` | Order → `payment_failed`, notify user |
+| `charge.refunded` | Update order/invoice, record refund, notify user |
+| `invoice.payment_succeeded` | (Subscriptions) New order for renewal |
+| `invoice.payment_failed` | Suspend subscription, dunning emails |
+| `customer.subscription.deleted` | Mark cancelled in DB |
+
+---
+
+## Questionnaire Audit Flow
+
+```mermaid
+flowchart TD
+    A[Start Questionnaire] --> B[Present Question]
+    B --> C[User Selects Answer]
+    C --> D{Blocking Answer?}
+    D -- Yes --> E[Reject / Refer to GP]
+    D -- No --> F{More Questions?}
+    F -- Yes --> G[Next Question - conditional logic]
+    G --> C
+    F -- No --> H[Submit → Create Audit Log]
+```
+
+> [!WARNING]
+> **NOT a keylogger.** Only records answers on step transitions/submit. Legal basis: Article 9(2)(h) GDPR "Provision of Health Care" + CQC audit requirements. Retention: 8 years.
+
+---
+
+## Security Reference
+
+### OWASP Top 10 Mitigations
+
+| Vulnerability | Mitigation |
+| :--- | :--- |
+| A01: Broken Access Control | RBAC guards in NestJS, UUIDs (no auto-increment), default deny |
+| A02: Cryptographic Failures | TLS 1.3, AWS KMS at rest, HSTS, Secrets Manager |
+| A03: Injection | Drizzle ORM (parameterized), Zod validation, no shell exec |
+| A04: Insecure Design | Threat modeling, rate limiting, security reviews |
+| A05: Misconfiguration | IaC (Terraform), CSP headers, minimal Docker images |
+| A06: Vulnerable Components | Dependabot, Snyk, Trivy container scans |
+| A07: Auth Failures | Argon2id, MFA, brute force protection, HaveIBeenPwned |
+| A08: Integrity Failures | Signed commits, SRI, CI/CD verification |
+| A09: Logging Failures | Datadog + Sentry, CloudTrail, PII scrubbing |
+| A10: SSRF | Egress filtering on Fargate, URL validation |
+
+### Security Headers Checklist
+
+| Header | Value |
+| :--- | :--- |
+| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains; preload` |
+| `X-Frame-Options` | `DENY` |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` |
+| `Content-Security-Policy` | Strict script-src policy |
+| Cookie flags | `Secure; HttpOnly; SameSite=Strict` |
+
+### Password Hashing: Argon2id (Recommended over bcrypt)
+- Memory-hard → resistant to GPU/ASIC attacks
+- OWASP recommended
+- Config: `memoryCost: 65536, timeCost: 3, parallelism: 4`
+
+---
+
+## UK Compliance Matrix
+
+| Regulation | Requirement | Technical Implementation | Priority |
+| :--- | :--- | :--- | :--- |
+| **UK GDPR** | Explicit consent for data processing | Granular opt-in checkboxes (no pre-ticked), CMP | P0 |
+| **UK GDPR** | Data Subject Access Requests | Automated export/deletion endpoint | P1 |
+| **DPA 2018** | ICO registration, data flow mapping | Documented architecture | P0 |
+| **MHRA** | Registered to sell medicines | Display MHRA registration | P0 |
+| **GPhC** | Superintendent pharmacist, ID verification | Display GPhC logo + number, ID verification API | P0 |
+| **HMR 2012** | Valid prescription for POMs | Prescribing workflow gating | P0 |
+| **ASA/CAP** | No advertising of POMs | CMS restrictions on POM promotion | P0 |
+| **PECR** | Cookie opt-in | CMP blocking scripts until consent | P0 |
+| **Records** | Retention 2-30 years | Tiered S3 storage, lifecycle policies | P1 |
+| **Equality Act** | Accessibility | WCAG 2.2 AA, keyboard nav, screen readers | P1 |
+| **E-Commerce Regs** | Business transparency | Footer: VAT, Company No., GPhC No. | P0 |
+| **Consumer Contracts** | Medicines non-returnable | Checkout disclaimer | P0 |
+| **PCI DSS** | Card data security | Stripe Elements (SAQ A), TLS 1.2+ | P0 |
+
+### Data Retention Policy
+
+| Data Type | Retention | Action After |
+| :--- | :--- | :--- |
+| Prescription records | 2–8 years | Secure deletion |
+| Medical questionnaires | 8 years | Anonymize/purge |
+| User account data | Account lifetime + 2 years | Delete on DSAR |
+| Audit logs | 7 years | Archive |
+| Payment records | 6 years (HMRC) | Archive |
+
+---
+
+## CI/CD Pipeline
+
+```mermaid
+flowchart LR
+    Commit[Git Push] --> Lint[Lint & Type Check]
+    Commit --> Unit[Vitest Unit Tests]
+    Lint --> E2E[Playwright E2E]
+    Unit --> E2E
+    E2E --> Build[Docker Build & Push to ECR]
+    Build --> Scan[Trivy Security Scan]
+    Scan --> DeployStaging[Deploy to Staging]
+    DeployStaging --> UAT[Manual UAT / Approvals]
+    UAT --> DeployProd[Blue/Green Deploy to Prod]
+```
+
+---
+
+## UI/UX Design System Tokens
+
+### Color Palette
+| Token | Value | Usage |
+| :--- | :--- | :--- |
+| `--color-primary` | `#1a5c3a` (Deep Forest Green) | Buttons, links, headers |
+| `--color-primary-light` | `#2d8a5e` | Hover states |
+| `--color-secondary` | `#c4956a` (Warm Sand) | Accents, highlights |
+| `--color-accent` | `#c17c5a` (Terracotta) | CTAs, badges |
+| `--color-background` | `#faf8f5` (Warm White) | Page background |
+| `--color-surface` | `#ffffff` | Cards, modals |
+| `--color-text-primary` | `#1a1a1a` | Body text |
+| `--color-text-secondary` | `#5a5a5a` | Muted text |
+| `--color-error` | `#ef4444` | Errors, destructive |
+| `--color-success` | `#22c55e` | Success states |
+
+### Typography
+| Element | Font | Size | Weight |
+| :--- | :--- | :--- | :--- |
+| Body | Inter | 16px | 400 |
+| H1 (Marketing) | Playfair Display | 48px | 700 |
+| H2 | Inter | 32px | 600 |
+| H3 | Inter | 24px | 600 |
+| Small/Caption | Inter | 14px | 400 |
+| Button | Inter | 16px | 500 |
+
+### Spacing Scale (4px base)
+`4, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80`
+
+### Responsive Breakpoints (Mobile First)
+`375px → 768px → 1024px → 1280px → 1440px`
+
+---
+
+# PHASE 1: FOUNDATION (Days 1–5)
+
+> [!IMPORTANT]
+> This phase sets up the entire project infrastructure. Nothing else can proceed until this is complete.
+
+## Day 1–2: Monorepo, DevOps & Local Infrastructure
+
+- [ ] **P0** — Initialize Turborepo monorepo with pnpm workspaces
+- [ ] **P0** — Create `apps/web` (Next.js App Router, port 3000)
+- [ ] **P0** — Create `apps/api` (NestJS, port 4000)
+- [ ] **P0** — Create `apps/admin` (Next.js, port 3001)
+- [ ] **P0** — Create shared packages (`ui`, `types`, `database`, `config`, `utils`, `email`)
+- [ ] **P0** — Configure `turbo.json` pipeline (build, dev, lint, test)
+- [ ] **P0** — Setup ESLint + Prettier shared config
+- [ ] **P0** — Setup TypeScript shared tsconfig
+- [ ] **P0** — Create `docker-compose.yml` with local dev services:
+  - [ ] PostgreSQL 16 (port 5432, db: `excelrx`, user: `postgres`)
+  - [ ] MinIO (port 9000 API, port 9001 console, bucket: `excelrx-media`)
+  - [ ] MailHog (port 1025 SMTP, port 8025 web UI)
+- [ ] **P0** — Create `.env.local` with all local service connection strings
+- [ ] **P0** — Verify `docker compose up` starts all services and they are accessible
+- [ ] **P1** — Setup GitHub Actions CI pipeline (lint → type-check → test → build)
+
+## Day 3–5: Database Schema & Authentication
+
+- [ ] **P0** — Install & configure Drizzle ORM in `packages/database`
+- [ ] **P0** — Create all **Users & Auth** tables (users, sessions, refresh_tokens, email_verifications, password_resets, user_addresses, user_devices)
+- [ ] **P0** — Create all **Roles & Permissions** tables (roles, permissions, role_permissions, user_roles)
+- [ ] **P0** — Create `audit_logs` table (append-only)
+- [ ] **P0** — Seed roles (SuperAdmin, Admin, Doctor, Pharmacist, Support, User)
+- [ ] **P0** — Run initial Drizzle migration
+- [ ] **P0** — Configure NextAuth.js with Drizzle adapter
+- [ ] **P0** — Implement registration endpoint with Argon2id hashing
+- [ ] **P0** — Implement email verification flow (token → MailHog in dev → verify)
+- [ ] **P0** — Implement login endpoint with device tracking
+- [ ] **P0** — Implement JWT + refresh token rotation (hybrid auth)
+- [ ] **P0** — Implement password reset flow (request → MailHog in dev → reset)
+- [ ] **P1** — Implement brute force protection (progressive delays, lockout)
+- [ ] **P1** — Implement RBAC guards in NestJS
+- [ ] **P2** — Implement MFA (TOTP) setup & verification
+
+## Day 3: Pre-Launch Lock Screen
+
+- [ ] **P0** — Build "Under Construction" landing page
+- [ ] **P0** — Email capture form with Zod validation
+- [ ] **P0** — Create `waitlist_emails` table
+- [ ] **P0** — Double opt-in flow (submit → MailHog in dev → confirm)
+- [ ] **P0** — Feature flag: `is_public_launch` middleware gate
+- [ ] **P1** — PostHog analytics on lock screen
+- [ ] **P2** — Optional countdown timer
+
+---
+
+# PHASE 2: CORE PLATFORM (Days 6–10)
+
+## Day 6–8: Product Catalog, CMS & Content
+
+- [ ] **P0** — Create all **Product & Catalog** tables (categories, products, product_variants, product_images, treatments, inventory)
+- [ ] **P0** — Build product catalog REST API (treatments, products, search, filters)
+- [ ] **P0** — Build product listing page (Next.js SSR)
+- [ ] **P0** — Build product detail page (Next.js SSR)
+- [ ] **P0** — Install & configure Payload CMS (PostgreSQL adapter, MinIO for media)
+- [ ] **P0** — Create Payload collections: Pages, BlogPosts, Media, Questionnaires
+- [ ] **P0** — Build CMS content rendering in Next.js
+- [ ] **P1** — Reusable content blocks (Hero, FAQ, Testimonials)
+- [ ] **P1** — Menu management in Payload
+- [ ] **P1** — Publishing workflow (Draft → Review → Published)
+
+## Day 9–10: Questionnaire Engine & Consultation Flow
+
+- [ ] **P0** — Create all **Questionnaire** tables (templates, questions, responses, answer_audit)
+- [ ] **P0** — Create all **Medical** tables (doctors, pharmacists, consultations, prescriptions, medical_history)
+- [ ] **P0** — Build questionnaire API endpoints
+- [ ] **P0** — Build dynamic questionnaire UI (single-question screens, progress bar, conditional logic)
+- [ ] **P0** — Implement blocking logic (flag dangerous answers → reject/refer)
+- [ ] **P0** — Implement answer audit trail (revisions on step transitions only)
+- [ ] **P0** — Build consultation review API for doctors
+- [ ] **P1** — Build doctor review dashboard (pending queue, approve/reject)
+
+---
+
+# PHASE 3: COMMERCE & ADMIN (Days 8–13)
+
+## Day 8–10: Stripe Integration & Checkout
+
+- [ ] **P0** — Create all **Orders & Payments** tables (orders, order_items, order_status_history, payments, refunds, invoices, coupons, coupon_usage)
+- [ ] **P0** — Configure Stripe SDK & API keys
+- [ ] **P0** — Implement `POST /payments/intent` (create PaymentIntent)
+- [ ] **P0** — Build checkout page with Stripe Elements
+- [ ] **P0** — Implement Stripe webhook endpoint with signature verification
+- [ ] **P0** — Handle `payment_intent.succeeded` → order to `paid`
+- [ ] **P0** — Handle `payment_intent.payment_failed` → notify user
+- [ ] **P0** — Handle `charge.refunded` → update order status
+- [ ] **P0** — Implement webhook idempotency (deduplicate by event ID)
+- [ ] **P0** — Implement order state machine (see diagram above)
+- [ ] **P1** — Refund flow (full & partial) via Admin Panel
+- [ ] **P1** — VAT handling (0% prescriptions, 20% OTC)
+- [ ] **P1** — Invoice PDF generation → S3
+- [ ] **P2** — Subscription support via Stripe Billing
+
+## Day 11–13: Admin Panel
+
+- [ ] **P0** — Build admin layout with sidebar navigation
+- [ ] **P0** — Dashboard KPIs (orders today, revenue, pending consultations)
+- [ ] **P0** — Order management (list, filter, search, update status, refund)
+- [ ] **P0** — User management (list, search, view audit log)
+- [ ] **P0** — Clinical review queue for doctors (approve/reject/request-info)
+- [ ] **P0** — Pharmacy dispensing queue (mark dispensed)
+- [ ] **P0** — Product management CRUD
+- [ ] **P1** — Coupon management CRUD
+- [ ] **P1** — Audit log viewer (searchable timeline)
+- [ ] **P1** — Feature flags management
+- [ ] **P1** — Waitlist management (view, export CSV)
+- [ ] **P2** — Support tickets viewer
+- [ ] **P2** — System health dashboard
+
+## Day 12–13: User Dashboard
+
+- [ ] **P0** — Dashboard layout with sidebar
+- [ ] **P0** — Overview (recent orders, active prescriptions, quick re-order)
+- [ ] **P0** — Profile & settings (edit details, change password, 2FA)
+- [ ] **P0** — Orders page (history, tracking, download invoices)
+- [ ] **P0** — Consultations page (history, doctor feedback)
+- [ ] **P0** — Addresses management
+- [ ] **P1** — Subscriptions (manage, pause/cancel)
+- [ ] **P1** — Medical history (read-only)
+- [ ] **P1** — Saved payment methods (Stripe Elements)
+- [ ] **P2** — Notification preferences
+- [ ] **P2** — Secure messaging
+
+---
+
+# PHASE 4: POLISH & COMPLIANCE (Days 11–16)
+
+## Day 11–12: UI/UX & Responsive Design
+
+- [ ] **P0** — Implement design system tokens (colors, typography, spacing — see table above)
+- [ ] **P0** — Build shared UI components in `packages/ui` (Button, Input, Card, Modal, Badge, Alert, Skeleton)
+- [ ] **P0** — Apply design system across all pages
+- [ ] **P0** — Mobile-first responsive layouts (375 → 768 → 1024 → 1280 → 1440)
+- [ ] **P0** — Micro-animations (hover effects, page transitions, modal reveals)
+- [ ] **P0** — Trust signals (GPhC badge, Trustpilot widget, secure checkout badges)
+- [ ] **P1** — Google Fonts (Inter + Playfair Display)
+- [ ] **P1** — Homepage with CMS sections (hero, features, testimonials, FAQ)
+- [ ] **P2** — Framer Motion page transitions
+
+## Day 11–12: SEO & Performance
+
+- [ ] **P0** — Dynamic `<title>` and `<meta description>` on all pages
+- [ ] **P0** — Schema.org JSON-LD: `MedicalOrganization`, `Product`, `FAQPage`, `BreadcrumbList`, `Article`
+- [ ] **P0** — Generate XML sitemap + `robots.txt`
+- [ ] **P0** — OpenGraph & Twitter card meta tags
+- [ ] **P0** — `next/image` with WebP/AVIF, responsive sizes, lazy loading
+- [ ] **P1** — Gzip/Brotli compression (production Nginx — skip in dev)
+- [ ] **P1** — Canonical URLs
+- [ ] **P1** — Internal linking on treatment/condition pages
+- [ ] **P1** — Core Web Vitals audit (LCP < 2.5s, FID < 100ms, CLS < 0.1)
+- [ ] **P2** — ISR for product/treatment pages
+
+## Day 13–14: Security Hardening
+
+- [ ] **P0** — Configure all security headers in Next.js config (see checklist above)
+- [ ] **P0** — Set cookie flags: `HttpOnly; SameSite=Strict` (`Secure` flag only in prod)
+- [ ] **P0** — CSRF protection on all mutating endpoints
+- [ ] **P0** — Rate limiting via NestJS ThrottlerModule (in-memory)
+- [ ] **P0** — All secrets in `.env.local` (gitignored)
+- [ ] **P0** — Zod validation on all inputs (client + server)
+- [ ] **P1** — File upload validation (MIME magic numbers, size limits)
+- [ ] **P1** — Dependabot for dependency updates
+- [ ] **P1** — OWASP ZAP baseline scan
+- [ ] **P2** — ClamAV virus scanning for uploads
+
+## Day 14: Compliance
+
+- [ ] **P0** — Cookie consent banner (PECR: block scripts until opt-in)
+- [ ] **P0** — GPhC registration number in header/footer
+- [ ] **P0** — MHRA registration details displayed
+- [ ] **P0** — Company info in footer (address, company no., VAT no., email)
+- [ ] **P0** — Medicines non-returnable disclaimer at checkout
+- [ ] **P0** — Granular consent checkboxes (data processing, GP sharing, marketing — NO pre-ticked)
+- [ ] **P0** — Privacy Policy page (CMS-managed)
+- [ ] **P0** — Terms & Conditions page (CMS-managed)
+- [ ] **P0** — Cookie Policy page (CMS-managed)
+- [ ] **P1** — DSAR tools (data export endpoint in user dashboard)
+- [ ] **P1** — Data retention policies (S3 lifecycle rules, DB soft-delete)
+- [ ] **P2** — WCAG 2.2 AA audit (keyboard nav, ARIA, screen readers)
+
+---
+
+# PHASE 5: POLISH & CLIENT DEMO (Days 15–21)
+
+## Day 15–16: Testing & QA
+
+- [ ] **P0** — Unit tests: auth flows (Vitest, 80%+ coverage)
+- [ ] **P0** — Unit tests: order state machine
+- [ ] **P0** — Unit tests: payment webhook processing
+- [ ] **P0** — Integration tests: API endpoints (Supertest)
+- [ ] **P0** — E2E tests (Playwright):
+  - [ ] Registration → Email verify (check MailHog) → Login
+  - [ ] Consultation → Questionnaire → Doctor review
+  - [ ] Product → Checkout → Stripe test payment → Confirmation
+  - [ ] Admin login → Order management → Refund
+- [ ] **P1** — Accessibility tests (axe-core, Lighthouse CI)
+- [ ] **P1** — Visual regression (Playwright screenshots)
+
+## Day 17–18: Blog System & Observability
+
+- [ ] **P1** — Payload CMS blog collections (Posts, Categories, Tags, Authors)
+- [ ] **P1** — Blog listing page (SSR, paginated)
+- [ ] **P1** — Blog post page (rich text, reading time, related posts)
+- [ ] **P1** — Blog SEO (Article schema, canonical, OG tags)
+- [ ] **P0** — Sentry error tracking (frontend + backend, PII scrubbing)
+- [ ] **P0** — Health check endpoints (`/health`, `/ready`)
+- [ ] **P0** — Structured JSON logging in NestJS
+- [ ] **P2** — RSS feed generation
+
+## Day 19–20: Local Demo Prep & Seed Data
+
+- [ ] **P0** — Create comprehensive database seed script:
+  - [ ] Sample users (patient, doctor, pharmacist, admin accounts)
+  - [ ] Sample products & treatments with images (uploaded to MinIO)
+  - [ ] Sample categories
+  - [ ] Sample completed consultations & orders (various statuses)
+  - [ ] Sample questionnaire templates
+  - [ ] Sample blog posts & CMS pages
+- [ ] **P0** — Verify all flows work end-to-end on localhost:
+  - [ ] Full user registration → verify email in MailHog → login
+  - [ ] Browse products → start consultation → complete questionnaire
+  - [ ] Doctor dashboard → approve consultation
+  - [ ] Checkout → Stripe test card `4242 4242 4242 4242` → payment success
+  - [ ] Admin panel → view orders → issue refund
+  - [ ] Upload product images → visible from MinIO → displayed on page
+  - [ ] Password reset → check reset email in MailHog
+- [ ] **P0** — Write `README.md` with setup instructions:
+  - [ ] Prerequisites (Node 22, pnpm, Docker)
+  - [ ] `docker compose up` → `pnpm install` → `pnpm db:migrate` → `pnpm db:seed` → `pnpm dev`
+  - [ ] List of local URLs (web, api, admin, MinIO console, MailHog)
+  - [ ] Test credentials for each role
+- [ ] **P0** — Fix any bugs found during end-to-end testing
+
+## Day 21: 🎯 CLIENT DEMO
+
+- [ ] **P0** — Clean up seed data (realistic product names, descriptions, prices)
+- [ ] **P0** — Final UI polish pass (spacing, colors, animations)
+- [ ] **P0** — Verify all pages are responsive (mobile + desktop)
+- [ ] **P0** — Prepare demo script / walkthrough for client:
+  - [ ] Patient journey: browse → consult → checkout → order tracking
+  - [ ] Doctor journey: review queue → approve → prescribe
+  - [ ] Admin journey: dashboard KPIs → order management → CMS
+- [ ] **P0** — Run `docker compose up` + `pnpm dev` → confirm everything starts cleanly
+- [ ] **P0** — 🎉 **DEMO READY**
+
+---
+
+## FUTURE: Production Deployment (Post-Demo)
+
+> [!NOTE]
+> **These tasks happen AFTER the client approves the demo.** Not part of the 3-week sprint.
+
+- [ ] Launch EC2 instance (t3.medium, eu-west-2)
+- [ ] Assign Elastic IP
+- [ ] Install Docker + Docker Compose on EC2
+- [ ] Install Nginx + Certbot (SSL)
+- [ ] Create RDS PostgreSQL instance
+- [ ] Create S3 bucket (replace MinIO)
+- [ ] Configure SES (verify domain, request production access)
+- [ ] Setup Route 53 → point to EC2 Elastic IP
+- [ ] Configure security groups (ports 80, 443, 22 only)
+- [ ] Swap `.env` to production values
+- [ ] Deploy via SSH + `docker compose up -d`
+- [ ] Flip `is_public_launch` = `true`
+- [ ] 🚀 **GO LIVE**
+
+---
+
+## Risk Analysis
+
+| Risk | Likelihood | Impact | Mitigation |
+| :--- | :--- | :--- | :--- |
+| Regulatory delay (MHRA/GPhC) | Medium | High | Engage compliance consultants in Phase 1 |
+| Performance bottlenecks | Low | Medium | Caching early, load test in Phase 5 |
+| Scope creep | High | Medium | Strict phase milestones, defer P2 to v1.1 |
+| Key personnel loss | Low | High | Document everything, pair programming |
+| Third-party API changes | Low | Medium | Abstract behind service interfaces |
+
+---
+
+## Progress Summary
+
+| Phase | Tasks | Status |
+| :--- | :--- | :--- |
+| **Phase 1** — Foundation | ~45 tasks | ⬜ Not Started |
+| **Phase 2** — Core Platform | ~25 tasks | ⬜ Not Started |
+| **Phase 3** — Commerce & Admin | ~35 tasks | ⬜ Not Started |
+| **Phase 4** — Polish & Compliance | ~30 tasks | ⬜ Not Started |
+| **Phase 5** — Launch Prep | ~30 tasks | ⬜ Not Started |
+| **TOTAL** | **~165 tasks** | **0% Complete** |
+
+> [!WARNING]
+> **3-week timeline is aggressive.** Assumes 3–5 experienced developers working full-time, designs ready upfront, and no major blockers. P2 tasks can be deferred to v1.1 if needed.
