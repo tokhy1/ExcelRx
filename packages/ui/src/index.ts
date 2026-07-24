@@ -1,0 +1,1 @@
+export const UI_PACKAGE = "@excelrx/ui" as const;

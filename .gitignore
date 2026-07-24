@@ -1,0 +1,43 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+.turbo/
+.next/
+dist/
+out/
+build/
+*.tsbuildinfo
+
+# Compiled JS in source (NestJS traces)
+apps/api/src/**/*.js
+apps/api/src/**/*.js.map
+apps/api/src/**/*.d.ts
+apps/api/src/**/*.d.ts.map
+
+# Env files
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Misc
+.tmp/
+coverage/
+.nyc_output/
+.idea/
+.vscode/settings.json
+
+# Next.js
+next-env.d.ts
+
+# Docker volumes
+docker/data/
+docker/docker/data/

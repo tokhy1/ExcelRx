@@ -1,0 +1,1 @@
+export const EMAIL_PACKAGE = "@excelrx/email" as const;
