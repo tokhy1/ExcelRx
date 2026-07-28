@@ -691,39 +691,38 @@ flowchart LR
 
 ## Day 1–2: Monorepo, DevOps & Local Infrastructure
 
-- [ ] **P0** — Initialize Turborepo monorepo with pnpm workspaces
-- [ ] **P0** — Create `apps/web` (Next.js App Router, port 3000)
-- [ ] **P0** — Create `apps/api` (NestJS, port 4000)
-- [ ] **P0** — Create `apps/admin` (Next.js, port 3001)
-- [ ] **P0** — Create shared packages (`ui`, `types`, `database`, `config`, `utils`, `email`)
-- [ ] **P0** — Configure `turbo.json` pipeline (build, dev, lint, test)
-- [ ] **P0** — Setup ESLint + Prettier shared config
-- [ ] **P0** — Setup TypeScript shared tsconfig
-- [ ] **P0** — Create `docker-compose.yml` with local dev services:
-  - [ ] PostgreSQL 16 (port 5432, db: `excelrx`, user: `postgres`)
-  - [ ] MinIO (port 9000 API, port 9001 console, bucket: `excelrx-media`)
-  - [ ] MailHog (port 1025 SMTP, port 8025 web UI)
-- [ ] **P0** — Create `.env.local` with all local service connection strings
-- [ ] **P0** — Verify `docker compose up` starts all services and they are accessible
-- [ ] **P1** — Setup GitHub Actions CI pipeline (lint → type-check → test → build)
+- [x] **P0** — Initialize Turborepo monorepo with pnpm workspaces
+- [x] **P0** — Create `apps/web` (Next.js App Router, port 3000)
+- [x] **P0** — Create `apps/api` (NestJS, port 4000)
+- [x] **P0** — Create `apps/admin` (Next.js, port 3001)
+- [x] **P0** — Create shared packages (`ui`, `types`, `database`, `config`, `utils`, `email`)
+- [x] **P0** — Configure `turbo.json` pipeline (build, dev, lint, test)
+- [x] **P0** — Setup ESLint + Prettier shared config
+- [x] **P0** — Setup TypeScript shared tsconfig
+- [x] **P0** — Create `docker-compose.yml` with local dev services:
+  - [x] PostgreSQL 16 (port 5432, db: `excelrx`, user: `postgres`)
+  - [x] MinIO (port 9000 API, port 9001 console, bucket: `excelrx-media`)
+  - [x] MailHog (port 1025 SMTP, port 8025 web UI)
+- [x] **P0** — Create `.env.local` with all local service connection strings
+- [x] **P0** — Verify `docker compose up` starts all services and they are accessible
+- [x] **P1** — Setup GitHub Actions CI pipeline (lint → type-check → test → build)
 
 ## Day 3–5: Database Schema & Authentication
 
-- [ ] **P0** — Install & configure Drizzle ORM in `packages/database`
-- [ ] **P0** — Create all **Users & Auth** tables (users, sessions, refresh_tokens, email_verifications, password_resets, user_addresses, user_devices)
-- [ ] **P0** — Create all **Roles & Permissions** tables (roles, permissions, role_permissions, user_roles)
-- [ ] **P0** — Create `audit_logs` table (append-only)
-- [ ] **P0** — Seed roles (SuperAdmin, Admin, Doctor, Pharmacist, Support, User)
-- [ ] **P0** — Run initial Drizzle migration
-- [ ] **P0** — Configure NextAuth.js with Drizzle adapter
-- [ ] **P0** — Implement registration endpoint with Argon2id hashing
-- [ ] **P0** — Implement email verification flow (token → MailHog in dev → verify)
-- [ ] **P0** — Implement login endpoint with device tracking
-- [ ] **P0** — Implement JWT + refresh token rotation (hybrid auth)
-- [ ] **P0** — Implement password reset flow (request → MailHog in dev → reset)
-- [ ] **P1** — Implement brute force protection (progressive delays, lockout)
-- [ ] **P1** — Implement RBAC guards in NestJS
-- [ ] **P2** — Implement MFA (TOTP) setup & verification
+- [x] **P0** — Install & configure Drizzle ORM in `packages/database`
+- [x] **P0** — Create all **Users & Auth** tables (users, sessions, refresh_tokens, email_verifications, password_resets, user_addresses, user_devices)
+- [x] **P0** — Create all **Roles & Permissions** tables (roles, permissions, role_permissions, user_roles)
+- [x] **P0** — Create `audit_logs` table (append-only)
+- [x] **P0** — Seed roles (SuperAdmin, Admin, Doctor, Pharmacist, Support, User)
+- [x] **P0** — Run initial Drizzle migration
+- [x] **P0** — Implement registration endpoint with Argon2id hashing
+- [x] **P0** — Implement email verification flow (token → MailHog in dev → verify)
+- [x] **P0** — Implement login endpoint with device tracking
+- [x] **P0** — Implement JWT + refresh token rotation (hybrid auth)
+- [x] **P0** — Implement password reset flow (request → MailHog in dev → reset)
+- [x] **P1** — Implement brute force protection (progressive delays, lockout)
+- [x] **P1** — Implement RBAC guards in NestJS
+- [x] **P2** — Implement MFA (TOTP) setup & verification
 
 ## Day 3: Pre-Launch Lock Screen
 
@@ -731,7 +730,7 @@ flowchart LR
 - [ ] **P0** — Email capture form with Zod validation
 - [ ] **P0** — Create `waitlist_emails` table
 - [ ] **P0** — Double opt-in flow (submit → MailHog in dev → confirm)
-- [ ] **P0** — Feature flag: `is_public_launch` middleware gate
+- [ ] **P0** — Feature flag: `is_public_launch` middleware gate (*Plan first*)
 - [ ] **P1** — PostHog analytics on lock screen
 - [ ] **P2** — Optional countdown timer
 
