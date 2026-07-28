@@ -4,6 +4,8 @@
     "baseUrl": ".",
     "outDir": "./dist",
     "rootDir": "./src",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
     "paths": {
       "@/*": ["./src/*"]
     }

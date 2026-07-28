@@ -1,4 +1,4 @@
-import "dotenv/config";
+// `client.ts` loads env from the repo root .env.local, so we just import the db.
 import { db } from "./client";
 import { roles, permissions, rolePermissions, type Role } from "./schema";
 
@@ -159,4 +159,7 @@ async function main() {
   }
 }
 
-await main();
+main().catch((err) => {
+  console.error("❌ Unhandled seed error:", err);
+  process.exit(1);
+});

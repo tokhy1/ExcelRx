@@ -9,7 +9,13 @@
     "test": "turbo test",
     "clean": "turbo clean",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,css,md}\"",
-    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,css,md}\""
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,css,md}\"",
+    "db:push": "pnpm --filter @excelrx/database run db:push",
+    "db:seed": "pnpm --filter @excelrx/database run db:seed",
+    "db:setup": "pnpm db:push && pnpm db:seed",
+    "db:generate": "pnpm --filter @excelrx/database run db:generate",
+    "db:migrate": "pnpm --filter @excelrx/database run db:migrate",
+    "api:dev": "pnpm --filter @excelrx/api run dev"
   },
   "devDependencies": {
     "turbo": "^2.5.2",

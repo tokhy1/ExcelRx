@@ -1,38 +1,81 @@
 import { Injectable, OnModuleInit } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import * as nodemailer from "nodemailer";
+
+/**
+ * Tiny HTML-escaper for user-provided strings interpolated into email HTML.
+ * Defends against reflected-HTML-injection in transactional emails (audit B18):
+ * a firstName of `<script>...` would otherwise land raw in the email body.
+ * Most email clients strip <script> tags, but CSS exfiltration / form
+ * hijacking / content-spoofing are real attack vectors in HTML mail.
+ *
+ * Escape order matters: `&` first (so we don't double-escape the entities we
+ * introduce), then `<`, `>`, `"`, `'` — matching OWASP's recommended set.
+ */
+function escapeHtml(input: string | null | undefined): string {
+  if (input == null) return "";
+  // Replace the characters OWASP recommends escaping in HTML context.
+  // We use String.fromCharCode to avoid putting literal HTML entities in
+  // the source (which can be mangled by some editors / grep tools).
+  const AMP = String.fromCharCode(38);   // &
+  const LT = String.fromCharCode(60);    // <
+  const GT = String.fromCharCode(62);    // >
+  const QUOT = String.fromCharCode(34);   // "
+  const APOS = String.fromCharCode(39);   // '
+  return input
+    .replace(/&/g, AMP + "amp;")
+    .replace(/</g, LT + "lt;")
+    .replace(/>/g, GT + "gt;")
+    .replace(/"/g, QUOT + "quot;")
+    .replace(/'/g, APOS + "#39;");
+}
 
 @Injectable()
 export class EmailService implements OnModuleInit {
   private transporter!: nodemailer.Transporter;
+  private readonly frontendUrl: string;
+  private readonly smtpFrom: string;
+
+  constructor(private readonly config: ConfigService) {
+    // Read once at construction; ConfigService is the validated env source.
+    this.frontendUrl = config.getOrThrow<string>("FRONTEND_URL");
+    this.smtpFrom = config.getOrThrow<string>("SMTP_FROM");
+  }
 
   onModuleInit() {
+    const host = this.config.get<string>("SMTP_HOST") ?? "localhost";
+    const port = this.config.get<number>("SMTP_PORT") ?? 1025;
+    const user = this.config.get<string>("SMTP_USER") ?? "";
+    const pass = this.config.get<string>("SMTP_PASS") ?? "";
+
     this.transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST || "localhost",
-      port: Number(process.env.SMTP_PORT) || 1025,
+      host,
+      port,
       secure: false,
-      auth:
-        process.env.SMTP_USER
-          ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
-          : undefined,
+      auth: user ? { user, pass } : undefined,
     });
   }
 
+  /**
+   * Send the post-registration "verify your email" link.
+   *
+   * `firstName` is HTML-escaped before interpolation (audit B18).
+   */
   async sendVerificationEmail(
     email: string,
     token: string,
     firstName?: string | null,
   ): Promise<void> {
-    const frontendUrl = process.env.FRONTEND_URL || "http://localhost:3000";
-    const verifyUrl = `${frontendUrl}/auth/verify-email?token=${token}`;
-    const name = firstName ? ` ${firstName}` : "";
+    const verifyUrl = `${this.frontendUrl}/auth/verify-email?token=${encodeURIComponent(token)}`;
+    const safeName = escapeHtml(firstName);
 
     await this.transporter.sendMail({
-      from: process.env.SMTP_FROM || "noreply@excelrx.com",
+      from: this.smtpFrom,
       to: email,
       subject: "Verify your ExcelRx account",
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
-          <h2>Welcome to ExcelRx${name}!</h2>
+          <h2>Welcome to ExcelRx${safeName ? ` ${safeName}` : ""}!</h2>
           <p>Please verify your email address by clicking the link below:</p>
           <p style="margin: 24px 0;">
             <a href="${verifyUrl}"
@@ -48,27 +91,31 @@ export class EmailService implements OnModuleInit {
           </p>
         </div>
       `,
-      text: `Welcome to ExcelRx${name}!\n\nVerify your email: ${verifyUrl}\n\nThis link expires in 24 hours.`,
+      text: `Welcome to ExcelRx${firstName ? ` ${firstName}` : ""}!\n\nVerify your email: ${verifyUrl}\n\nThis link expires in 24 hours.`,
     });
   }
 
+  /**
+   * Send the password-reset link.
+   *
+   * `firstName` is HTML-escaped before interpolation (audit B18).
+   */
   async sendPasswordResetEmail(
     email: string,
     token: string,
     firstName?: string | null,
   ): Promise<void> {
-    const frontendUrl = process.env.FRONTEND_URL || "http://localhost:3000";
-    const resetUrl = `${frontendUrl}/auth/reset-password?token=${token}`;
-    const name = firstName ? ` ${firstName}` : "";
+    const resetUrl = `${this.frontendUrl}/auth/reset-password?token=${encodeURIComponent(token)}`;
+    const safeName = escapeHtml(firstName);
 
     await this.transporter.sendMail({
-      from: process.env.SMTP_FROM || "noreply@excelrx.com",
+      from: this.smtpFrom,
       to: email,
       subject: "Reset your ExcelRx password",
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
           <h2>Password Reset Request</h2>
-          <p>Hi${name},</p>
+          <p>Hi${safeName ? ` ${safeName}` : ""},</p>
           <p>We received a request to reset your password. Click the link below to set a new password:</p>
           <p style="margin: 24px 0;">
             <a href="${resetUrl}"
@@ -84,7 +131,58 @@ export class EmailService implements OnModuleInit {
           </p>
         </div>
       `,
-      text: `Hi${name},\n\nReset your password: ${resetUrl}\n\nThis link expires in 1 hour.`,
+      text: `Hi${firstName ? ` ${firstName}` : ""},\n\nReset your password: ${resetUrl}\n\nThis link expires in 1 hour.`,
+    });
+  }
+
+  /**
+   * New-device notification (audit B10). Sent on login from an unrecognized
+   * device fingerprint. The email deliberately does NOT include the IP crowd
+   * prefix — just a coarse "we noticed a new device signed in" callout.
+   */
+  async sendNewDeviceEmail(
+    email: string,
+    firstName?: string | null,
+  ): Promise<void> {
+    const safeName = escapeHtml(firstName);
+    await this.transporter.sendMail({
+      from: this.smtpFrom,
+      to: email,
+      subject: "New device signed in to your ExcelRx account",
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+          <h2>New device sign-in</h2>
+          <p>Hi${safeName ? ` ${safeName}` : ""},</p>
+          <p>We noticed a new device signed in to your ExcelRx account just now. If this was you, no action is needed.</p>
+          <p style="color: #666; font-size: 14px;">
+            If you don't recognise this sign-in, please reset your password immediately and contact support.
+          </p>
+        </div>
+      `,
+      text: `Hi${firstName ? ` ${firstName}` : ""},\n\nWe noticed a new device signed in to your ExcelRx account just now. If this was you, no action is needed. If not, please reset your password and contact support.`,
+    });
+  }
+
+  /**
+   * Account-suspension / lockout notification (audit B5). Sent when a user
+   * has been locked out after repeated failed logins. NOT sent on every
+   * failed attempt — only once per lockout, on threshold crossing.
+   */
+  async sendAccountLockoutEmail(email: string, firstName?: string | null): Promise<void> {
+    const safeName = escapeHtml(firstName);
+    await this.transporter.sendMail({
+      from: this.smtpFrom,
+      to: email,
+      subject: "Your ExcelRx account has been temporarily locked",
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+          <h2>Account temporarily locked</h2>
+          <p>Hi${safeName ? ` ${safeName}` : ""},</p>
+          <p>We've temporarily locked your account after several failed sign-in attempts. Please try again in a few minutes.</p>
+          <p style="color: #666; font-size: 14px;">If this wasn't you, please reset your password as soon as possible.</p>
+        </div>
+      `,
+      text: `Hi${firstName ? ` ${firstName}` : ""},\n\nWe've temporarily locked your account after several failed sign-in attempts. Please try again in a few minutes. If this wasn't you, please reset your password.`,
     });
   }
 }

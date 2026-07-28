@@ -19,8 +19,8 @@ export const roles = pgTable("roles", {
   name: varchar("name", { length: 50 }).notNull().unique(),
   description: text("description"),
   isSystem: boolean("is_system").default(false).notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
 });
 
 /**
@@ -35,7 +35,7 @@ export const permissions = pgTable(
     resource: varchar("resource", { length: 50 }).notNull(),
     action: varchar("action", { length: 50 }).notNull(),
     description: text("description"),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
   (table) => ({
     resourceActionIdx: uniqueIndex("idx_permissions_resource_action").on(
@@ -57,7 +57,7 @@ export const rolePermissions = pgTable(
     permissionId: uuid("permission_id")
       .notNull()
       .references(() => permissions.id, { onDelete: "cascade" }),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
   (table) => ({
     pk: primaryKey({ columns: [table.roleId, table.permissionId] }),
@@ -80,7 +80,7 @@ export const userRoles = pgTable(
       .notNull()
       .references(() => roles.id, { onDelete: "cascade" }),
     assignedBy: uuid("assigned_by").references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
   (table) => ({
     pk: primaryKey({ columns: [table.userId, table.roleId] }),

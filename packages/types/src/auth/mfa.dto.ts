@@ -1,0 +1,38 @@
+import { z } from "zod";
+
+export const MfaEnableSchema = z.object({
+  totpCode: z
+    .string()
+    .length(6, "TOTP code must be exactly 6 digits")
+    .regex(/^\d+$/, "TOTP code must contain only digits"),
+});
+
+export type MfaEnableDto = z.infer<typeof MfaEnableSchema>;
+
+export const MfaDisableSchema = z.object({
+  totpCode: z
+    .string()
+    .length(6, "TOTP code must be exactly 6 digits")
+    .regex(/^\d+$/, "TOTP code must contain only digits"),
+});
+
+export type MfaDisableDto = z.infer<typeof MfaDisableSchema>;
+
+export const MfaLoginVerifySchema = z.object({
+  mfaToken: z.string().min(1, "MFA token is required"),
+  totpCode: z
+    .string()
+    .length(6, "TOTP code must be exactly 6 digits")
+    .regex(/^\d+$/, "TOTP code must contain only digits"),
+});
+
+export type MfaLoginVerifyDto = z.infer<typeof MfaLoginVerifySchema>;
+
+export const MfaRecoverySchema = z.object({
+  mfaToken: z.string().min(1, "MFA token is required"),
+  recoveryCode: z
+    .string()
+    .min(10, "Recovery code must be at least 10 characters"),
+});
+
+export type MfaRecoveryDto = z.infer<typeof MfaRecoverySchema>;

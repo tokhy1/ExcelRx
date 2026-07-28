@@ -1,10 +1,35 @@
-import "dotenv/config";
+// Load environment files from the REPO ROOT (env files live at repo root even
+// though this package is invoked from packages/database). Precedence:
+// .env.local overrides .env. dotenv silently skips missing files.
+import * as path from "node:path";
+import * as dotenv from "dotenv";
+const repoRoot = path.resolve(__dirname, "../../..");
+dotenv.config({ path: path.resolve(repoRoot, ".env") });
+dotenv.config({ path: path.resolve(repoRoot, ".env.local"), override: true });
+
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema/index";
 
-const connectionString =
-  process.env.DATABASE_URL ?? "postgresql://postgres:postgres@localhost:5432/excelrx";
+/**
+ * Database client.
+ *
+ * SECURITY: DATABASE_URL must be present in the environment. We deliberately
+ * do NOT fall back to `postgresql://postgres:postgres@localhost:5432/excelrx`
+ * because a silent fallback could connect to the wrong database in production
+ * (or in CI with stale env) and obscure a missing-config error.
+ *
+ * `packages/database` consumers (apps/api, seed.ts, drizzle-kit) must all
+ * ensure DATABASE_URL is set in their runtime environment. The NestJS API
+ * additionally validates REQUIRED env vars at boot via `validateEnv()` in
+ * `apps/api/src/config/env.validation.ts`.
+ */
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+  throw new Error(
+    "DATABASE_URL is required. Set it in your .env.local (see .env.example).",
+  );
+}
 
 const client = postgres(connectionString, {
   max: 10,
