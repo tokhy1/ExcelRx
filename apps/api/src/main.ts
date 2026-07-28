@@ -16,6 +16,7 @@ import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import cookieParser from "cookie-parser";
+import helmet from "helmet";
 import { AppModule } from "./app.module";
 import { HttpExceptionFilter } from "./common/filters/http-exception.filter";
 import { validateEnv } from "./config/env.validation";
@@ -42,6 +43,11 @@ async function bootstrap() {
   // CSRF token. No signed-cookie secret needed: refresh tokens are looked up
   // by SHA-256 hash server-side, and CSRF tokens are validated by value match.
   app.use(cookieParser());
+
+  // Security headers (audit fix F11): X-Content-Type-Options, X-Frame-Options,
+  // Strict-Transport-Security, Referrer-Policy, X-DNS-Prefetch-Control, etc.
+  // contentSecurityPolicy is disabled because the API only serves JSON, not HTML.
+  app.use(helmet({ contentSecurityPolicy: false }));
 
   // Cap request body size — auth only accepts short JSON. Defends against
   // multi-MB passwords/fields being fed into argon2.verify (the raw input is

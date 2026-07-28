@@ -14,29 +14,47 @@ import { StrongPasswordSchema, NoMarkupStringSchema } from "./password.schema";
  *   - `dateOfBirth` is coerced via `z.coerce.date()`, bounded [`1900-01-01`,
  *     today], and additionally min-age-checked (18 years) at the schema level
  *     so a prescribing platform can never register a minor (audit B29).
+ *   - `phone` is validated with a basic E.164/UK-friendly regex (audit F4/F12).
+ *
+ * NOTE (audit fix F4): All identity fields are REQUIRED for a prescribing
+ * platform. Profile completeness is enforced at registration, not deferred.
+ *
+ * NOTE (audit fix F6): Date bounds are checked at runtime via `.refine()`,
+ * not at module-load time. The previous `const TODAY = new Date()` and
+ * `minAgeDate(18)` were computed once at import and became stale in
+ * long-running servers.
  */
 const MIN_BIRTH_DATE = new Date("1900-01-01T00:00:00.000Z");
-const TODAY = new Date();
 
-function minAgeDate(years: number): Date {
-  const d = new Date();
-  d.setFullYear(d.getFullYear() - years);
-  return d;
-}
-
-export const RegisterSchema = z.object({
-  email: z.string().trim().toLowerCase().email("Invalid email address").max(255),
-  password: StrongPasswordSchema,
-  firstName: z.string().trim().min(1, "First name is required").pipe(NoMarkupStringSchema(100)).optional(),
-  lastName: z.string().trim().min(1, "Last name is required").pipe(NoMarkupStringSchema(100)).optional(),
-  phone: z.string().max(20).optional(),
-  dateOfBirth: z
-    .coerce
-    .date()
-    .min(MIN_BIRTH_DATE, "Date of birth is invalid")
-    .max(minAgeDate(18), "You must be at least 18 years old to register")
-    .max(TODAY, "Date of birth cannot be in the future")
-    .optional(),
-});
+export const RegisterSchema = z
+  .object({
+    email: z.string().trim().toLowerCase().email("Invalid email address").max(255),
+    password: StrongPasswordSchema,
+    firstName: z.string().trim().min(1, "First name is required").pipe(NoMarkupStringSchema(100)),
+    lastName: z.string().trim().min(1, "Last name is required").pipe(NoMarkupStringSchema(100)),
+    phone: z
+      .string()
+      .max(20, "Phone number is too long")
+      .regex(/^\+?[\d\s\-()]{7,20}$/, "Invalid phone number format"),
+    dateOfBirth: z
+      .coerce
+      .date()
+      .min(MIN_BIRTH_DATE, "Date of birth is invalid"),
+  })
+  .refine(
+    (data) => {
+      const now = new Date();
+      return data.dateOfBirth <= now;
+    },
+    { message: "Date of birth cannot be in the future", path: ["dateOfBirth"] },
+  )
+  .refine(
+    (data) => {
+      const minAge = new Date();
+      minAge.setFullYear(minAge.getFullYear() - 18);
+      return data.dateOfBirth <= minAge;
+    },
+    { message: "You must be at least 18 years old to register", path: ["dateOfBirth"] },
+  );
 
 export type RegisterDto = z.infer<typeof RegisterSchema>;

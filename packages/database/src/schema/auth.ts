@@ -43,6 +43,7 @@ export const users = pgTable(
     emailVerified: boolean("email_verified").default(false).notNull(),
     mfaEnabled: boolean("mfa_enabled").default(false).notNull(),
     mfaSecret: varchar("mfa_secret", { length: 255 }),
+    mfaLastUsedAt: timestamp("mfa_last_used_at", { withTimezone: true, mode: "date" }),
     tokenVersion: integer("token_version").default(0).notNull(),
     status: varchar("status", { length: 50 }).default("active").notNull(),
     failedLoginAttempts: integer("failed_login_attempts").default(0).notNull(),

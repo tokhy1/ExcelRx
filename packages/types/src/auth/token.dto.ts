@@ -21,16 +21,15 @@ export const VerifyEmailSchema = z.object({
 export type VerifyEmailDto = z.infer<typeof VerifyEmailSchema>;
 
 /**
- * Refresh-token schema — was previously validated inline only via
- * `if (!refreshToken) return { error: ... }`, bypassing ZodValidationPipe
- * (audit B3 — make /auth/refresh a DoS amplifier).
+ * Refresh-token schema — validates the optional body fallback for mobile
+ * clients. Cookie-based SPA clients send the token in the HttpOnly cookie
+ * instead, bypassing this schema entirely.
  *
- * Token is a UUID v4. Pinning `.uuid()` here lets malformed payloads early-
- * exit before they reach the sha256 lookup AND gives the throttler a stable
- * shape to fingerprint.
+ * Format-agnostic: tokens are currently crypto.randomUUID() but the schema
+ * should not couple to that implementation detail (audit fix F15).
  */
 export const RefreshSchema = z.object({
-  refreshToken: z.string().uuid("refreshToken must be a UUID"),
+  refreshToken: z.string().min(1, "refreshToken is required").optional(),
 });
 
 export type RefreshDto = z.infer<typeof RefreshSchema>;

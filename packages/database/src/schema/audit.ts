@@ -42,6 +42,7 @@ export const AUDIT_ACTIONS = {
   USER_MFA_SETUP: "user.mfa_setup",
   USER_MFA_RECOVERY_CODE_USED: "user.mfa_recovery_code_used",
   REFRESH_TOKEN_REUSE_DETECTED: "auth.refresh_token_reuse_detected",
+  USER_MFA_CHALLENGE_ISSUED: "user.mfa_challenge_issued",
   USER_ROLE_ASSIGNED: "user.role_assigned",
   USER_ROLE_REVOKED: "user.role_revoked",
   USER_NEW_DEVICE: "user.new_device",

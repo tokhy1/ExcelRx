@@ -55,3 +55,27 @@ export function decryptAES256GCM(encryptedString: string, key: Buffer): string {
   const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]);
   return decrypted.toString("utf8");
 }
+
+let DUMMY_HASH_CACHE: string | null = null;
+
+export async function getDummyHash(): Promise<string> {
+  const argon2 = await import("argon2");
+  if (DUMMY_HASH_CACHE) return DUMMY_HASH_CACHE;
+  DUMMY_HASH_CACHE = await argon2.hash("dummy-password-for-timing-parity", {
+    type: argon2.argon2id,
+    memoryCost: 65536,
+    timeCost: 3,
+    parallelism: 4,
+  });
+  return DUMMY_HASH_CACHE;
+}
+
+export function deriveMfaKey(mfaSecret: string): Buffer {
+  if (!/^[0-9a-fA-F]{64}$/.test(mfaSecret)) {
+    throw new Error(
+      "MFA_SECRET must be exactly 64 hex characters (32 bytes). " +
+      "Generate with: openssl rand -hex 32",
+    );
+  }
+  return Buffer.from(mfaSecret, "hex");
+}

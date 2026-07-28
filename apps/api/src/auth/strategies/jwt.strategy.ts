@@ -10,6 +10,7 @@ import { JwtPayload } from "../../common/decorators/current-user.decorator";
 interface ExtendedJwtPayload extends JwtPayload {
   tokenVersion?: number;
   sessId?: string;
+  mfaChallenge?: boolean;
 }
 
 /**
@@ -45,6 +46,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(payload: ExtendedJwtPayload): Promise<JwtPayload & { sessId?: string }> {
     if (!payload.sub) {
       throw new UnauthorizedException("Invalid token payload");
+    }
+
+    // MFA challenge tokens are NOT access tokens. They prove the user passed
+    // password verification but have NOT completed MFA. Reject them here so
+    // they cannot be used as Bearer tokens to bypass MFA (audit F1).
+    if (payload.mfaChallenge) {
+      throw new UnauthorizedException("MFA verification required");
     }
 
     // Always verify tokenVersion against DB. The DB is the source of truth —
