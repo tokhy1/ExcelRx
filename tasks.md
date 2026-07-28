@@ -731,7 +731,7 @@ flowchart LR
 - [ ] **P0** — Create `waitlist_emails` table
 - [ ] **P0** — Double opt-in flow (submit → MailHog in dev → confirm)
 - [ ] **P0** — Feature flag: `is_public_launch` middleware gate (*Plan first*)
-- [ ] **P1** — PostHog analytics on lock screen
+- [ ] **P1** — PostHog analytics on lock screen (*Plan first*)
 - [ ] **P2** — Optional countdown timer
 
 ---
