@@ -18,7 +18,10 @@ export class WaitlistController {
   async joinWaitlist(@Body() body: any, @Req() req: Request) {
     const result = waitlistSchema.safeParse(body);
     if (!result.success) {
-      return { success: false, error: result.error.errors[0].message };
+      return {     
+        success: false,
+        error: result.error.issues[0]?.message ?? "Invalid request.",
+      };
     }
     
     // Attempt to get IP address
