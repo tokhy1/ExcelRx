@@ -12,23 +12,24 @@
     "clean": "rm -rf .next .turbo"
   },
   "dependencies": {
-    "next": "^15.3.1",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "@excelrx/ui": "workspace:*",
     "@excelrx/types": "workspace:*",
-    "@excelrx/utils": "workspace:*"
+    "@excelrx/ui": "workspace:*",
+    "@excelrx/utils": "workspace:*",
+    "next": "^15.3.1",
+    "posthog-js": "^1.408.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.24.0",
     "@excelrx/config": "workspace:*",
     "@types/node": "^22.14.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "typescript": "^5.7.3",
-    "eslint": "^9.24.0",
-    "@eslint/js": "^9.24.0",
     "@typescript-eslint/eslint-plugin": "^8.30.1",
     "@typescript-eslint/parser": "^8.30.1",
-    "eslint-config-next": "^15.3.1"
+    "eslint": "^9.24.0",
+    "eslint-config-next": "^15.3.1",
+    "typescript": "^5.7.3"
   }
 }

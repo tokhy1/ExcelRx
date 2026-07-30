@@ -7,10 +7,14 @@ export const metadata: Metadata = {
   description: "Get expert medical consultations, prescriptions, and treatments delivered discreetly.",
 };
 
+import { CSPostHogProvider } from "./providers";
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <CSPostHogProvider>
+        <body>{children}</body>
+      </CSPostHogProvider>
     </html>
   );
 }

@@ -185,4 +185,26 @@ export class EmailService implements OnModuleInit {
       text: `Hi${firstName ? ` ${firstName}` : ""},\n\nWe've temporarily locked your account after several failed sign-in attempts. Please try again in a few minutes. If this wasn't you, please reset your password.`,
     });
   }
+
+  async sendWaitlistVerificationEmail(email: string, token: string): Promise<void> {
+    const verifyUrl = `${this.frontendUrl}/api/waitlist/verify?token=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`;
+    await this.transporter.sendMail({
+      from: this.smtpFrom,
+      to: email,
+      subject: "Verify your ExcelRx Waitlist Email",
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+          <h2>Welcome to the ExcelRx Waitlist!</h2>
+          <p>Please verify your email address to secure your spot:</p>
+          <p style="margin: 24px 0;">
+            <a href="${verifyUrl}"
+               style="background-color: #00f2fe; color: #001e36; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block; font-weight: bold;">
+              Verify Email Address
+            </a>
+          </p>
+        </div>
+      `,
+      text: `Welcome to the ExcelRx Waitlist!\n\nVerify your email: ${verifyUrl}`,
+    });
+  }
 }

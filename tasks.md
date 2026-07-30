@@ -726,13 +726,13 @@ flowchart LR
 
 ## Day 3: Pre-Launch Lock Screen
 
-- [ ] **P0** — Build "Under Construction" landing page
-- [ ] **P0** — Email capture form with Zod validation
-- [ ] **P0** — Create `waitlist_emails` table
-- [ ] **P0** — Double opt-in flow (submit → MailHog in dev → confirm)
-- [ ] **P0** — Feature flag: `is_public_launch` middleware gate (*Plan first*)
-- [ ] **P1** — PostHog analytics on lock screen (*Plan first*)
-- [ ] **P2** — Optional countdown timer
+- [x] **P0** — Build "Under Construction" landing page
+- [x] **P0** — Email capture form with Zod validation
+- [x] **P0** — Create `waitlist_emails` table
+- [x] **P0** — Double opt-in flow (submit → MailHog in dev → confirm)
+- [x] **P0** — Feature flag: `is_public_launch` middleware gate (*Plan first*)
+- [x] **P1** — PostHog analytics on lock screen (*Plan first*)
+- [x] **P2** — Optional countdown timer
 
 ---
 

@@ -4,6 +4,7 @@ export * as schema from "./schema/index";
 export * from "./schema/auth";
 export * from "./schema/rbac";
 export * from "./schema/audit";
+export * from "./schema/system";
 export { AUDIT_ACTIONS } from "./schema/audit";
 export type { AuditAction } from "./schema/audit";
 export { eq, and, sql, isNull, gt, ne, asc, desc, inArray, or } from "drizzle-orm";

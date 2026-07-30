@@ -4,6 +4,7 @@ import { ThrottlerModule, ThrottlerGuard } from "@nestjs/throttler";
 import { APP_GUARD } from "@nestjs/core";
 import { AppController } from "./app.controller";
 import { AuthModule } from "./auth/auth.module";
+import { WaitlistModule } from "./waitlist/waitlist.module";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { PermissionsGuard } from "./common/guards/permissions.guard";
 
@@ -28,6 +29,7 @@ import { PermissionsGuard } from "./common/guards/permissions.guard";
       { name: "sensitive", ttl: 60000, limit: 10 },
     ]),
     AuthModule,
+    WaitlistModule,
   ],
   controllers: [AppController],
   providers: [
