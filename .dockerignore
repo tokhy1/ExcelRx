@@ -1,0 +1,29 @@
+node_modules
+.npm
+.yarn
+.pnp
+.pnp.js
+
+.next
+.turbo
+dist
+out
+build
+
+# Env files
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+# Git and dev
+.git
+.github
+.gitignore
+*.md
+.vscode
+.idea
+
+# Docker volumes
+docker/data
+docker/docker

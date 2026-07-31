@@ -85,7 +85,7 @@ export default function ComingSoonPage() {
     }
 
     try {
-      const res = await fetch("http://localhost:4000/api/v1/waitlist", {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/waitlist`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
@@ -369,8 +369,10 @@ export default function ComingSoonPage() {
 
       for (let a = 0; a < medicalItems.length; a++) {
         for (let b = a + 1; b < medicalItems.length; b++) {
-          const dx = medicalItems[a].x - medicalItems[b].x;
-          const dy = medicalItems[a].y - medicalItems[b].y;
+          const itemA = medicalItems[a]!;
+          const itemB = medicalItems[b]!;
+          const dx = itemA.x - itemB.x;
+          const dy = itemA.y - itemB.y;
           const dist = Math.sqrt(dx * dx + dy * dy);
 
           if (dist < 120) {
@@ -379,8 +381,8 @@ export default function ComingSoonPage() {
             ctx.strokeStyle = "#00f2fe";
             ctx.lineWidth = 1;
             ctx.beginPath();
-            ctx.moveTo(medicalItems[a].x, medicalItems[a].y);
-            ctx.lineTo(medicalItems[b].x, medicalItems[b].y);
+            ctx.moveTo(itemA.x, itemA.y);
+            ctx.lineTo(itemB.x, itemB.y);
             ctx.stroke();
             ctx.restore();
           }

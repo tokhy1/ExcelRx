@@ -61,7 +61,8 @@ async function bootstrap() {
 
   app.useGlobalFilters(new HttpExceptionFilter());
 
-  await app.listen(4000);
+  const host = process.env.API_HOST || "0.0.0.0";
+  await app.listen(4000, host);
   console.info("NestJS API running on http://localhost:4000/api/v1");
 }
 
