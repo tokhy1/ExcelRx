@@ -5,3 +5,5 @@ export * from "./auth/register.dto";
 export * from "./auth/login.dto";
 export * from "./auth/token.dto";
 export * from "./auth/mfa.dto";
+export * from "./catalog/catalog.schema";
+export * from "./cms/cms.schema";

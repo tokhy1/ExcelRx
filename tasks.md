@@ -740,16 +740,13 @@ flowchart LR
 
 ## Day 6–8: Product Catalog, CMS & Content
 
-- [ ] **P0** — Create all **Product & Catalog** tables (categories, products, product_variants, product_images, treatments, inventory)
-- [ ] **P0** — Build product catalog REST API (treatments, products, search, filters)
-- [ ] **P0** — Build product listing page (Next.js SSR)
-- [ ] **P0** — Build product detail page (Next.js SSR)
-- [ ] **P0** — Install & configure Payload CMS (PostgreSQL adapter, MinIO for media)
-- [ ] **P0** — Create Payload collections: Pages, BlogPosts, Media, Questionnaires
-- [ ] **P0** — Build CMS content rendering in Next.js
-- [ ] **P1** — Reusable content blocks (Hero, FAQ, Testimonials)
-- [ ] **P1** — Menu management in Payload
-- [ ] **P1** — Publishing workflow (Draft → Review → Published)
+- [x] **P0** — Create all **Product & Catalog** tables (categories, products, product_variants, product_images, treatments, inventory)
+- [x] **P0** — Build product catalog REST API (treatments, products, search, filters)
+- [x] **P0** — Build product listing page (Next.js SSR)
+- [x] **P0** — Build product detail page (Next.js SSR)
+- [x] **P0** — Build CMS content rendering in Next.js
+- [x] **P1** — Reusable content blocks (Hero, FAQ, Testimonials)
+- [x] **P1** — Menu management in Payload *(Implemented via custom CMS: cms_menus + cms_menu_items, loaded in header)*
 
 ## Day 9–10: Questionnaire Engine & Consultation Flow
 
@@ -798,6 +795,9 @@ flowchart LR
 - [ ] **P1** — Waitlist management (view, export CSV)
 - [ ] **P2** — Support tickets viewer
 - [ ] **P2** — System health dashboard
+- [ ] **P0** — Install & configure Payload CMS (PostgreSQL adapter, MinIO for media) *(DEFERRED to Phase 3: Custom CMS admin UI will be built as part of the Admin Panel. Content rendering already works via custom Drizzle-based CMS.)*
+- [ ] **P0** — Create Payload collections: Pages, BlogPosts, Media, Questionnaires *(DONE via custom CMS tables: cms_pages, cms_blocks, cms_menus, cms_menu_items, cms_media, blog_posts, blog_categories, blog_tags. Admin UI deferred to Phase 3.)*
+- [ ] **P1** — Publishing workflow (Draft → Review → Published)
 
 ## Day 12–13: User Dashboard
 
