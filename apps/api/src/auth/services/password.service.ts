@@ -80,6 +80,73 @@ export class PasswordService {
     return { message: "If an account with that email exists, a password reset link has been sent." };
   }
 
+  async changePassword(
+    userId: string,
+    dto: { currentPassword: string; newPassword: string },
+    ip?: string,
+    userAgent?: string,
+  ) {
+    const [user] = await db
+      .select({ id: users.id, passwordHash: users.passwordHash })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    if (!user || !user.passwordHash) {
+      throw new BadRequestException("User not found");
+    }
+
+    const valid = await argon2.verify(user.passwordHash, dto.currentPassword);
+    if (!valid) {
+      throw new BadRequestException("Current password is incorrect");
+    }
+
+    const pwnedCount = await isPasswordPwned(dto.newPassword);
+    if (pwnedCount > 0) {
+      throw new BadRequestException(
+        "This password has appeared in a known data breach and cannot be used.",
+      );
+    }
+
+    const passwordHash = await argon2.hash(dto.newPassword, {
+      type: argon2.argon2id,
+      memoryCost: 65536,
+      timeCost: 3,
+      parallelism: 4,
+    });
+
+    await db.transaction(async (tx) => {
+      await tx
+        .update(users)
+        .set({
+          passwordHash,
+          tokenVersion: sql`${users.tokenVersion} + 1`,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, userId));
+
+      await tx.delete(sessions).where(eq(sessions.userId, userId));
+
+      await tx
+        .update(refreshTokens)
+        .set({ revokedAt: new Date() })
+        .where(
+          and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)),
+        );
+    });
+
+    await this.auditService.log({
+      actorId: userId,
+      action: AUDIT_ACTIONS.USER_PASSWORD_CHANGED,
+      entityType: "user",
+      entityId: userId,
+      ipAddress: ip ?? null,
+      userAgent: userAgent ?? null,
+    });
+
+    return { message: "Password changed successfully. All sessions have been invalidated." };
+  }
+
   async resetPassword(dto: { token: string; password: string }, ip?: string, userAgent?: string) {
     const lookupHash = lookupHashOf(dto.token);
 

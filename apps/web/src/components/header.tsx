@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getCmsMenu } from "@/lib/api";
+import { AuthButtons, MobileMenuToggle } from "./auth-buttons";
 
 async function getNavItems() {
   try {
@@ -46,13 +47,8 @@ export async function Header() {
             ))}
           </nav>
 
-          <div className="flex items-center gap-2 sm:gap-3">
-            <Link href="/login" className="text-sm font-medium text-text-secondary hover:text-primary transition-colors px-2 sm:px-3 py-2">
-              Sign in
-            </Link>
-            <Link href="/register" className="btn-primary text-sm py-2.5 px-4 sm:px-5">
-              Register
-            </Link>
+          <div className="hidden lg:flex items-center gap-2 sm:gap-3">
+            <AuthButtons />
             <Link
               href="/products"
               className="hidden lg:inline-flex btn-outline text-sm py-2.5 px-5"
@@ -60,8 +56,14 @@ export async function Header() {
               Shop Now
             </Link>
           </div>
+
+          <div className="flex lg:hidden items-center gap-2">
+            <Link href="/login" className="text-sm font-medium text-text-secondary hover:text-primary transition-colors px-2 py-2">
+              Sign in
+            </Link>
+            <MobileMenuToggle />
+          </div>
         </div>
       </div>
-    </header>
-  );
+</header>  );
 }

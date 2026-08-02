@@ -766,17 +766,45 @@ flowchart LR
 
 ### Authenticated Web Client (P0 — do first)
 
-- [ ] **P0** — Build shared API client (`apps/web/lib`) that:
-  - [ ] Sends `Authorization: Bearer <accessToken>`
-  - [ ] Stores access token in memory (Zustand store) + refresh token in HttpOnly cookie
-  - [ ] On 401, silently calls `POST /auth/refresh` once, retries original request, else redirects to `/login`
-  - [ ] Fetches `GET /auth/csrf-token` and attaches `X-CSRF-Token` + `csrf_token` cookie on all mutating calls (see CSRF contract above)
-- [ ] **P0** — Zustand auth store (`useAuth`): user, accessToken, status (`loading|authenticated|guest`), login/logout actions, `useEffect` init that validates session via `/auth/me`
-- [ ] **P0** — Route guard (`AuthGuard`/layout redirect): protected pages redirect to `/login?redirect=<from>` when unauthenticated
-- [ ] **P0** — Login/register pages wired to the auth client (already built — ensure they store tokens + redirect via `?redirect=`)
-- [ ] **P0** — Session management UI (list/revoke active sessions via `/auth/sessions`)
-- [ ] **P1** — MFA challenge UI wired to login (`mfaRequired` → TOTP screen)
-- [ ] **P1** — Resend-verification-email endpoint + "Resend email" link on register/login "check your inbox" pages
+> The auth client is useless without a first protected page. We build everything in this order:
+> backend endpoints → auth store + API client → header (mobile + auth) → profile page (proves it all works).
+
+#### Backend
+- [x] **P0** — `POST /auth/change-password` — takes `{ currentPassword, newPassword }`, validates argon2, updates hash, invalidates all refresh tokens *(verified: old password rejected 401, new accepted 200)*
+- [ ] **P1** — `POST /auth/resend-verification` — resend the email-verification link for an unverified account
+
+#### Auth client foundation (`apps/web/lib`)
+- [x] **P0** — `apiFetch(path, opts)` factory that:
+  - [x] Sends `Authorization: Bearer <accessToken>` from in-memory store
+  - [x] On 401, silently `POST /auth/refresh` once → retry original → redirect to `/login` on failure
+  - [x] `credentials: "include"` so HttpOnly refresh cookie is sent
+  - [x] Fetches `GET /auth/csrf-token` on init; attaches `X-CSRF-Token` header on all mutating calls
+- [x] **P0** — `useAuth()` hook + store (React `useSyncExternalStore`, zero deps): user, accessToken, csrfToken, status (`loading|authenticated|guest`), `setSession`/`clearAuth`/`setMfaPending` actions; init validated via `/auth/me` on `AuthGuard` mount
+- [x] **P0** — `<AuthGuard>` component: while `loading` show spinner, if `guest` redirect to `/login?redirect=<from>`, if `authenticated` render children. On mount: try `/auth/refresh` to bootstrap access token.
+
+#### Header (auth-aware + mobile)
+- [x] **P0** — Make header auth-aware via `useAuth()`: shows user initials + name + dropdown (My Account / Sign Out) when logged in; shows "Sign In / Register" when guest
+- [x] **P0** — Mobile hamburger menu: toggle button opens a slide-out drawer with nav links + auth-aware buttons (profile / logout when logged in; sign-in / register when guest)
+- [ ] **P1** — Header navigation highlights active route
+
+#### Profile / Account page (first protected route — proves everything works)
+- [x] **P0** — `/account` page (protected via `<AuthGuard>`, returns 200):
+  - [x] User info card: name, email, phone, DOB, email-verified badge, roles
+  - [x] MFA section: status badge, "Enable 2FA" → shows QR + TOTP input → enable → recovery codes; "Disable" with TOTP confirmation
+  - [x] Change-password section: current-password + new-password + confirm; calls `POST /auth/change-password`; success message
+  - [x] Active sessions list (view all device logins, revoke individual, revoke all via `/auth/sessions`)
+  - [x] Logout button → clear store + redirect to `/login`
+- [x] **P0** — Wire login page: store tokens + redirect via `?redirect=` param; if `mfaRequired` show TOTP challenge → `POST /auth/mfa/login-verify`
+- [x] **P1** — MFA recovery-code login fallback screen *(built: "Use recovery code instead" toggle with `/auth/mfa/recovery`)*
+
+#### Post-build verification
+- [x] **P0** — CSRF: `GET /auth/csrf-token` returns signed token (200)
+- [x] **P0** — Test change-password: login → change password → logout → login with new password → old password rejected *(verified: 401 old, 200 new)*
+- [x] **P0** — MFA setup: `POST /auth/mfa/setup` returns `otpauthUrl` (200); ready for TOTP enable
+- [x] **P0** — All 10 frontend pages return 200 (/, /login, /register, /forgot-password, /verify-email, /reset-password, /products, /treatments, /blog, /account)
+- [x] **P0** — All 5 CMS/catalog API endpoints return 200 (products, treatments, categories, cms/menus, blog/posts)
+- [ ] **P0** — TOTP challenge shown at login verify MFA end-to-end (needs TOTP-app enrollment to test)
+- [ ] **P0** — Test mobile menu visual rendering (code done, needs browser verification)
 
 ### Questionnaire Database & API
 
@@ -878,7 +906,7 @@ flowchart LR
 - [x] **P0** — Set cookie flags: `HttpOnly; SameSite=Strict` (`Secure` flag only in prod) *(set in auth.controller.ts — refresh CSRF cookies)*
 - [x] **P0** — Configure all security headers in NestJS via helmet (see checklist above, CSP skip since JSON API)
 - [x] **P0** — CSRF protection on all sensitive mutating endpoints (backend double-submit service done)
-- [ ] **P0** — SPA CSRF handshake wired into the authenticated web client (see Day 9–10)
+- [x] **P0** — SPA CSRF handshake wired into the authenticated web client (see Day 9–10) *(done: apiFetch sends X-CSRF-Token on mutations; csrf-token fetched on AuthGuard init)*
 - [x] **P0** — Rate limiting via NestJS ThrottlerModule (in-memory)
 - [ ] **P0** — All secrets in `.env.local` (gitignored)
 - [ ] **P0** — Zod validation on all inputs (client + server)

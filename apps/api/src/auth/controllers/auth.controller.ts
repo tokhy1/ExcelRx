@@ -26,6 +26,7 @@ import {
   ResetPasswordSchema,
   VerifyEmailSchema,
   RefreshSchema,
+  ChangePasswordSchema,
   MfaEnableSchema,
   MfaDisableSchema,
   MfaLoginVerifySchema,
@@ -38,6 +39,7 @@ import type {
   ResetPasswordDto,
   VerifyEmailDto,
   RefreshDto,
+  ChangePasswordDto,
   MfaEnableDto,
   MfaDisableDto,
   MfaLoginVerifyDto,
@@ -240,6 +242,19 @@ export class AuthController {
 
     setRefreshCookie(res, result.refreshToken, REFRESH_COOKIE_NAME);
     return { accessToken: result.accessToken };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @RequireAuthOnly()
+  @Post("change-password")
+  @HttpCode(HttpStatus.OK)
+  @Throttle(SENSITIVE_THROTTLE)
+  async changePassword(
+    @CurrentUser() user: JwtPayload,
+    @Body(new ZodValidationPipe(ChangePasswordSchema)) dto: ChangePasswordDto,
+    @Req() req: Request,
+  ) {
+    return this.passwordService.changePassword(user.sub, dto, req.ip, req.headers["user-agent"]);
   }
 
   @Public()

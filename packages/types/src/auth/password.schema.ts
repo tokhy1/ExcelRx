@@ -23,6 +23,18 @@ export const StrongPasswordSchema = z
   .regex(/[^A-Za-z0-9]/, "Password must contain at least one special character");
 
 /**
+ * Authenticated password change: current password is validated for non-empty
+ * but NOT against StrongPasswordSchema (must accept whatever the user's
+ * existing password is). New password enforces full policy.
+ */
+export const ChangePasswordSchema = z.object({
+  currentPassword: z.string().min(1, "Current password is required").max(128),
+  newPassword: StrongPasswordSchema,
+});
+
+export type ChangePasswordDto = z.infer<typeof ChangePasswordSchema>;
+
+/**
  * Banned-characters regex for free-text user-controlled strings that may be
  * interpolated into emails or shown in admin UIs. Prevents reflected HTML
  * injection (audit B18) without restricting legitimate names with accents,
