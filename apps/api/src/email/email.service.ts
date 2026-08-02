@@ -66,7 +66,7 @@ export class EmailService implements OnModuleInit {
     token: string,
     firstName?: string | null,
   ): Promise<void> {
-    const verifyUrl = `${this.frontendUrl}/auth/verify-email?token=${encodeURIComponent(token)}`;
+    const verifyUrl = `${this.frontendUrl}/verify-email?token=${encodeURIComponent(token)}`;
     const safeName = escapeHtml(firstName);
 
     await this.transporter.sendMail({
@@ -105,7 +105,7 @@ export class EmailService implements OnModuleInit {
     token: string,
     firstName?: string | null,
   ): Promise<void> {
-    const resetUrl = `${this.frontendUrl}/auth/reset-password?token=${encodeURIComponent(token)}`;
+    const resetUrl = `${this.frontendUrl}/reset-password?token=${encodeURIComponent(token)}`;
     const safeName = escapeHtml(firstName);
 
     await this.transporter.sendMail({
