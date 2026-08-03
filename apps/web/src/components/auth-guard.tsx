@@ -9,6 +9,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api/v1
 async function getValidAccessToken(): Promise<string | null> {
   const store = authActions.getState();
 
+  // 1. If we have an in-memory access token, verify it
   if (store.accessToken) {
     const res = await fetch(`${API_URL}/auth/me`, {
       headers: { Authorization: `Bearer ${store.accessToken}` },
@@ -17,10 +18,19 @@ async function getValidAccessToken(): Promise<string | null> {
     if (res.ok) return store.accessToken;
   }
 
+  // 2. No valid access token — try silent refresh using the HttpOnly refresh cookie.
+  //    The refresh endpoint requires CSRF validation when the refresh cookie is present.
+  //    So we must first fetch a fresh CSRF token (sets the cookie), then send it as a header.
   try {
+    const csrfToken = await fetchCsrfToken();
+    if (!csrfToken) return null;
+
     const refreshRes = await fetch(`${API_URL}/auth/refresh`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRF-Token": csrfToken,
+      },
       credentials: "include",
       body: JSON.stringify({}),
     });

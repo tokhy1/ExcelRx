@@ -9,9 +9,19 @@ let refreshPromise: Promise<boolean> | null = null;
 async function silentRefresh(): Promise<boolean> {
   const store = authActions.getState();
   try {
+    // Fetch a fresh CSRF token first (refresh endpoint requires it)
+    const csrfToken = await fetchCsrfToken();
+    if (!csrfToken) {
+      authActions.clearAuth();
+      return false;
+    }
+
     const res = await fetch(`${API_URL}/auth/refresh`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRF-Token": csrfToken,
+      },
       credentials: "include",
       body: JSON.stringify({}),
     });
@@ -20,7 +30,7 @@ async function silentRefresh(): Promise<boolean> {
       return false;
     }
     const data = await res.json();
-    authActions.setSession(store.user!, data.accessToken, store.csrfToken ?? undefined);
+    authActions.setSession(store.user!, data.accessToken, csrfToken);
     return true;
   } catch {
     authActions.clearAuth();

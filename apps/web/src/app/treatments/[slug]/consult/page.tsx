@@ -183,7 +183,10 @@ function ConsultContent() {
                 ))}
               </div>
             )}
-            <Link href="/account" className="btn-primary inline-flex">Go to My Account</Link>
+            <div className="flex flex-col gap-3">
+              <Link href="/consultations" className="btn-primary inline-flex">View Consultation Status</Link>
+              <Link href="/account" className="text-sm text-text-secondary hover:text-primary">Go to My Account</Link>
+            </div>
           </div>
         </div>
       </div>
@@ -281,35 +284,54 @@ function ConsultContent() {
                     value={answers[currentQuestion.id] || ""}
                     onChange={(e) => setAnswers((prev) => ({ ...prev, [currentQuestion.id]: e.target.value }))}
                   />
-                  <button onClick={() => handleAnswer(answers[currentQuestion.id] || "")} className="btn-primary mt-3 w-full">
-                    Continue
-                  </button>
+                  {isLastQuestion ? (
+                    <button
+                      onClick={() => {
+                        setAnswers((prev) => ({ ...prev, [currentQuestion.id]: answers[currentQuestion.id] || "" }));
+                        setTimeout(() => submitQuestionnaire(), 0);
+                      }}
+                      disabled={submitting || !answers[currentQuestion.id]}
+                      className="btn-primary mt-3 w-full"
+                    >
+                      {submitting ? "Submitting..." : "Submit Answers"}
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => handleAnswer(answers[currentQuestion.id] || "")}
+                      disabled={!answers[currentQuestion.id]}
+                      className="btn-primary mt-3 w-full"
+                    >
+                      Continue
+                    </button>
+                  )}
                 </div>
               )}
 
-              {/* Navigation */}
-              {currentQuestion.type !== "text" && (
-                <div className="flex justify-between items-center pt-4 border-t border-gray-100">
-                  <button
-                    onClick={handlePrevious}
-                    disabled={currentQuestionIndex === 0}
-                    className="text-sm text-text-secondary hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed"
-                  >
-                    ← Previous
-                  </button>
-                  <div className="flex gap-3">
-                    {isLastQuestion && canSubmit ? (
-                      <button onClick={submitQuestionnaire} disabled={submitting} className="btn-primary">
-                        {submitting ? "Submitting..." : "Submit Answers"}
-                      </button>
-                    ) : (
-                      <span className="text-sm text-text-muted self-center">
-                        {answeredCount < questions.length ? `Answer all questions to submit` : ""}
-                      </span>
-                    )}
-                  </div>
+              {/* Navigation — always visible for all question types */}
+              <div className="flex justify-between items-center pt-4 border-t border-gray-100">
+                <button
+                  onClick={handlePrevious}
+                  disabled={currentQuestionIndex === 0}
+                  className="text-sm text-text-secondary hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed"
+                >
+                  ← Previous
+                </button>
+                <div className="flex gap-3">
+                  {isLastQuestion && canSubmit && currentQuestion.type !== "text" ? (
+                    <button onClick={submitQuestionnaire} disabled={submitting} className="btn-primary">
+                      {submitting ? "Submitting..." : "Submit Answers"}
+                    </button>
+                  ) : !isLastQuestion ? (
+                    <span className="text-sm text-text-muted self-center">
+                      {answeredCount < questions.length ? "Answer all questions to submit" : ""}
+                    </span>
+                  ) : (
+                    <span className="text-sm text-text-muted self-center">
+                      {answeredCount < questions.length ? "Answer all questions to submit" : ""}
+                    </span>
+                  )}
                 </div>
-              )}
+              </div>
             </div>
 
             {/* Question quick-nav dots */}

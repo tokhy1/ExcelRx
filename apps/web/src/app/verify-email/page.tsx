@@ -43,12 +43,13 @@ function VerifyEmailForm() {
           )}
           {status === "success" && (
             <>
-              <div className="w-16 h-16 rounded-full bg-success/10 flex items-center justify-center mx-auto mb-4">
-                <svg className="w-8 h-8 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+              <div className="w-20 h-20 rounded-full bg-success/10 flex items-center justify-center mx-auto mb-4">
+                <svg className="w-10 h-10 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
               </div>
-              <h2 className="font-display text-xl font-bold text-text-primary mb-2">Email verified!</h2>
-              <p className="text-text-secondary mb-6">{message}</p>
-              <Link href="/login" className="btn-primary inline-flex">Go to Login</Link>
+              <h2 className="font-display text-2xl font-bold text-text-primary mb-2">Congratulations! 🎉</h2>
+              <p className="text-text-secondary mb-1">Your email has been verified successfully.</p>
+              <p className="text-text-muted text-sm mb-6">Your account is now active and ready to use.</p>
+              <Link href="/login" className="btn-primary inline-flex">Continue to Login</Link>
             </>
           )}
           {status === "error" && (

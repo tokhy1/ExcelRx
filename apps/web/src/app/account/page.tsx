@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
 import { useAuth, authActions } from "@/lib/auth-store";
 import { apiFetch } from "@/lib/api-client";
 import { AuthGuard } from "@/components/auth-guard";
@@ -49,7 +50,7 @@ function AccountContent() {
 
   const handleLogoutAll = async () => {
     try { await apiFetch("/auth/logout-all", { method: "POST" }); } catch {}
-    clearAuth();
+    authActions.clearAuth();
     window.location.href = "/login";
   };
 
@@ -82,6 +83,9 @@ function AccountContent() {
               </div>
             </div>
             <div className="flex items-center gap-2">
+              <Link href="/consultations" className="btn-outline text-sm py-2 px-4">
+                My Consultations
+              </Link>
               <button onClick={handleLogout} className="btn-outline text-sm py-2 px-4">
                 Sign Out
               </button>
@@ -268,6 +272,17 @@ function MfaSection() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  // Re-fetch user profile to update mfaEnabled in the auth store + UI
+  const refreshUser = async () => {
+    try {
+      const updatedUser = await apiFetch<any>("/auth/me");
+      const store = authActions.getState();
+      if (store.accessToken) {
+        authActions.setSession(updatedUser, store.accessToken, store.csrfToken ?? undefined);
+      }
+    } catch {}
+  };
+
   const handleSetup = async () => {
     setError("");
     setSuccess("");
@@ -295,6 +310,7 @@ function MfaSection() {
       setStatus("idle");
       setSuccess("MFA enabled successfully. Save your recovery codes below.");
       setTotpCode("");
+      await refreshUser();
     } catch (err: any) {
       setError(err.message || "Invalid TOTP code.");
     }
@@ -312,6 +328,7 @@ function MfaSection() {
       setSuccess("MFA disabled successfully.");
       setDisableCode("");
       setRecoveryCodes([]);
+      await refreshUser();
     } catch (err: any) {
       setError(err.message || "Failed to disable MFA.");
     }
