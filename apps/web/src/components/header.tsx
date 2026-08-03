@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getCmsMenu } from "@/lib/api";
 import { AuthButtons, MobileMenuToggle } from "./auth-buttons";
+import { NavLink } from "./nav-link";
 
 async function getNavItems() {
   try {
@@ -37,13 +38,7 @@ export async function Header() {
 
           <nav className="hidden lg:flex items-center gap-1">
             {navItems.map((item: any) => (
-              <Link
-                key={item.id}
-                href={item.url}
-                className="px-4 py-2 text-sm font-medium text-text-secondary hover:text-primary rounded-lg hover:bg-primary/5 transition-all duration-200"
-              >
-                {item.label}
-              </Link>
+              <NavLink key={item.id} href={item.url} label={item.label} />
             ))}
           </nav>
 

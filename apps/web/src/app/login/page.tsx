@@ -23,6 +23,9 @@ function LoginForm() {
   const [recoveryCode, setRecoveryCode] = useState("");
   const [useRecovery, setUseRecovery] = useState(false);
   const [mfaError, setMfaError] = useState("");
+  const [verifyEmail, setVerifyEmail] = useState("");
+  const [resending, setResending] = useState(false);
+  const [resendMsg, setResendMsg] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,6 +53,7 @@ function LoginForm() {
         const msg = (data as any).detail || (data as any).message || "Invalid email or password";
         if ((msg as string).includes("verify your email")) {
           setError("Please verify your email first. Check MailHog at localhost:8025 for the verification link.");
+          setVerifyEmail(email);
         } else {
           setError(msg as string);
         }
@@ -171,6 +175,23 @@ function LoginForm() {
     );
   }
 
+  const handleResend = async () => {
+    setResending(true);
+    setResendMsg("");
+    try {
+      await fetch(`${API_URL}/auth/resend-verification`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: verifyEmail }),
+      });
+      setResendMsg("Verification email resent. Check MailHog.");
+    } catch {
+      setResendMsg("Failed to resend. Is the API running?");
+    } finally {
+      setResending(false);
+    }
+  };
+
   // Standard login form
   return (
     <div className="min-h-[80vh] flex items-center justify-center bg-surface-warm">
@@ -182,6 +203,12 @@ function LoginForm() {
 
         <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-card p-6 sm:p-8 space-y-5">
           {error && <div className="p-3 bg-error/10 border border-error/20 rounded-xl text-sm text-error">{error}</div>}
+          {resendMsg && <div className="p-3 bg-success/10 border border-success/20 rounded-xl text-sm text-success">{resendMsg}</div>}
+          {verifyEmail && error.includes("verify your email") && (
+            <button type="button" onClick={handleResend} disabled={resending} className="text-sm text-primary hover:underline w-full text-center">
+              {resending ? "Sending..." : "Resend verification email"}
+            </button>
+          )}
 
           <div>
             <label htmlFor="email" className="block text-sm font-medium text-text-primary mb-1.5">Email</label>

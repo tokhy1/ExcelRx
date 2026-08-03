@@ -96,6 +96,41 @@ export class EmailService implements OnModuleInit {
   }
 
   /**
+   * Sent when a duplicate registration is detected. Tells the user they already
+   * have an account and can login/reset password — no verification token.
+   */
+  async sendDuplicateRegistrationEmail(
+    email: string,
+    firstName?: string | null,
+  ): Promise<void> {
+    const safeName = escapeHtml(firstName);
+    const loginUrl = `${this.frontendUrl}/login`;
+    const forgotUrl = `${this.frontendUrl}/forgot-password`;
+
+    await this.transporter.sendMail({
+      from: this.smtpFrom,
+      to: email,
+      subject: "Your ExcelRx account already exists",
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+          <h2>You already have an account${safeName ? `, ${safeName}` : ""}</h2>
+          <p>Someone (hopefully you!) tried to register with this email address, but an account already exists.</p>
+          <p style="margin: 24px 0;">
+            <a href="${loginUrl}"
+               style="background-color: #0066cc; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">
+              Sign In Instead
+            </a>
+          </p>
+          <p style="color: #666; font-size: 14px;">
+            If you forgot your password, you can <a href="${forgotUrl}" style="color: #0066cc;">reset it here</a>.
+          </p>
+        </div>
+      `,
+      text: `You already have an account at ExcelRx.\n\nSign in: ${loginUrl}\nReset password: ${forgotUrl}\n\nIf this wasn't you, ignore this email.`,
+    });
+  }
+
+  /**
    * Send the password-reset link.
    *
    * `firstName` is HTML-escaped before interpolation (audit B18).

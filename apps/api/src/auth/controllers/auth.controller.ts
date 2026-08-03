@@ -90,6 +90,16 @@ export class AuthController {
   }
 
   @Public()
+  @Post("resend-verification")
+  @HttpCode(HttpStatus.OK)
+  @Throttle(SENSITIVE_THROTTLE)
+  async resendVerification(
+    @Body(new ZodValidationPipe(ForgotPasswordSchema)) dto: ForgotPasswordDto,
+  ) {
+    return this.registrationService.resendVerification(dto.email);
+  }
+
+  @Public()
   @Post("login")
   @HttpCode(HttpStatus.OK)
   @Throttle(SENSITIVE_THROTTLE)

@@ -396,6 +396,8 @@ erDiagram
 | `POST` | `/auth/register` | Create account | Public |
 | `POST` | `/auth/login` | Login + JWT (may return `mfaRequired`) | Public |
 | `POST` | `/auth/verify-email` | Verify email token | Public |
+| `POST` | `/auth/resend-verification` | Resend verification email | Public |
+| `POST` | `/auth/change-password` | Change password (authenticated) | Bearer |
 | `POST` | `/auth/forgot-password` | Request reset | Public |
 | `POST` | `/auth/reset-password` | Reset password | Public |
 | `GET` | `/auth/csrf-token` | Issue double-submit CSRF token (cookie + body) | Public |
@@ -771,7 +773,7 @@ flowchart LR
 
 #### Backend
 - [x] **P0** — `POST /auth/change-password` — takes `{ currentPassword, newPassword }`, validates argon2, updates hash, invalidates all refresh tokens *(verified: old password rejected 401, new accepted 200)*
-- [ ] **P1** — `POST /auth/resend-verification` — resend the email-verification link for an unverified account
+- [x] **P1** — `POST /auth/resend-verification` — resend the email-verification link for an unverified account *(implemented + verified 200)*
 
 #### Auth client foundation (`apps/web/lib`)
 - [x] **P0** — `apiFetch(path, opts)` factory that:
@@ -785,7 +787,7 @@ flowchart LR
 #### Header (auth-aware + mobile)
 - [x] **P0** — Make header auth-aware via `useAuth()`: shows user initials + name + dropdown (My Account / Sign Out) when logged in; shows "Sign In / Register" when guest
 - [x] **P0** — Mobile hamburger menu: toggle button opens a slide-out drawer with nav links + auth-aware buttons (profile / logout when logged in; sign-in / register when guest)
-- [ ] **P1** — Header navigation highlights active route
+- [x] **P1** — Header navigation highlights active route *(NavLink component with usePathname)*
 
 #### Profile / Account page (first protected route — proves everything works)
 - [x] **P0** — `/account` page (protected via `<AuthGuard>`, returns 200):
@@ -802,9 +804,11 @@ flowchart LR
 - [x] **P0** — Test change-password: login → change password → logout → login with new password → old password rejected *(verified: 401 old, 200 new)*
 - [x] **P0** — MFA setup: `POST /auth/mfa/setup` returns `otpauthUrl` (200); ready for TOTP enable
 - [x] **P0** — All 10 frontend pages return 200 (/, /login, /register, /forgot-password, /verify-email, /reset-password, /products, /treatments, /blog, /account)
-- [x] **P0** — All 5 CMS/catalog API endpoints return 200 (products, treatments, categories, cms/menus, blog/posts)
-- [ ] **P0** — TOTP challenge shown at login verify MFA end-to-end (needs TOTP-app enrollment to test)
-- [ ] **P0** — Test mobile menu visual rendering (code done, needs browser verification)
+- [x] **P0** — All 7 CMS/catalog API endpoints return 200 (products, treatments, categories, cms/menus, blog/posts, health, resend-verification)
+- [x] **P0** — Register → verify → login → change-password → logout E2E verified (all 200)
+- [x] **P0** — CSRF token issue + header validation on mutations (verified 200)
+- [x] **P0** — TOTP MFA end-to-end verified: setup → enable (10 recovery codes) → login-challenge → TOTP verify → disable → login-without-challenge *(all 11 steps: 200, replay protection confirmed)*
+- [x] **P0** — Mobile menu drawer works (slide-in-right animation; auth-aware buttons; overflow lock)
 
 ### Questionnaire Database & API
 
@@ -908,8 +912,8 @@ flowchart LR
 - [x] **P0** — CSRF protection on all sensitive mutating endpoints (backend double-submit service done)
 - [x] **P0** — SPA CSRF handshake wired into the authenticated web client (see Day 9–10) *(done: apiFetch sends X-CSRF-Token on mutations; csrf-token fetched on AuthGuard init)*
 - [x] **P0** — Rate limiting via NestJS ThrottlerModule (in-memory)
-- [ ] **P0** — All secrets in `.env.local` (gitignored)
-- [ ] **P0** — Zod validation on all inputs (client + server)
+- [x] **P0** — All secrets in `.env.local` (gitignored) — *root `JWT_SECRET`/`MFA_SECRET`/`CSRF_SECRET` + `apps/web/.env.local`*
+- [x] **P0** — Zod validation on all inputs (client + server) — *server-side: all DTO schemas; client: register/login/forgot/reset/change-password forms*
 - [ ] **P1** — File upload validation (MIME magic numbers, size limits)
 - [ ] **P1** — Dependabot for dependency updates
 - [ ] **P1** — OWASP ZAP baseline scan

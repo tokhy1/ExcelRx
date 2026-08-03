@@ -42,9 +42,8 @@ export class RegistrationService {
       });
       await isPasswordPwned(dto.password);
 
-      await this.emailService.sendVerificationEmail(
+      await this.emailService.sendDuplicateRegistrationEmail(
         email,
-        "",
         existing.firstName,
       ).catch((err) => this.logger.error(`[register] notify-existing failed: ${err}`));
 
@@ -209,5 +208,38 @@ export class RegistrationService {
     });
 
     return { message: "Email verified successfully" };
+  }
+
+  async resendVerification(email: string) {
+    const normalized = email.toLowerCase();
+
+    const [user] = await db
+      .select({ id: users.id, email: users.email, firstName: users.firstName, emailVerified: users.emailVerified })
+      .from(users)
+      .where(eq(users.email, normalized))
+      .limit(1);
+
+    if (!user) {
+      return { message: "If an account with that email exists, a new verification email has been sent." };
+    }
+
+    if (user.emailVerified) {
+      return { message: "If an account with that email exists, a new verification email has been sent." };
+    }
+
+    const token = await generateOpaqueToken();
+    const expiresAt = new Date();
+    expiresAt.setHours(expiresAt.getHours() + EMAIL_VERIFICATION_HOURS);
+
+    await db.insert(emailVerifications).values({
+      userId: user.id,
+      tokenLookupHash: token.lookupHash,
+      tokenHash: token.argonHash,
+      expiresAt,
+    });
+
+    await this.emailService.sendVerificationEmail(user.email, token.raw, user.firstName);
+
+    return { message: "If an account with that email exists, a new verification email has been sent." };
   }
 }
