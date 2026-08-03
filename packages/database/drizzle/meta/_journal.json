@@ -43,6 +43,13 @@
       "when": 1785525859242,
       "tag": "0005_sour_malice",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1785774291139,
+      "tag": "0006_broad_tana_nile",
+      "breakpoints": true
     }
   ]
 }

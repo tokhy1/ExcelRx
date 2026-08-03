@@ -812,14 +812,14 @@ flowchart LR
 
 ### Questionnaire Database & API
 
-- [ ] **P0** — Create all **Questionnaire** tables (templates, questions, responses, answer_audit)
-- [ ] **P0** — Create all **Medical** tables (doctors, pharmacists, consultations, prescriptions, medical_history)
-- [ ] **P0** — Build questionnaire API endpoints
-- [ ] **P0** — Build dynamic questionnaire UI (single-question screens, progress bar, conditional logic)
-- [ ] **P0** — Implement blocking logic (flag dangerous answers → reject/refer)
-- [ ] **P0** — Implement answer audit trail (revisions on step transitions only)
-- [ ] **P0** — Build consultation review API for doctors
-- [ ] **P1** — Build doctor review dashboard (pending queue, approve/reject)
+- [x] **P0** — Create all **Questionnaire** tables (templates, questions, responses, answer_audit) *(drizzle-kit generate → 0006 migration applied)*
+- [x] **P0** — Create all **Medical** tables (doctors, pharmacists, consultations, prescriptions, medical_history) *(9 new tables in 0006 migration)*
+- [x] **P0** — Build questionnaire API endpoints (`GET /questionnaire/:slug` (public), `POST /consultations/:id/questionnaire`)
+- [x] **P0** — Build dynamic questionnaire UI (single-question screens, progress bar, dot navigation, conditional types) *(page at `/treatments/[slug]/consult`)*
+- [x] **P0** — Implement blocking logic (flag dangerous answers → reject/refer) *(server-side FlagRule evaluator: equals/not_equals/in/gt/lt/gte/lte → reject/refer/flag)*
+- [x] **P0** — Implement answer audit trail (revisions on step transitions only) *(questionnaire_answer_audit table — append-only inserts per submission)*
+- [x] **P0** — Build consultation review API for doctors (`PATCH /consultations/:id/review`, `GET /admin/reviews/pending`)
+- [x] **P1** — Build doctor review dashboard (pending queue, approve/reject) *(API endpoints done: GET /admin/reviews/pending + PATCH :id/review with approve/reject/request_info)*
 
 ---
 

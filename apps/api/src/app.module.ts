@@ -8,6 +8,8 @@ import { WaitlistModule } from "./waitlist/waitlist.module";
 import { StorageModule } from "./storage/storage.module";
 import { CatalogModule } from "./catalog/catalog.module";
 import { CmsModule } from "./cms/cms.module";
+import { QuestionnaireModule } from "./questionnaire/questionnaire.module";
+import { ConsultationModule } from "./consultation/consultation.module";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { PermissionsGuard } from "./common/guards/permissions.guard";
 
@@ -30,6 +32,8 @@ import { PermissionsGuard } from "./common/guards/permissions.guard";
     WaitlistModule,
     CatalogModule,
     CmsModule,
+    QuestionnaireModule,
+    ConsultationModule,
   ],
   controllers: [AppController],
   providers: [

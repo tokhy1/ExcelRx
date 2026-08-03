@@ -7,6 +7,8 @@ export * from "./schema/audit";
 export * from "./schema/system";
 export * from "./schema/catalog";
 export * from "./schema/cms";
+export * from "./schema/questionnaire";
+export * from "./schema/medical";
 export { AUDIT_ACTIONS } from "./schema/audit";
 export type { AuditAction } from "./schema/audit";
 export { eq, and, sql, isNull, gt, ne, asc, desc, inArray, or, like, ilike, gte, lte, count } from "drizzle-orm";
