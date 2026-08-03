@@ -222,7 +222,7 @@ export class EmailService implements OnModuleInit {
   }
 
   async sendWaitlistVerificationEmail(email: string, token: string): Promise<void> {
-    const verifyUrl = `${this.frontendUrl}/api/waitlist/verify?token=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`;
+    const verifyUrl = `${this.frontendUrl}/waitlist-verify?token=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`;
     await this.transporter.sendMail({
       from: this.smtpFrom,
       to: email,

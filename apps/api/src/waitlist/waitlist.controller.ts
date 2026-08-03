@@ -1,8 +1,8 @@
-import { Controller, Post, Get, Body, Query, HttpCode, HttpStatus, Req, Res } from "@nestjs/common";
+import { Controller, Post, Get, Body, Query, HttpCode, HttpStatus, Req } from "@nestjs/common";
 import { Public } from "../common/decorators/public.decorator";
 import { WaitlistService } from "./waitlist.service";
 import { z } from "zod";
-import { Request, Response } from "express";
+import { Request } from "express";
 
 const waitlistSchema = z.object({
   email: z.string().email("Please enter a valid email address."),
@@ -35,21 +35,19 @@ export class WaitlistController {
     }
   }
 
-  // Next.js frontend or a simple API redirect can call this
   @Public()
   @Get("verify")
-  async confirmEmail(@Query("email") email: string, @Query("token") token: string, @Res() res: Response) {
+  @HttpCode(HttpStatus.OK)
+  async confirmEmail(@Query("email") email: string, @Query("token") token: string) {
      if (!email || !token) {
-        return res.status(400).send("Invalid verification link.");
+        return { success: false, message: "Invalid verification link." };
      }
      
      try {
        await this.waitlistService.confirmEmail(email, token);
-       // Redirect to frontend success page or just return text
-       const frontendUrl = process.env.FRONTEND_URL || "http://localhost:3000";
-       return res.redirect(`${frontendUrl}?verified=true`);
+       return { success: true, message: "Email verified successfully." };
      } catch (err: any) {
-       return res.status(400).send(err.message || "Verification failed.");
+       return { success: false, message: err.message || "Verification failed." };
      }
   }
 }
