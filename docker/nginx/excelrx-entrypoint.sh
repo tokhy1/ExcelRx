@@ -4,9 +4,8 @@
 #
 # 1. Checks for SSL certificates from Certbot.
 # 2. Falls back to a temporary self-signed cert if missing.
-# 3. The standard nginx entrypoint auto-processes templates in
-#    /etc/nginx/templates/ — we must NOT run envsubst ourselves
-#    or the config gets double-processed and corrupted.
+# 3. Delegates to the standard nginx entrypoint which
+#    auto-processes templates in /etc/nginx/templates/.
 # ============================================================
 set -e
 
@@ -46,8 +45,8 @@ else
     echo "[nginx] Then restart this container."
 fi
 
-# ─── Start nginx ────────────────────────────────────────────
-# The standard nginx entrypoint auto-detects ${DOMAIN} in
-# /etc/nginx/templates/default.conf.template and writes the
-# processed config to /etc/nginx/conf.d/default.conf
+# ─── Start nginx via standard entrypoint ────────────────────
+# The standard nginx entrypoint (/docker-entrypoint.sh) auto-
+# processes .template files in /etc/nginx/templates/ using
+# envsubst, then starts nginx. We must NOT run envsubst ourselves.
 exec /docker-entrypoint.sh nginx -g "daemon off;"
