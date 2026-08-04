@@ -3,10 +3,10 @@
 # ExcelRx — Nginx Container Entrypoint
 #
 # 1. Checks for SSL certificates from Certbot.
-# 2. Falls back to a temporary self-signed cert if missing
-#    (so the container can start and you can run certbot).
-# 3. Substitutes ${DOMAIN} into the site config template.
-# 4. Starts nginx.
+# 2. Falls back to a temporary self-signed cert if missing.
+# 3. The standard nginx entrypoint auto-processes templates in
+#    /etc/nginx/templates/ — we must NOT run envsubst ourselves
+#    or the config gets double-processed and corrupted.
 # ============================================================
 set -e
 
@@ -46,12 +46,8 @@ else
     echo "[nginx] Then restart this container."
 fi
 
-# ─── Generate site config from template ─────────────────────
-envsubst '${DOMAIN}' \
-    < /etc/nginx/templates/default.conf.template \
-    > /etc/nginx/conf.d/default.conf
-
-echo "[nginx] configuration loaded, starting..."
-
 # ─── Start nginx ────────────────────────────────────────────
+# The standard nginx entrypoint auto-detects ${DOMAIN} in
+# /etc/nginx/templates/default.conf.template and writes the
+# processed config to /etc/nginx/conf.d/default.conf
 exec /docker-entrypoint.sh nginx -g "daemon off;"
