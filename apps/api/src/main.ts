@@ -1,16 +1,14 @@
 // Load environment files FIRST so validateEnv() and ConfigModule both see
-// populated process.env. Precedence: .env.local overrides .env. dotenv will
-// silently skip missing files, so this works whether or not .env exists.
+// populated process.env. Dotenv fills missing vars only — Docker/Compose
+// env vars always take precedence (no override).
 import * as path from "node:path";
 import * as dotenv from "dotenv";
-// Try relative to __dirname (dist/main.js is 3 levels deep from root)
 dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
-dotenv.config({ path: path.resolve(__dirname, "../../../.env.local"), override: true });
-// Try relative to cwd (just in case)
+dotenv.config({ path: path.resolve(__dirname, "../../../.env.local") });
 dotenv.config({ path: path.resolve(process.cwd(), "../../.env") });
-dotenv.config({ path: path.resolve(process.cwd(), "../../.env.local"), override: true });
+dotenv.config({ path: path.resolve(process.cwd(), "../../.env.local") });
 dotenv.config({ path: path.resolve(process.cwd(), ".env") });
-dotenv.config({ path: path.resolve(process.cwd(), ".env.local"), override: true });
+dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
 
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
@@ -63,7 +61,11 @@ async function bootstrap() {
 
   const host = process.env.API_HOST || "0.0.0.0";
   await app.listen(4000, host);
-  console.info("NestJS API running on http://localhost:4000/api/v1");
+  const frontendUrl = process.env.FRONTEND_URL || "http://localhost:8080";
+  const dbUrl = process.env.DATABASE_URL ?? "(not set)";
+  const maskedDb = dbUrl.replace(/\/\/[^@]+@/, "//***:***@");
+  console.info(`NestJS API running — public: ${frontendUrl}/api/v1`);
+  console.info(`  DATABASE_URL = ${maskedDb}`);
 }
 
 bootstrap();

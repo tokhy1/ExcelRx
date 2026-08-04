@@ -345,7 +345,7 @@ function setRefreshCookie(res: Response, rawToken: string, cookieName: string): 
     httpOnly: true,
     secure: isProd,
     sameSite: "strict",
-    path: "/api/v1",
+    path: "/api",
     maxAge: 7 * 24 * 60 * 60 * 1000,
   });
 }
@@ -354,5 +354,5 @@ const COOKIE_CLEAR_OPTIONS = {
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
   sameSite: "strict" as const,
-  path: "/api/v1",
+  path: "/api",
 };

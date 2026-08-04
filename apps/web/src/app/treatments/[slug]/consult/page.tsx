@@ -7,7 +7,7 @@ import { apiFetch } from "@/lib/api-client";
 import { AuthGuard } from "@/components/auth-guard";
 import Link from "next/link";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api/v1";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
 
 interface Question {
   id: string;
@@ -116,6 +116,7 @@ function ConsultContent() {
 
   const handleAnswer = (value: any) => {
     const q = questions[currentQuestionIndex];
+    if (!q) return;
     setAnswers((prev) => ({ ...prev, [q.id]: value }));
     if (currentQuestionIndex < questions.length - 1) {
       setCurrentQuestionIndex(currentQuestionIndex + 1);
@@ -343,7 +344,7 @@ function ConsultContent() {
                   className={`w-3 h-3 rounded-full transition-all ${
                     i === currentQuestionIndex
                       ? "bg-primary scale-125"
-                      : answers[questions[i]?.id]
+                      : answers[questions[i]?.id ?? ""]
                         ? "bg-primary/40"
                         : "bg-gray-200"
                   }`}

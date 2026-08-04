@@ -5,7 +5,7 @@ import * as path from "node:path";
 import * as dotenv from "dotenv";
 const repoRoot = path.resolve(__dirname, "../../..");
 dotenv.config({ path: path.resolve(repoRoot, ".env") });
-dotenv.config({ path: path.resolve(repoRoot, ".env.local"), override: true });
+dotenv.config({ path: path.resolve(repoRoot, ".env.local") });
 
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -30,6 +30,8 @@ if (!connectionString) {
     "DATABASE_URL is required. Set it in your .env.local (see .env.example).",
   );
 }
+const masked = connectionString.replace(/\/\/[^@]+@/, "//***:***@");
+console.info(`[database] connecting with DATABASE_URL = ${masked}`);
 
 const client = postgres(connectionString, {
   max: 10,

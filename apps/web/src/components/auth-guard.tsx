@@ -2,30 +2,24 @@
 
 import { useEffect, useState } from "react";
 import { useAuth, authActions } from "@/lib/auth-store";
-import { fetchCsrfToken } from "@/lib/api-client";
+import { fetchCsrfToken, getApiUrl } from "@/lib/api-client";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api/v1";
-
-async function getValidAccessToken(): Promise<string | null> {
+async function getValidAccessToken(apiUrl: string): Promise<string | null> {
   const store = authActions.getState();
 
-  // 1. If we have an in-memory access token, verify it
   if (store.accessToken) {
-    const res = await fetch(`${API_URL}/auth/me`, {
+    const res = await fetch(`${apiUrl}/auth/me`, {
       headers: { Authorization: `Bearer ${store.accessToken}` },
       credentials: "include",
     });
     if (res.ok) return store.accessToken;
   }
 
-  // 2. No valid access token — try silent refresh using the HttpOnly refresh cookie.
-  //    The refresh endpoint requires CSRF validation when the refresh cookie is present.
-  //    So we must first fetch a fresh CSRF token (sets the cookie), then send it as a header.
   try {
     const csrfToken = await fetchCsrfToken();
     if (!csrfToken) return null;
 
-    const refreshRes = await fetch(`${API_URL}/auth/refresh`, {
+    const refreshRes = await fetch(`${apiUrl}/auth/refresh`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -50,9 +44,10 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     let cancelled = false;
 
     async function init() {
+      const apiUrl = getApiUrl();
       try {
         authActions.setStatus("loading");
-        const token = await getValidAccessToken();
+        const token = await getValidAccessToken(apiUrl);
 
         if (!token) {
           if (!cancelled) authActions.clearAuth();
@@ -60,7 +55,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
           return;
         }
 
-        const meRes = await fetch(`${API_URL}/auth/me`, {
+        const meRes = await fetch(`${apiUrl}/auth/me`, {
           headers: { Authorization: `Bearer ${token}` },
           credentials: "include",
         });

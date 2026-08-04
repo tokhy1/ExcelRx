@@ -4,14 +4,15 @@ import { useState, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { authActions } from "@/lib/auth-store";
-import { fetchCsrfToken } from "@/lib/api-client";
+import { fetchCsrfToken, getApiUrl } from "@/lib/api-client";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api/v1";
+const isDev = process.env.NODE_ENV === "development";
 
 function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const redirect = params.get("redirect") || "/account";
+  const apiUrl = getApiUrl();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -32,7 +33,7 @@ function LoginForm() {
     setError("");
     setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/auth/login`, {
+      const res = await fetch(`${apiUrl}/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -52,14 +53,18 @@ function LoginForm() {
       } else {
         const msg = (data as any).detail || (data as any).message || "Invalid email or password";
         if ((msg as string).includes("verify your email")) {
-          setError("Please verify your email first. Check MailHog at localhost:8025 for the verification link.");
+          setError(
+            isDev
+              ? "Please verify your email first. Check MailHog at localhost:8025 for the verification link."
+              : "Please verify your email first. Check your inbox for the verification link.",
+          );
           setVerifyEmail(email);
         } else {
           setError(msg as string);
         }
       }
     } catch {
-      setError("Network error. Is the API running on port 4000?");
+      setError("Network error. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -70,7 +75,7 @@ function LoginForm() {
     setMfaError("");
     setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/auth/mfa/login-verify`, {
+      const res = await fetch(`${apiUrl}/auth/mfa/login-verify`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -79,7 +84,7 @@ function LoginForm() {
       const data = await res.json();
       if (res.ok) {
         const csrf = await fetchCsrfToken();
-        setSession(data.user, data.accessToken, csrf ?? undefined);
+        authActions.setSession(data.user, data.accessToken, csrf ?? undefined);
         router.push(redirect);
       } else {
         setMfaError((data as any).detail || (data as any).message || "Invalid TOTP code.");
@@ -96,7 +101,7 @@ function LoginForm() {
     setMfaError("");
     setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/auth/mfa/recovery`, {
+      const res = await fetch(`${apiUrl}/auth/mfa/recovery`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -105,7 +110,7 @@ function LoginForm() {
       const data = await res.json();
       if (res.ok) {
         const csrf = await fetchCsrfToken();
-        setSession(data.user, data.accessToken, csrf ?? undefined);
+        authActions.setSession(data.user, data.accessToken, csrf ?? undefined);
         router.push(redirect);
       } else {
         setMfaError((data as any).detail || (data as any).message || "Invalid recovery code.");
@@ -179,20 +184,19 @@ function LoginForm() {
     setResending(true);
     setResendMsg("");
     try {
-      await fetch(`${API_URL}/auth/resend-verification`, {
+      await fetch(`${apiUrl}/auth/resend-verification`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: verifyEmail }),
       });
-      setResendMsg("Verification email resent. Check MailHog.");
+      setResendMsg(isDev ? "Verification email resent. Check MailHog." : "Verification email resent. Check your inbox.");
     } catch {
-      setResendMsg("Failed to resend. Is the API running?");
+      setResendMsg("Failed to resend. Please try again.");
     } finally {
       setResending(false);
     }
   };
 
-  // Standard login form
   return (
     <div className="min-h-[80vh] flex items-center justify-center bg-surface-warm">
       <div className="w-full max-w-md mx-4">
@@ -236,12 +240,14 @@ function LoginForm() {
           </p>
         </form>
 
-        <div className="mt-4 p-3 bg-primary/5 rounded-xl text-xs text-text-secondary">
-          <p className="font-medium text-text-primary mb-1">Demo info:</p>
-          <p>1. Register first at <Link href="/register" className="text-primary underline">/register</Link></p>
-          <p>2. Verify email via MailHog at <a href="http://localhost:8025" target="_blank" className="text-primary underline">localhost:8025</a></p>
-          <p>3. Then login here with your credentials</p>
-        </div>
+        {isDev && (
+          <div className="mt-4 p-3 bg-primary/5 rounded-xl text-xs text-text-secondary">
+            <p className="font-medium text-text-primary mb-1">Demo info:</p>
+            <p>1. Register first at <Link href="/register" className="text-primary underline">/register</Link></p>
+            <p>2. Verify email via MailHog at <a href="http://localhost:8025" target="_blank" rel="noopener noreferrer" className="text-primary underline">localhost:8025</a></p>
+            <p>3. Then login here with your credentials</p>
+          </div>
+        )}
       </div>
     </div>
   );

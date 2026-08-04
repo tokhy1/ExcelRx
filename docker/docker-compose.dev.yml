@@ -1,0 +1,302 @@
+# ============================================================
+# ExcelRx — Development Environment
+#
+# Start everything with a single command:
+#   docker compose -f docker/docker-compose.dev.yml up
+#
+# After clone, this is all you need. No manual setup.
+# ============================================================
+
+name: excelrx-dev
+
+# ─── Shared config ─────────────────────────────────────────
+include:
+  - compose.base.yml
+
+# ─── Services ──────────────────────────────────────────────
+services:
+
+  # ==========================================================
+  # Infrastructure Services
+  # ==========================================================
+
+  # PostgreSQL 16 — primary database
+  postgres:
+    image: postgres:16-alpine
+    container_name: excelrx-dev-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: excelrx
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    networks:
+      - excelrx-internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d excelrx"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+
+  # MinIO — S3-compatible object storage
+  minio:
+    image: minio/minio:latest
+    container_name: excelrx-dev-minio
+    restart: unless-stopped
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # Web Console
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
+    networks:
+      - excelrx-internal
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9000/minio/health/live || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # MinIO bucket initializer — creates the excelrx-media bucket automatically
+  minio-init:
+    image: minio/mc:latest
+    container_name: excelrx-dev-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: |
+      /bin/sh -c "
+      mc alias set local http://minio:9000 minioadmin minioadmin;
+      mc mb local/excelrx-media --ignore-existing;
+      mc anonymous set private local/excelrx-media;
+      echo '[minio-init] Bucket excelrx-media ready';
+      exit 0;
+      "
+    networks:
+      - excelrx-internal
+
+  # MailHog — email catcher for development
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: excelrx-dev-mailhog
+    restart: unless-stopped
+    ports:
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # Web UI
+    networks:
+      - excelrx-internal
+
+  # ==========================================================
+  # Database Migration — pushes Drizzle schema on first start
+  # ==========================================================
+  db-migrate:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.dev
+    container_name: excelrx-dev-db-migrate
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "postgresql://postgres:postgres@postgres:5432/excelrx"
+    volumes:
+      - ..:/app
+      - /app/node_modules
+      - /app/packages/database/node_modules
+    command: pnpm run db:push:force
+    networks:
+      - excelrx-internal
+
+  # ==========================================================
+  # Application Services (pnpm dev — hot reload)
+  # ==========================================================
+
+  # Next.js Web Frontend (apps/web)
+  web:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.dev
+    container_name: excelrx-dev-web
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - ../.env.local
+    environment:
+      # ─── Container-internal hostnames (Docker DNS) ──────────
+      # These override .env.local values so the app inside
+      # Docker reaches services by their compose service name.
+      SMTP_HOST: "mailhog"
+      SMTP_PORT: "1025"
+      S3_ENDPOINT: "http://minio:9000"
+      S3_BUCKET: "excelrx-media"
+      S3_ACCESS_KEY: "minioadmin"
+      S3_SECRET_KEY: "minioadmin"
+      S3_REGION: "us-east-1"
+      S3_FORCE_PATH_STYLE: "true"
+      API_URL: "http://api:4000"                             # server→api (Docker DNS)
+      # ─── Browser-facing URLs ───────────────────────────────
+      # The browser should route ALL traffic through the nginx
+      # reverse proxy (port 8080). /api calls are forwarded to
+      # the API container via Docker DNS.
+      NEXT_PUBLIC_API_URL: "http://localhost:8080/api"       # browser→nginx→api
+    volumes:
+      # Mount source code for hot reload
+      - ..:/app
+      # Prevent host node_modules from overwriting container install
+      - /app/node_modules
+      - /app/apps/web/node_modules
+      - /app/apps/api/node_modules
+      - /app/apps/admin/node_modules
+      - /app/packages/types/node_modules
+      - /app/packages/ui/node_modules
+      - /app/packages/utils/node_modules
+      - /app/packages/config/node_modules
+      - /app/packages/database/node_modules
+      - /app/packages/email/node_modules
+    # tmpfs for build artifacts — avoids Windows file locking (EBUSY)
+    tmpfs:
+      - /app/apps/web/.next
+      - /app/apps/api/dist
+      - /app/apps/admin/.next
+      - /app/.turbo
+    command: pnpm dev --filter=@excelrx/web
+    networks:
+      - excelrx-frontend
+      - excelrx-internal
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
+    stdin_open: true
+    tty: true
+
+  # NestJS API Backend (apps/api)
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.dev
+    container_name: excelrx-dev-api
+    restart: unless-stopped
+    ports:
+      - "4000:4000"
+    env_file:
+      - ../.env.local
+    environment:
+      # ─── Container-internal hostnames (Docker DNS) ──────────
+      DATABASE_URL: "postgresql://postgres:postgres@postgres:5432/excelrx"
+      SMTP_HOST: "mailhog"
+      SMTP_PORT: "1025"
+      SMTP_FROM: "noreply@excelrx.com"
+      S3_ENDPOINT: "http://minio:9000"
+      S3_BUCKET: "excelrx-media"
+      S3_ACCESS_KEY: "minioadmin"
+      S3_SECRET_KEY: "minioadmin"
+      S3_REGION: "us-east-1"
+      S3_FORCE_PATH_STYLE: "true"
+      API_HOST: "0.0.0.0"  # bind all interfaces inside container
+      # Browser-facing URLs (CORS origins, email links)
+      FRONTEND_URL: "http://localhost:8080"
+      ADMIN_URL: "http://localhost:8080"
+    volumes:
+      - ..:/app
+      - /app/node_modules
+      - /app/apps/web/node_modules
+      - /app/apps/api/node_modules
+      - /app/apps/admin/node_modules
+      - /app/packages/types/node_modules
+      - /app/packages/ui/node_modules
+      - /app/packages/utils/node_modules
+      - /app/packages/config/node_modules
+      - /app/packages/database/node_modules
+      - /app/packages/email/node_modules
+    # tmpfs for build artifacts — avoids Windows file locking (EBUSY)
+    tmpfs:
+      - /app/apps/web/.next
+      - /app/apps/api/dist
+      - /app/apps/admin/.next
+      - /app/.turbo
+    command: pnpm dev --filter=@excelrx/api
+    networks:
+      - excelrx-internal
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
+    stdin_open: true
+    tty: true
+
+  # ==========================================================
+  # Future Application Services
+  # Uncomment the blocks below when ready to develop them.
+  # ==========================================================
+
+  # Admin Panel (apps/admin) — Next.js on port 3001
+  # admin:
+  #   build:
+  #     context: ..
+  #     dockerfile: docker/Dockerfile.dev
+  #   container_name: excelrx-dev-admin
+  #   restart: unless-stopped
+  #   ports:
+  #     - "3001:3001"
+  #   env_file:
+  #     - ../.env.local
+  #   environment:
+  #     # ─── Docker DNS ──────────────────────────────────
+  #     DATABASE_URL: "postgresql://postgres:postgres@postgres:5432/excelrx"
+  #     API_URL: "http://api:4000"                         # server→api
+  #     # ─── Browser-facing ──────────────────────────────
+  #     NEXT_PUBLIC_API_URL: "http://localhost:8080/api"    # browser→nginx→api
+  #   volumes:
+  #     - ..:/app
+  #     - /app/node_modules
+  #     - /app/apps/admin/node_modules
+  #   # tmpfs for build artifacts — avoids Windows file locking (EBUSY)
+  #   tmpfs:
+  #     - /app/apps/admin/.next
+  #     - /app/.turbo
+  #   command: pnpm dev --filter=@excelrx/admin
+  #   networks:
+  #     - excelrx-frontend
+  #     - excelrx-internal
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #   stdin_open: true
+  #   tty: true
+
+  # ==========================================================
+  # Nginx Reverse Proxy (dev) — optional, for testing proxy
+  # ==========================================================
+  nginx:
+    image: nginx:alpine
+    container_name: excelrx-dev-nginx
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    environment:
+      DOMAIN: "localhost"
+    volumes:
+      - ./nginx/nginx.dev.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/proxy_params.conf:/etc/nginx/proxy_params.conf:ro
+    networks:
+      - excelrx-frontend
+      - excelrx-internal
+    depends_on:
+      - web
+      - api

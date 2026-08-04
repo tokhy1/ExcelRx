@@ -40,8 +40,8 @@ const envSchema = z.object({
   // ─── App URLs ───────────────────────────────────────────────────
   // FRONTEND_URL is used for CORS allowlist + email verification link base.
   // ADMIN_URL is also in CORS allowlist.
-  FRONTEND_URL: z.string().url().default("http://localhost:3000"),
-  ADMIN_URL: z.string().url().default("http://localhost:3001"),
+  FRONTEND_URL: z.string().url().default("http://localhost:8080"),
+  ADMIN_URL: z.string().url().default("http://localhost:8080"),
 });
 
 export type Env = z.infer<typeof envSchema>;

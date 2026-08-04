@@ -1,10 +1,15 @@
-# Base
-FROM node:22-alpine AS base
+# ============================================================
+# ExcelRx — Next.js Web Frontend (apps/web)
+# Multi-stage production build. Non-root user.
+# ============================================================
+
+# ─── Base ───────────────────────────────────────────────────
+FROM node:22-slim AS base
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable
 
-# Dependencies
+# ─── Dependencies ───────────────────────────────────────────
 FROM base AS deps
 WORKDIR /app
 COPY package.json pnpm-workspace.yaml turbo.json ./
@@ -16,7 +21,7 @@ COPY packages/config/package.json ./packages/config/
 COPY pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 
-# Builder
+# ─── Builder ────────────────────────────────────────────────
 FROM base AS builder
 WORKDIR /app
 COPY . .
@@ -24,22 +29,26 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/apps/web/node_modules ./apps/web/node_modules
 RUN pnpm turbo run build --filter=@excelrx/web
 
-# Runner
+# ─── Runner ─────────────────────────────────────────────────
 FROM base AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 
-RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 nextjs
+RUN addgroup --system --gid 1001 nodejs && \
+    adduser --system --uid 1001 nextjs
 
 COPY --from=builder /app/apps/web/public ./apps/web/public
 COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/static ./apps/web/.next/static
 
 USER nextjs
+
 EXPOSE 3000
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
+
+HEALTHCHECK --interval=10s --timeout=5s --retries=5 --start-period=15s \
+    CMD wget --no-verbose --tries=1 --spider http://localhost:3000/ || exit 1
 
 CMD ["node", "apps/web/server.js"]

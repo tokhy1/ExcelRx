@@ -94,7 +94,7 @@ function ConsultationsContent() {
           ) : (
             <div className="space-y-3">
               {consultations.map((cons) => {
-                const config = STATUS_CONFIG[cons.status] || STATUS_CONFIG.pending;
+                const config = STATUS_CONFIG[cons.status] ?? STATUS_CONFIG.pending!;
                 return (
                   <div key={cons.id} className="bg-white rounded-2xl shadow-card p-5 hover:shadow-card-hover transition-shadow">
                     <div className="flex items-start justify-between">

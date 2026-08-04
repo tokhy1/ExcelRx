@@ -77,7 +77,7 @@ export class CsrfService {
       httpOnly: false, // --- SPA needs to read it for the double-submit header ---
       secure: isProd,
       sameSite: "strict",
-      path: "/api/v1",
+      path: "/api",
       maxAge: CSRF_TOKEN_TTL_SECONDS * 1000,
     });
     return { token: signed };

@@ -5,7 +5,7 @@ import * as path from "node:path";
 import * as dotenv from "dotenv";
 const repoRoot = path.resolve(__dirname, "../..");
 dotenv.config({ path: path.resolve(repoRoot, ".env") });
-dotenv.config({ path: path.resolve(repoRoot, ".env.local"), override: true });
+dotenv.config({ path: path.resolve(repoRoot, ".env.local") });
 
 import { defineConfig } from "drizzle-kit";
 

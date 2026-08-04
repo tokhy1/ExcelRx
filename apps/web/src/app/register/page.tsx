@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+const isDev = process.env.NODE_ENV === "development";
+
 export default function RegisterPage() {
   const router = useRouter();
   const [form, setForm] = useState({
@@ -65,7 +67,7 @@ export default function RegisterPage() {
         setError(msg);
       }
     } catch {
-      setError("Network error. Is the API running on port 4000?");
+      setError("Network error. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -85,9 +87,11 @@ export default function RegisterPage() {
             <p className="text-text-secondary mb-4">
               We&apos;ve sent a verification link to <span className="font-medium text-text-primary">{form.email}</span>.
             </p>
-            <p className="text-sm text-text-muted mb-6">
-              In development, check MailHog at <a href="http://localhost:8025" target="_blank" className="text-primary underline">localhost:8025</a> for the email.
-            </p>
+            {isDev && (
+              <p className="text-sm text-text-muted mb-6">
+                In development, check MailHog at <a href="http://localhost:8025" target="_blank" rel="noopener noreferrer" className="text-primary underline">localhost:8025</a> for the email.
+              </p>
+            )}
             <Link href="/login" className="btn-primary inline-flex">Go to Login</Link>
           </div>
         </div>

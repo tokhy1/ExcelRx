@@ -1,29 +1,152 @@
+# ============================================================
+# ExcelRx — Production Environment
+#
+# Deploy with:
+#   docker compose -f docker/docker-compose.prod.yml up -d
+#
+# Only the reverse proxy is publicly exposed. All backend
+# services communicate over Docker internal networks.
+# ============================================================
+
+name: excelrx-prod
+
+# ─── Shared config ─────────────────────────────────────────
+include:
+  - compose.base.yml
+
+# ─── Services ──────────────────────────────────────────────
 services:
+
+  # ==========================================================
+  # Nginx Reverse Proxy — the ONLY publicly exposed service
+  # ==========================================================
+  nginx:
+    build:
+      context: ./nginx
+      dockerfile: Dockerfile
+    container_name: excelrx-prod-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: "excelrx.co.uk"
+    volumes:
+      # SSL certificates — managed by Certbot on the host.
+      # Read-write so the entrypoint can bootstrap a self-signed
+      # cert if real certs don't exist yet.
+      - /etc/letsencrypt:/etc/letsencrypt
+      # ACME challenge webroot — shared with certbot for renewal
+      - certbot_www:/var/www/certbot
+    networks:
+      - excelrx-frontend
+      - excelrx-internal
+    depends_on:
+      web:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    healthcheck:
+      # Verify HTTP → HTTPS redirect is working (expects 301)
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--max-redirect=0", "--spider", "http://localhost:80/"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # ==========================================================
+  # Next.js Web Frontend (apps/web)
+  # ==========================================================
   web:
     build:
       context: ..
       dockerfile: docker/Dockerfile.web
-    container_name: excelrx-web-prod
+    container_name: excelrx-prod-web
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:3000:3000"
+    # No ports exposed — only accessible through nginx
+    expose:
+      - "3000"
     env_file:
-      - ../.env.production
+      - path: ../.env.production
+        required: false
+    environment:
+      NEXT_PUBLIC_API_URL: "/api"
+      API_URL: "http://api:4000"
+    networks:
+      - excelrx-internal
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/"]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 15s
 
+  # ==========================================================
+  # NestJS API Backend (apps/api)
+  # ==========================================================
   api:
     build:
       context: ..
       dockerfile: docker/Dockerfile.api
-    container_name: excelrx-api-prod
+    container_name: excelrx-prod-api
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:4000:4000"
+    # No ports exposed — only accessible through nginx
+    expose:
+      - "4000"
     env_file:
-      - ../.env.production
+      - path: ../.env.production
+        required: false
     environment:
-      - API_HOST=0.0.0.0
+      API_HOST: "0.0.0.0"
+      FRONTEND_URL: "https://excelrx.co.uk"
+    networks:
+      - excelrx-internal
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:4000/api/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ==========================================================
+  # Future Production Services
+  # Uncomment and configure when ready to deploy.
+  # ==========================================================
+
+  # Admin Panel (apps/admin) — Next.js on port 3001
+  # admin:
+  #   build:
+  #     context: ..
+  #     dockerfile: docker/Dockerfile.admin
+  #   container_name: excelrx-prod-admin
+  #   restart: unless-stopped
+  #   expose:
+  #     - "3001"
+  #   env_file:
+  #     - path: ../.env.production
+  #       required: false
+  #   environment:
+  #     NEXT_PUBLIC_API_URL: "/api"
+  #     API_URL: "http://api:4000"
+  #   networks:
+  #     - excelrx-internal
+  #   healthcheck:
+  #     test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3001/"]
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 5
+  #     start_period: 15s
+
+  # ==========================================================
+  # NOTE: No database, storage, or email services here.
+  # These are managed externally:
+  #   - PostgreSQL → AWS RDS
+  #   - S3 Storage → AWS S3
+  #   - Email     → AWS SES / Hostinger Email
+  # Configure via .env.production environment variables.
+  # ==========================================================
+
+# ─── Production-only volumes ──────────────────────────────
+volumes:
+  certbot_www:
+    name: excelrx-certbot-www
+

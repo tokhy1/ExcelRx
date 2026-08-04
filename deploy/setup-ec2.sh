@@ -1,37 +1,53 @@
 #!/bin/bash
+# ============================================================
+# ExcelRx — EC2 Server Setup Script
+# Run ONCE on a fresh Ubuntu EC2 instance to prepare it
+# for hosting ExcelRx in production.
+# ============================================================
 set -e
 
-echo "Setting up EC2 for ExcelRx Production"
+echo "[setup-ec2] Configuring EC2 for ExcelRx production..."
 
-# Update system
+# ─── Update system ─────────────────────────────────────────
 sudo apt-get update
 sudo apt-get upgrade -y
 
-# Install Docker
-if ! command -v docker &> /dev/null
-then
+# ─── Install Docker ────────────────────────────────────────
+if ! command -v docker &> /dev/null; then
+    echo "[setup-ec2] Installing Docker..."
     curl -fsSL https://get.docker.com -o get-docker.sh
     sudo sh get-docker.sh
     sudo usermod -aG docker $USER
-    echo "Docker installed. You may need to log out and log back in to apply group changes."
+    echo "[setup-ec2] Docker installed. You may need to re-login for group changes."
 fi
 
-# Install Docker Compose plugin
+# ─── Install Docker Compose plugin ─────────────────────────
 sudo apt-get install docker-compose-plugin -y
 
-# Install Nginx and Certbot
+# ─── Install Nginx & Certbot ───────────────────────────────
+# Nginx runs inside Docker, but Certbot on the host manages
+# SSL certificates that are mounted into the nginx container.
 sudo apt-get install nginx certbot python3-certbot-nginx -y
 
-# Setup UFW (Firewall)
+# Stop system nginx — Docker nginx handles traffic
+sudo systemctl stop nginx
+sudo systemctl disable nginx
+
+# ─── Firewall: allow HTTP/HTTPS and SSH ────────────────────
 sudo ufw allow OpenSSH
-sudo ufw allow 'Nginx Full'
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
 sudo ufw --force enable
 
-echo "EC2 Setup Complete!"
+echo ""
+echo "[setup-ec2] ✅ EC2 setup complete!"
+echo ""
 echo "Next steps:"
-echo "1. Point your domain (excelrx.co.uk) to this EC2 instance's IP address."
-echo "2. Obtain SSL certificates: sudo certbot --nginx -d excelrx.co.uk -d www.excelrx.co.uk"
-echo "3. Copy your project files to this server."
-echo "4. Copy .env.production.example to .env.production and fill in your RDS and SES values."
-echo "5. Copy docker/nginx/nginx.conf to /etc/nginx/nginx.conf and run: sudo systemctl restart nginx"
-echo "6. Run ./deploy/deploy.sh to build and start the Docker containers."
+echo "  1. Point your domain (excelrx.co.uk) to this server's IP."
+echo "  2. Obtain SSL certificates:"
+echo "     sudo certbot certonly --standalone -d excelrx.co.uk -d www.excelrx.co.uk"
+echo "  3. Clone the repository to this server."
+echo "  4. Copy .env.production.example → .env.production and fill in values."
+echo "  5. Deploy: ./deploy/deploy.sh"
+echo "  6. The nginx container auto-generates a self-signed cert if real"
+echo "     certs are missing, so it starts even before certbot runs."

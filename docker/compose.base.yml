@@ -1,0 +1,22 @@
+# ============================================================
+# ExcelRx — Shared base config used by both dev and prod.
+# Defines networks and volumes used across environments.
+# ============================================================
+
+# ─── Networks ─────────────────────────────────────────────
+#   frontend:  public-facing (only nginx exposed here)
+#   internal:  private — all app-to-app and app-to-service communication
+networks:
+  excelrx-frontend:
+    name: excelrx-frontend
+    driver: bridge
+  excelrx-internal:
+    name: excelrx-internal
+    driver: bridge
+
+# ─── Shared volumes ───────────────────────────────────────
+volumes:
+  postgres_data:
+    name: excelrx-postgres-data
+  minio_data:
+    name: excelrx-minio-data

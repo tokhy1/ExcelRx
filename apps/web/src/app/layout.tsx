@@ -26,7 +26,9 @@ export const metadata: Metadata = {
   },
   description:
     "GPhC-registered online pharmacy. Expert medical consultations, prescriptions, and treatments delivered discreetly across the UK.",
-  metadataBase: new URL(process.env.FRONTEND_URL || "http://localhost:3000"),
+  metadataBase: process.env.FRONTEND_URL
+    ? new URL(process.env.FRONTEND_URL)
+    : undefined,
   openGraph: {
     type: "website",
     locale: "en_GB",

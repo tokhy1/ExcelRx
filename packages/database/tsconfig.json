@@ -5,5 +5,5 @@
     "rootDir": "./src"
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["node_modules", "dist", "src/seed.ts"]
+  "exclude": ["node_modules", "dist", "src/seed.ts", "src/seed-images.ts", "src/seed-catalog.ts", "src/set-minio-public.ts"]
 }

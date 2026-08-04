@@ -17,11 +17,11 @@ import { PermissionsGuard } from "./common/guards/permissions.guard";
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: [
-        "../../.env", "../../.env.local",
-        "../../../.env", "../../../.env.local",
-        ".env", ".env.local"
-      ],
+      // main.ts already loads env files via dotenv (without overriding
+      // Docker-provided env vars). Setting ignoreEnvFile: true prevents
+      // ConfigModule from re-loading .env.local and overwriting the
+      // Docker-compose environment values (e.g. DATABASE_URL).
+      ignoreEnvFile: true,
     }),
     ThrottlerModule.forRoot([
       { name: "default", ttl: 60000, limit: 100 },

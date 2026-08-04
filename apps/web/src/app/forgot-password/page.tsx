@@ -3,6 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 
+const isDev = process.env.NODE_ENV === "development";
+
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
@@ -42,9 +44,11 @@ export default function ForgotPasswordPage() {
             <p className="text-text-secondary mb-2">
               If an account exists for <span className="font-medium text-text-primary">{email}</span>, we&apos;ve sent a password reset link.
             </p>
-            <p className="text-sm text-text-muted mb-6">
-              In development, check MailHog at <a href="http://localhost:8025" target="_blank" className="text-primary underline">localhost:8025</a>.
-            </p>
+            {isDev && (
+              <p className="text-sm text-text-muted mb-6">
+                In development, check MailHog at <a href="http://localhost:8025" target="_blank" rel="noopener noreferrer" className="text-primary underline">localhost:8025</a>.
+              </p>
+            )}
             <Link href="/login" className="btn-primary inline-flex">Back to Login</Link>
           </div>
         </div>

@@ -5,7 +5,8 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import "../coming-soon.css";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api/v1";
+const isDev = process.env.NODE_ENV === "development";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
 
 type VerifyStatus = "loading" | "success" | "error";
 
