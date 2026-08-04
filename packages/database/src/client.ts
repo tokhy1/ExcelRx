@@ -36,6 +36,9 @@ console.info(`[database] connecting with DATABASE_URL = ${masked}`);
 const client = postgres(connectionString, {
   max: 10,
   prepare: false,
+  // AWS RDS requires SSL — without it you get:
+  // "no pg_hba.conf entry ... no encryption"
+  ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: false } : false,
   onnotice: (notice) => {
     if (process.env.NODE_ENV !== "production") {
       console.info("[postgres]", notice);

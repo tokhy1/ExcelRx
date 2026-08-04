@@ -1,0 +1,38 @@
+# ============================================================
+# ExcelRx — Production Database Migration
+#
+# One-shot container that runs `drizzle-kit push --force` against
+# the production database (RDS) before the API starts.
+#
+# Uses all dependencies (including devDeps like drizzle-kit)
+# since drizzle-kit is needed to push schema changes.
+# ============================================================
+
+FROM node:22-slim
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+RUN corepack enable
+
+WORKDIR /app
+
+# ─── Workspace manifests ───────────────────────────────────
+COPY package.json pnpm-workspace.yaml turbo.json pnpm-lock.yaml ./
+
+# Stub app package.jsons so pnpm workspace resolves correctly
+COPY apps/api/package.json ./apps/api/
+COPY apps/web/package.json ./apps/web/
+COPY apps/admin/package.json ./apps/admin/
+COPY apps/cms/package.json ./apps/cms/
+
+# Full packages dir — drizzle schema + config live here
+COPY packages/ ./packages/
+
+# ─── Install ALL deps (drizzle-kit is a devDep) ────────────
+RUN pnpm install --frozen-lockfile
+
+# ─── Run migration ─────────────────────────────────────────
+# DATABASE_URL comes from the container environment (env_file).
+# drizzle.config.ts reads it via process.env.DATABASE_URL.
+# NODE_ENV=production enables SSL for AWS RDS connections.
+ENV NODE_ENV=production
+CMD ["pnpm", "--filter", "@excelrx/database", "run", "db:push:force"]

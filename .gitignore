@@ -41,3 +41,6 @@ next-env.d.ts
 # Docker volumes
 docker/data/
 docker/docker/data/
+
+# other
+session-*

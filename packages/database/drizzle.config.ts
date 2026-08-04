@@ -30,7 +30,12 @@ export default defineConfig({
   schema: "./src/schema/index.ts",
   out: "./drizzle",
   dialect: "postgresql",
-  dbCredentials: { url },
+  dbCredentials: {
+    url,
+    // AWS RDS requires SSL — drizzle-kit push would fail with
+    // "no pg_hba.conf entry ... no encryption" without this.
+    ssl: process.env.NODE_ENV === "production" ? "require" : false,
+  },
   verbose: true,
   strict: true,
 });

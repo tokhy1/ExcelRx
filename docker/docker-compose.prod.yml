@@ -82,6 +82,22 @@ services:
       start_period: 15s
 
   # ==========================================================
+  # Database Migration — runs drizzle-kit push before API starts
+  # One-shot container: runs, pushes schema to RDS, then exits.
+  # ==========================================================
+  db-migrate:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.migrate
+    container_name: excelrx-prod-db-migrate
+    restart: "no"
+    env_file:
+      - path: ../.env.production
+        required: false
+    networks:
+      - excelrx-internal
+
+  # ==========================================================
   # NestJS API Backend (apps/api)
   # ==========================================================
   api:
@@ -101,6 +117,9 @@ services:
       FRONTEND_URL: "https://excelrx.co.uk"
     networks:
       - excelrx-internal
+    depends_on:
+      db-migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:4000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
