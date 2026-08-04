@@ -20,6 +20,8 @@ RUN pnpm install --frozen-lockfile
 
 FROM base AS builder
 WORKDIR /app
+# NEXT_PUBLIC_* vars are inlined at BUILD time by Next.js, not runtime.
+ENV NEXT_PUBLIC_API_URL="/api"
 COPY . .
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/apps/admin/node_modules ./apps/admin/node_modules

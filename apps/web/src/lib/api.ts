@@ -1,4 +1,7 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
+// Server-side API URL — must be absolute (http://api:4000/api/v1 in Docker).
+// NEXT_PUBLIC_API_URL is relative (/api) for browser use only.
+// This module runs on the server (SSR), so it needs the Docker DNS name.
+const API_URL = process.env.API_URL || "http://localhost:4000/api/v1";
 
 async function fetchApi<T>(path: string, options?: RequestInit): Promise<T> {
   const url = `${API_URL}${path}`;

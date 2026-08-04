@@ -70,7 +70,8 @@ services:
         required: false
     environment:
       NEXT_PUBLIC_API_URL: "/api"
-      API_URL: "http://api:4000"
+      API_URL: "http://api:4000/api/v1"
+      FEATURE_PUBLIC_LAUNCH: "${FEATURE_PUBLIC_LAUNCH:-false}"
     networks:
       - excelrx-internal
     healthcheck:
@@ -126,7 +127,7 @@ services:
   #       required: false
   #   environment:
   #     NEXT_PUBLIC_API_URL: "/api"
-  #     API_URL: "http://api:4000"
+  #     API_URL: "http://api:4000/api/v1"
   #   networks:
   #     - excelrx-internal
 #   healthcheck:
