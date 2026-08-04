@@ -11,13 +11,11 @@ RUN corepack enable
 
 FROM base AS deps
 WORKDIR /app
-COPY package.json pnpm-workspace.yaml turbo.json ./
+COPY package.json pnpm-workspace.yaml turbo.json pnpm-lock.yaml ./
 COPY apps/admin/package.json ./apps/admin/
-COPY packages/ui/package.json ./packages/ui/
-COPY packages/types/package.json ./packages/types/
-COPY packages/utils/package.json ./packages/utils/
-COPY packages/config/package.json ./packages/config/
-COPY pnpm-lock.yaml ./
+# Copy ALL packages' package.json so pnpm resolves every
+# workspace dependency (zod, argon2, @types/node, etc)
+COPY packages/ ./packages/
 RUN pnpm install --frozen-lockfile
 
 FROM base AS builder
@@ -25,6 +23,9 @@ WORKDIR /app
 COPY . .
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/apps/admin/node_modules ./apps/admin/node_modules
+# Overlay ALL package node_modules so upstream builds (types, utils)
+# can resolve their dependencies during tsc
+COPY --from=deps /app/packages ./packages
 RUN pnpm turbo run build --filter=@excelrx/admin
 
 FROM base AS runner
