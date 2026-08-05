@@ -26,16 +26,19 @@ if (!url) {
   );
 }
 
+// In production (AWS RDS), append ?sslmode=require to force SSL.
+// This is more reliable than drizzle-kit's ssl option, which silently
+// fails with some driver versions.
+const dbUrl =
+  process.env.NODE_ENV === "production" && !url.includes("sslmode")
+    ? url + (url.includes("?") ? "&" : "?") + "sslmode=require"
+    : url;
+
 export default defineConfig({
   schema: "./src/schema/index.ts",
   out: "./drizzle",
   dialect: "postgresql",
-  dbCredentials: {
-    url,
-    // AWS RDS requires SSL — drizzle-kit push would fail with
-    // "no pg_hba.conf entry ... no encryption" without this.
-    ssl: process.env.NODE_ENV === "production" ? "require" : false,
-  },
+  dbCredentials: { url: dbUrl },
   verbose: true,
   strict: true,
 });
