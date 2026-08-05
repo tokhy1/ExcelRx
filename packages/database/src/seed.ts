@@ -153,6 +153,7 @@ async function main() {
     const permMap = await seedPermissions();
     await seedRolePermissions(roleMap, permMap);
     console.info("✅ Seed complete");
+    process.exit(0);
   } catch (err) {
     console.error("❌ Seed failed:", err);
     process.exitCode = 1;
