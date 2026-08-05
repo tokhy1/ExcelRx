@@ -20,8 +20,8 @@
       --accent-teal: #00c2cb;
       --accent-navy: #001e36;
       
-      --grad-primary: linear-gradient(135deg, #00f2fe 0%, #00c2cb 100%);
-      --grad-text: linear-gradient(135deg, #ffffff 40%, #00f2fe 100%);
+      --grad-primary: #00f2fe;
+      --grad-text: #ffffff;
 
       --font-heading: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
       --font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -53,8 +53,8 @@
 
       --accent-cyan: #008b94;
       --accent-cyan-bright: #001e36;
-      --grad-primary: linear-gradient(135deg, #002b49 0%, #008b94 100%);
-      --grad-text: linear-gradient(135deg, #001e36 30%, #008b94 100%);
+      --grad-primary: #008b94;
+      --grad-text: #001e36;
     }
 
     /* Resets - Non-Scrolling Single Page */
@@ -355,9 +355,7 @@
     }
 
     .gradient-text {
-      background: var(--grad-text);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
+      color: var(--accent-cyan);
     }
 
     .hero-description {
@@ -525,11 +523,10 @@
       box-shadow: 0 0 20px #00f2fe;
     }
 
-    /* Compact Footer */
     .compact-footer {
       display: flex;
-      justify-content: space-between;
-      align-items: center;
+      flex-direction: column;
+      gap: 8px;
       font-size: 0.78rem;
       font-weight: 600;
       color: #ffffff;
@@ -542,9 +539,50 @@
       color: #001e36;
     }
 
+    .footer-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+    }
+
     .footer-tags {
       display: flex;
       gap: 12px;
+    }
+
+    .footer-details {
+      text-align: center;
+      font-size: 0.7rem;
+      opacity: 0.8;
+      margin-top: 4px;
+    }
+
+    .footer-link {
+      color: var(--accent-cyan);
+      text-decoration: none;
+      transition: opacity var(--transition-fast);
+    }
+
+    .footer-link:hover {
+      opacity: 0.8;
+      text-decoration: underline;
+    }
+
+    .form-consent {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 12px;
+      text-align: center;
+    }
+
+    .privacy-link {
+      color: var(--accent-cyan);
+      text-decoration: none;
+    }
+
+    .privacy-link:hover {
+      text-decoration: underline;
     }
 
     /* Toast Container */
@@ -607,5 +645,5 @@
       .svg-ring-wrapper { width: 72px; height: 72px; }
       .ring-content .number { font-size: 1.25rem; }
       .timer-colon { display: none; }
-      .compact-footer { flex-direction: column; gap: 8px; text-align: center; }
+      .footer-top { flex-direction: column; gap: 8px; text-align: center; }
     }

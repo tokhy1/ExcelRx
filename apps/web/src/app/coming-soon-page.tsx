@@ -8,7 +8,6 @@ const emailSchema = z.string().email();
 
 export default function ComingSoonPage() {
   const [email, setEmail] = useState("");
-  const [theme, setTheme] = useState("navy");
   const [audioEnabled, setAudioEnabled] = useState(true);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastVisible, setToastVisible] = useState(false);
@@ -16,8 +15,14 @@ export default function ComingSoonPage() {
   const audioCtxRef = useRef<AudioContext | null>(null);
 
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
-  }, [theme]);
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+    const applyTheme = (e: MediaQueryList | MediaQueryListEvent) => {
+      document.documentElement.setAttribute("data-theme", e.matches ? "navy" : "light");
+    };
+    applyTheme(prefersDark);
+    prefersDark.addEventListener('change', applyTheme);
+    return () => prefersDark.removeEventListener('change', applyTheme);
+  }, []);
 
   const playSynthChime = (freq = 520, duration = 0.08) => {
     if (!audioEnabled) return;
@@ -49,11 +54,7 @@ export default function ComingSoonPage() {
     setTimeout(() => setToastVisible(false), 3000);
   };
 
-  const toggleTheme = (newTheme: string) => {
-    setTheme(newTheme);
-    playSynthChime(440, 0.05);
-    showToast(`Switched theme to ${newTheme.toUpperCase()} mode.`);
-  };
+
 
   const toggleAudio = () => {
     setAudioEnabled((prev) => {
@@ -90,33 +91,7 @@ export default function ComingSoonPage() {
     }
   };
 
-  const [timeLeft, setTimeLeft] = useState({ days: 30, hours: 0, minutes: 0, seconds: 0 });
 
-  useEffect(() => {
-    const TARGET_KEY = "excelrx_launch_target_v6";
-    let targetTime = parseInt(localStorage.getItem(TARGET_KEY) || "0", 10);
-    if (!targetTime) {
-      targetTime = Date.now() + 2592000000;
-      localStorage.setItem(TARGET_KEY, targetTime.toString());
-    }
-    const interval = setInterval(() => {
-      const now = Date.now();
-      const diff = Math.max(0, targetTime - now);
-      setTimeLeft({
-        days: Math.floor(diff / (1000 * 60 * 60 * 24)),
-        hours: Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60)),
-        minutes: Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60)),
-        seconds: Math.floor((diff % (1000 * 60)) / 1000),
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const CIRCUMFERENCE = 326.72;
-  const getStrokeDashoffset = (current: number, max: number) => {
-    const progress = Math.max(0, Math.min(1, current / max));
-    return CIRCUMFERENCE * (1 - progress);
-  };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -250,17 +225,11 @@ export default function ComingSoonPage() {
         <header className="header navbar">
           <div className="brand-logo">
             <svg className="logo-svg" viewBox="0 0 426 424.29" xmlns="http://www.w3.org/2000/svg">
-              <defs>
-                <linearGradient id="cyan-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#00F2FE" />
-                  <stop offset="100%" stopColor="#00C2CB" />
-                </linearGradient>
-              </defs>
               <g>
-                <path d="M366.56,135.89c61.31-4.3,68.11,76.6,51.92,119.13-19.52,51.28-69.25,37.89-107.55,16.99-24.3-13.26-66.22-43.06-49.69-75.16,15.36-29.83,72.73-58.68,105.33-60.97" fill="url(#cyan-grad)" />
-                <path d="M48.38,135.89c31.37-2.41,73.71,18.76,97.19,38.73,23.97,20.39,32.9,40.83,9.62,66.77-23.53,26.22-80.12,56.93-115.78,47.25C13.31,281.55,2.52,248.18.46,224.14c-2.84-33.16,6.89-85.1,47.92-88.25" fill="url(#cyan-grad)" />
-                <path d="M275.71,403.59c-28.06,28.04-102.03,28.01-128.15-2.7-21.72-25.53-2.97-72.19,11.7-97.4,10.38-17.84,32.36-49.36,55.72-47.71,26.04,1.84,52.16,45.63,61.53,67.23,10.54,24.28,20.47,59.33-.79,80.58" fill="url(#cyan-grad)" />
-                <path d="M209.43.15l6.44-.15c25.53.97,61.38,10.27,70.16,37.65,10.18,31.75-16.38,84.24-36.8,108.36-20.73,24.49-41.07,32.04-66.13,7.23-23.55-23.31-51.94-79.14-43.99-112.55C146.06,11.49,183.08.88,209.43.15" fill="url(#cyan-grad)" />
+                <path d="M366.56,135.89c61.31-4.3,68.11,76.6,51.92,119.13-19.52,51.28-69.25,37.89-107.55,16.99-24.3-13.26-66.22-43.06-49.69-75.16,15.36-29.83,72.73-58.68,105.33-60.97" fill="var(--accent-cyan)" />
+                <path d="M48.38,135.89c31.37-2.41,73.71,18.76,97.19,38.73,23.97,20.39,32.9,40.83,9.62,66.77-23.53,26.22-80.12,56.93-115.78,47.25C13.31,281.55,2.52,248.18.46,224.14c-2.84-33.16,6.89-85.1,47.92-88.25" fill="var(--accent-cyan)" />
+                <path d="M275.71,403.59c-28.06,28.04-102.03,28.01-128.15-2.7-21.72-25.53-2.97-72.19,11.7-97.4,10.38-17.84,32.36-49.36,55.72-47.71,26.04,1.84,52.16,45.63,61.53,67.23,10.54,24.28,20.47,59.33-.79,80.58" fill="var(--accent-cyan)" />
+                <path d="M209.43.15l6.44-.15c25.53.97,61.38,10.27,70.16,37.65,10.18,31.75-16.38,84.24-36.8,108.36-20.73,24.49-41.07,32.04-66.13,7.23-23.55-23.31-51.94-79.14-43.99-112.55C146.06,11.49,183.08.88,209.43.15" fill="var(--accent-cyan)" />
               </g>
             </svg>
             <div className="brand-text">
@@ -270,8 +239,7 @@ export default function ComingSoonPage() {
           </div>
           <div className="nav-controls">
             <div className="badge status-badge">
-              <span className="pulse-dot" />
-              <span>Grand Opening T-Minus 30 Days</span>
+              <span>Opening September 2026</span>
             </div>
             <button className="icon-btn" title="Toggle Sound Effects" onClick={toggleAudio}>
               <svg className="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -286,46 +254,19 @@ export default function ComingSoonPage() {
                 )}
               </svg>
             </button>
-            <div className="theme-switcher">
-              <button className={`theme-btn ${theme === "navy" ? "active" : ""}`} onClick={() => toggleTheme("navy")}>Navy</button>
-              <button className={`theme-btn ${theme === "light" ? "active" : ""}`} onClick={() => toggleTheme("light")}>Light</button>
-            </div>
+
           </div>
         </header>
 
         <main className="main-content">
           <section className="hero-section">
             <h1 className="hero-title">
-              The Next Generation of <br />
-              <span className="gradient-text">Pharmaceutical Excellence</span>
+              Cardiff's online pharmacy is <br />
+              <span className="gradient-text">opening soon</span>
             </h1>
-            <div className="countdown-container">
-              <div className="timer-grid">
-                {[
-                  { value: timeLeft.days, max: 30 },
-                  { value: timeLeft.hours, max: 24 },
-                  { value: timeLeft.minutes, max: 60 },
-                  { value: timeLeft.seconds, max: 60 },
-                ].map((t, i) => (
-                  <React.Fragment key={i}>
-                    {i > 0 && <div className="timer-colon">:</div>}
-                    <div className="time-block">
-                      <div className="svg-ring-wrapper">
-                        <svg className="ring-svg" viewBox="0 0 120 120">
-                          <circle className="ring-bg" cx="60" cy="60" r="52" />
-                          <circle className="ring-progress" cx="60" cy="60" r="52" style={{ strokeDashoffset: getStrokeDashoffset(t.value, t.max) }} />
-                        </svg>
-                        <div className="ring-content">
-                          <span className={`number ${i === 3 ? "pulse-num" : ""}`}>
-                            {String(t.value).padStart(2, "0")}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </React.Fragment>
-                ))}
-              </div>
-            </div>
+            <p className="hero-description" style={{ marginTop: '16px', marginBottom: '32px' }}>
+              Consultations reviewed by a GMC registered doctor. Treatment delivered discreetly across the UK.
+            </p>
             <form className="quick-notify-form" onSubmit={handleSubmit}>
               <input
                 type="email"
@@ -337,14 +278,21 @@ export default function ComingSoonPage() {
               />
               <button type="submit" className="quick-submit-btn">Notify Me</button>
             </form>
+            <p className="form-consent">
+              We will only use your address to tell you we have launched. See our <a href="/privacy" className="privacy-link">privacy notice</a>.
+            </p>
           </section>
         </main>
 
         <footer className="compact-footer">
-          <span>&copy; 2026 ExcelRx Pharmacy Ltd. All Rights Reserved.</span>
-          <div className="footer-tags">
-            <span>GPhC Compliant</span>
-            <span>MHRA Registered</span>
+          <div className="footer-top">
+            <span>&copy; 2026 Excel Medicine Ltd, trading as Excel Rx. Registered in Wales, company number 16920757.</span>
+            <div className="footer-tags">
+              <a href="https://www.pharmacyregulation.org/registers/pharmacy/name/excel%20rx%20pharmacy" target="_blank" rel="noopener noreferrer" className="footer-link">Registered pharmacy 9013248</a>
+            </div>
+          </div>
+          <div className="footer-details">
+            Registered pharmacy address, phone 029 2264 5305, email support@excelrx.co.uk, registered office, ICO reference C1933472
           </div>
         </footer>
       </div>
