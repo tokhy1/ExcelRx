@@ -24,7 +24,7 @@ import * as schema from "./schema/index";
  * additionally validates REQUIRED env vars at boot via `validateEnv()` in
  * `apps/api/src/config/env.validation.ts`.
  */
-const connectionString = process.env.DATABASE_URL;
+const connectionString = process.env.DATABASE_URL?.replace(/^"|"$/g, '').trim();
 if (!connectionString) {
   throw new Error(
     "DATABASE_URL is required. Set it in your .env.local (see .env.example).",
