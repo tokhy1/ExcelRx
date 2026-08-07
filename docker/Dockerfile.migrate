@@ -35,4 +35,4 @@ RUN pnpm install --frozen-lockfile
 # drizzle.config.ts reads it via process.env.DATABASE_URL.
 # NODE_ENV=production enables SSL for AWS RDS connections.
 ENV NODE_ENV=production
-CMD ["sh", "-c", "pnpm --filter @excelrx/database exec tsx src/migrate.ts && pnpm --filter @excelrx/database run db:seed"]
+CMD ["sh", "-c", "pnpm --filter @excelrx/database exec tsx src/migrate.ts && pnpm --filter @excelrx/database run db:seed-prod"]

@@ -19,7 +19,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
     "db:push:force": "drizzle-kit push --force",
-    "db:seed": "tsx src/seed.ts",
+    "db:seed-dev": "tsx src/seed-dev.ts",
+    "db:seed-prod": "tsx src/seed-prod.ts",
     "clean": "rm -rf .turbo dist"
   },
   "dependencies": {

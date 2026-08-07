@@ -1,10 +1,43 @@
-// `client.ts` loads env from the repo root .env.local, so we just import the db.
+/**
+ * ExcelRx — Production Seed
+ *
+ * Seeds ONLY the data required for the application to operate safely
+ * in production:
+ *   - Roles
+ *   - Permissions
+ *   - Role ↔ Permission links
+ *
+ * This file must NEVER contain demo users, test accounts, fake data,
+ * development data, or sample records.
+ *
+ * All operations are idempotent (ON CONFLICT DO UPDATE / DO NOTHING),
+ * so restarting the container does not create duplicate records.
+ *
+ * Run with:  pnpm db:seed-prod
+ */
+
 import { db } from "./client";
 import { roles, permissions, rolePermissions, type Role } from "./schema";
 
+// ─── Types ────────────────────────────────────────────────────────────────
+
+type RoleName = "SuperAdmin" | "Admin" | "Doctor" | "Pharmacist" | "Support" | "User";
+type Resource = "system" | "users" | "orders" | "prescriptions" | "cms" | "audit" | "feature_flags" | "medical";
+
+// ─── Role definitions ────────────────────────────────────────────────────
+
+const roleSeed: { name: RoleName; description: string }[] = [
+  { name: "SuperAdmin", description: "Full system control including feature flags and system config" },
+  { name: "Admin", description: "Manage users/roles, orders, refunds, CMS, audit logs" },
+  { name: "Doctor", description: "View medical history, approve prescriptions, view orders" },
+  { name: "Pharmacist", description: "View limited medical history, mark prescriptions as dispensed" },
+  { name: "Support", description: "View orders, issue partial refunds" },
+  { name: "User", description: "Self-service: own orders, own medical history (read-only)" },
+];
+
+// ─── Permission matrix (from RBAC spec in tasks.md) ──────────────────────
+
 /**
- * Seed roles + permissions from the RBAC Permission Matrix in tasks.md.
- *
  * RBAC Permission Matrix:
  * | Feature               | Super Admin | Admin | Doctor | Pharmacist | Support | User |
  * | Manage System Config  | ✅          | ❌    | ❌     | ❌        | ❌      | ❌   |
@@ -17,24 +50,7 @@ import { roles, permissions, rolePermissions, type Role } from "./schema";
  * | Edit CMS Content      | ✅          | ✅    | ❌     | ❌        | ❌      | ❌   |
  * | View Audit Logs       | ✅          | ✅    | ❌     | ❌        | ❌      | ❌   |
  * | Manage Feature Flags  | ✅          | ❌    | ❌     | ❌        | ❌      | ❌   |
- *
- * Run with: `pnpm db:seed`
  */
-
-type RoleName = "SuperAdmin" | "Admin" | "Doctor" | "Pharmacist" | "Support" | "User";
-type Resource = "system" | "users" | "orders" | "prescriptions" | "cms" | "audit" | "feature_flags" | "medical";
-
-const roleSeed: { name: RoleName; description: string }[] = [
-  { name: "SuperAdmin", description: "Full system control including feature flags and system config" },
-  { name: "Admin", description: "Manage users/roles, orders, refunds, CMS, audit logs" },
-  { name: "Doctor", description: "View medical history, approve prescriptions, view orders" },
-  { name: "Pharmacist", description: "View limited medical history, mark prescriptions as dispensed" },
-  { name: "Support", description: "View orders, issue partial refunds" },
-  { name: "User", description: "Self-service: own orders, own medical history (read-only)" },
-];
-
-// Matrix of [resource, action]: { roleName: boolean } pairs
-// True = role has permission, False = role missing permission
 const permissionMatrix: {
   resource: Resource;
   action: string;
@@ -74,12 +90,14 @@ const permissionMatrix: {
   { resource: "feature_flags", action: "manage", description: "Create/update/delete feature flags",       roles: ["SuperAdmin"] },
 ];
 
+// ─── Seed functions ──────────────────────────────────────────────────────
+
 async function seedRoles(): Promise<Map<RoleName, Role>> {
   console.info("→ Seeding roles...");
   const roleMap = new Map<RoleName, Role>();
 
   // Upsert each role by name.
-  // We use ON CONFLICT to ensure the seed is idempotent (can run multiple times).
+  // ON CONFLICT ensures idempotency (safe to run multiple times).
   const inserted: Role[] = [];
   for (const { name, description } of roleSeed) {
     const [row] = await db
@@ -143,8 +161,11 @@ async function seedRolePermissions(
   console.info(`✓ ${linked} role-permission links ensured`);
 }
 
+// ─── Main ─────────────────────────────────────────────────────────────────
+
 async function main() {
-  console.info("=== ExcelRx Database Seed ===");
+  console.info("=== ExcelRx Production Seed ===");
+  console.info("Seeding: roles + permissions ONLY");
   if (!process.env.DATABASE_URL) {
     console.warn("DATABASE_URL not set; using default local connection");
   }
@@ -152,10 +173,10 @@ async function main() {
     const roleMap = await seedRoles();
     const permMap = await seedPermissions();
     await seedRolePermissions(roleMap, permMap);
-    console.info("✅ Seed complete");
+    console.info("✅ Production seed complete (roles + permissions only)");
     process.exit(0);
   } catch (err) {
-    console.error("❌ Seed failed:", err);
+    console.error("❌ Production seed failed:", err);
     process.exitCode = 1;
   }
 }
