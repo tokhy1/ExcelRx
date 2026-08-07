@@ -228,6 +228,7 @@ export class AuthService {
         lastName: user.lastName,
         roles: roleNames,
         emailVerified: user.emailVerified,
+        mfaEnabled: user.mfaEnabled, // P1 FIX: was missing — frontend showed stale MFA state after TOTP login
       },
       sessionId: session.id,
     };

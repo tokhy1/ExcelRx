@@ -263,12 +263,15 @@ function SecurityTab({
 /* ── MFA Section ── */
 function MfaSection() {
   const { user } = useAuth();
-  const [status, setStatus] = useState<"idle" | "setup">("idle");
+  const [status, setStatus] = useState<"idle" | "setup" | "regenerate">("idle");
   const [otpauthUrl, setOtpauthUrl] = useState("");
   const [secret, setSecret] = useState("");
   const [totpCode, setTotpCode] = useState("");
   const [disableCode, setDisableCode] = useState("");
+  const [regenerateCode, setRegenerateCode] = useState("");
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+  const [recoveryCodesLabel, setRecoveryCodesLabel] = useState("");
+  const [remainingCodes, setRemainingCodes] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -282,6 +285,25 @@ function MfaSection() {
       }
     } catch {}
   };
+
+  // Fetch remaining (unused) recovery code count when MFA is enabled
+  const fetchRemainingCodes = async () => {
+    try {
+      const data = await apiFetch<{ remainingCodes: number }>("/auth/mfa/recovery-codes/count");
+      setRemainingCodes(data.remainingCodes);
+    } catch {
+      // Endpoint may not exist yet — silently ignore
+      setRemainingCodes(null);
+    }
+  };
+
+  // Fetch count on mount when MFA is enabled
+  useEffect(() => {
+    if (user?.mfaEnabled) {
+      fetchRemainingCodes();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.mfaEnabled]);
 
   const handleSetup = async () => {
     setError("");
@@ -306,11 +328,15 @@ function MfaSection() {
         method: "POST",
         body: JSON.stringify({ totpCode }),
       });
-      if (data.recoveryCodes) setRecoveryCodes(data.recoveryCodes);
+      if (data.recoveryCodes) {
+        setRecoveryCodes(data.recoveryCodes);
+        setRecoveryCodesLabel("Your new recovery codes — store these safely:");
+      }
       setStatus("idle");
       setSuccess("MFA enabled successfully. Save your recovery codes below.");
       setTotpCode("");
       await refreshUser();
+      setRemainingCodes(10);
     } catch (err: any) {
       setError(err.message || "Invalid TOTP code.");
     }
@@ -328,9 +354,30 @@ function MfaSection() {
       setSuccess("MFA disabled successfully.");
       setDisableCode("");
       setRecoveryCodes([]);
+      setRemainingCodes(null);
       await refreshUser();
     } catch (err: any) {
       setError(err.message || "Failed to disable MFA.");
+    }
+  };
+
+  const handleRegenerate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setSuccess("");
+    try {
+      const data = await apiFetch<{ recoveryCodes: string[] }>("/auth/mfa/recovery-codes/regenerate", {
+        method: "POST",
+        body: JSON.stringify({ totpCode: regenerateCode }),
+      });
+      setRecoveryCodes(data.recoveryCodes);
+      setRecoveryCodesLabel("Your new recovery codes — all previous codes are now invalid:");
+      setSuccess("Recovery codes regenerated successfully. Store the new codes safely.");
+      setRegenerateCode("");
+      setStatus("idle");
+      setRemainingCodes(10);
+    } catch (err: any) {
+      setError(err.message || "Failed to regenerate recovery codes.");
     }
   };
 
@@ -339,6 +386,7 @@ function MfaSection() {
     setOtpauthUrl("");
     setSecret("");
     setTotpCode("");
+    setRegenerateCode("");
     setError("");
   };
 
@@ -362,45 +410,77 @@ function MfaSection() {
       {error && <div className="p-3 bg-error/10 border border-error/20 rounded-xl text-sm text-error mb-4">{error}</div>}
       {success && <div className="p-3 bg-success/10 border border-success/20 rounded-xl text-sm text-success mb-4">{success}</div>}
 
+      {/* Recovery code count warning */}
+      {user?.mfaEnabled && remainingCodes !== null && remainingCodes <= 3 && recoveryCodes.length === 0 && (
+        <div className="p-3 bg-warning/10 border border-warning/20 rounded-xl text-sm text-warning mb-4 flex items-start gap-2">
+          <svg className="w-4 h-4 mt-0.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+          <span>
+            {remainingCodes === 0
+              ? "All recovery codes have been used. Regenerate your codes immediately to avoid being locked out."
+              : `Only ${remainingCodes} recovery code${remainingCodes === 1 ? "" : "s"} remaining. Consider regenerating soon.`}
+          </span>
+        </div>
+      )}
+
+      {/* New / regenerated codes display */}
       {recoveryCodes.length > 0 && (
         <div className="p-4 bg-warning/5 border border-warning/20 rounded-xl mb-4">
-          <p className="text-sm font-medium text-text-primary mb-2">Recovery Codes — store these safely:</p>
+          <p className="text-sm font-medium text-text-primary mb-2">{recoveryCodesLabel}</p>
           <div className="grid grid-cols-2 gap-1">
             {recoveryCodes.map((code, i) => (
               <code key={i} className="text-xs bg-white px-2 py-1 rounded border font-mono">{code}</code>
             ))}
           </div>
-          <p className="text-xs text-text-muted mt-2">Each code can only be used once.</p>
+          <p className="text-xs text-text-muted mt-2">Each code can only be used once. These will not be shown again.</p>
         </div>
       )}
 
+      {/* Idle state — main controls */}
       {status === "idle" && (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {!user?.mfaEnabled ? (
             <button onClick={handleSetup} className="btn-primary">
               Enable 2FA
             </button>
           ) : (
-            <div>
-              <p className="text-sm text-text-secondary mb-3">Enter your authenticator app code to disable 2FA:</p>
-              <form onSubmit={handleDisable} className="flex gap-3">
-                <input
-                  type="text"
-                  required
-                  maxLength={6}
-                  pattern="[0-9]{6}"
-                  placeholder="000000"
-                  value={disableCode}
-                  onChange={(e) => setDisableCode(e.target.value)}
-                  className="input-field w-28 text-center text-lg tracking-[0.3em]"
-                />
-                <button type="submit" className="btn-outline text-sm">Disable</button>
-              </form>
+            <div className="space-y-4">
+              {/* Disable MFA */}
+              <div>
+                <p className="text-sm text-text-secondary mb-3">Enter your authenticator app code to disable 2FA:</p>
+                <form onSubmit={handleDisable} className="flex gap-3">
+                  <input
+                    type="text"
+                    required
+                    maxLength={6}
+                    pattern="[0-9]{6}"
+                    placeholder="000000"
+                    value={disableCode}
+                    onChange={(e) => setDisableCode(e.target.value)}
+                    className="input-field w-28 text-center text-lg tracking-[0.3em]"
+                  />
+                  <button type="submit" className="btn-outline text-sm">Disable</button>
+                </form>
+              </div>
+
+              {/* Regenerate recovery codes */}
+              <div className="pt-3 border-t border-gray-100">
+                <p className="text-sm text-text-secondary mb-1">Lost or used your recovery codes?</p>
+                <button
+                  type="button"
+                  onClick={() => { setStatus("regenerate"); setError(""); setSuccess(""); }}
+                  className="text-sm font-medium text-primary hover:underline"
+                >
+                  Regenerate recovery codes →
+                </button>
+              </div>
             </div>
           )}
         </div>
       )}
 
+      {/* Setup state — scan QR + verify first code */}
       {status === "setup" && (
         <div className="space-y-4">
           {qrCodeUrl && (
@@ -429,7 +509,38 @@ function MfaSection() {
               />
             </div>
             <div className="flex gap-3">
-              <button type="submit" className="btn-primary">Verify & Enable</button>
+              <button type="submit" className="btn-primary">Verify &amp; Enable</button>
+              <button type="button" onClick={handleCancel} className="btn-outline text-sm">Cancel</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Regenerate state — confirm with TOTP before issuing new codes */}
+      {status === "regenerate" && (
+        <div className="space-y-4">
+          <div className="p-3 bg-warning/10 border border-warning/20 rounded-xl text-sm text-warning">
+            Regenerating will permanently invalidate all existing recovery codes (used and unused).
+            Make sure you have your authenticator app available.
+          </div>
+          <form onSubmit={handleRegenerate} className="space-y-3">
+            <div>
+              <label className="block text-sm font-medium text-text-primary mb-1.5">
+                Confirm with your authenticator code
+              </label>
+              <input
+                type="text"
+                required
+                maxLength={6}
+                pattern="[0-9]{6}"
+                placeholder="000000"
+                value={regenerateCode}
+                onChange={(e) => setRegenerateCode(e.target.value)}
+                className="input-field w-28 text-center text-lg tracking-[0.3em]"
+              />
+            </div>
+            <div className="flex gap-3">
+              <button type="submit" className="btn-primary">Regenerate Codes</button>
               <button type="button" onClick={handleCancel} className="btn-outline text-sm">Cancel</button>
             </div>
           </form>

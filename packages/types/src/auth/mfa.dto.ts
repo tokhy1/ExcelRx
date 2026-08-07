@@ -36,3 +36,13 @@ export const MfaRecoverySchema = z.object({
 });
 
 export type MfaRecoveryDto = z.infer<typeof MfaRecoverySchema>;
+
+/** P2 — Used by POST /auth/mfa/recovery-codes/regenerate */
+export const MfaRegenerateSchema = z.object({
+  totpCode: z
+    .string()
+    .length(6, "TOTP code must be exactly 6 digits")
+    .regex(/^\d+$/, "TOTP code must contain only digits"),
+});
+
+export type MfaRegenerateDto = z.infer<typeof MfaRegenerateSchema>;

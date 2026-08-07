@@ -31,6 +31,7 @@ import {
   MfaDisableSchema,
   MfaLoginVerifySchema,
   MfaRecoverySchema,
+  MfaRegenerateSchema,
 } from "@excelrx/types";
 import type {
   RegisterDto,
@@ -44,6 +45,7 @@ import type {
   MfaDisableDto,
   MfaLoginVerifyDto,
   MfaRecoveryDto,
+  MfaRegenerateDto,
 } from "@excelrx/types";
 import { ZodValidationPipe } from "../../common/pipes/zod-validation.pipe";
 import { Public } from "../../common/decorators/public.decorator";
@@ -198,6 +200,26 @@ export class AuthController {
       user: result.user,
       sessionId: result.sessionId,
     };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @RequireAuthOnly()
+  @Post("mfa/recovery-codes/regenerate")
+  @HttpCode(HttpStatus.OK)
+  @Throttle(SENSITIVE_THROTTLE)
+  async regenerateRecoveryCodes(
+    @CurrentUser() user: JwtPayload,
+    @Body(new ZodValidationPipe(MfaRegenerateSchema)) dto: MfaRegenerateDto,
+  ) {
+    return this.mfaService.regenerateRecoveryCodes(user.sub, dto.totpCode);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @RequireAuthOnly()
+  @Get("mfa/recovery-codes/count")
+  @SkipThrottle()
+  async getRecoveryCodesCount(@CurrentUser() user: JwtPayload) {
+    return this.mfaService.getRecoveryCodesCount(user.sub);
   }
 
   @UseGuards(JwtAuthGuard)
