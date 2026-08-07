@@ -15,6 +15,7 @@
     "@excelrx/types": "workspace:*",
     "@excelrx/ui": "workspace:*",
     "@excelrx/utils": "workspace:*",
+    "dotenv": "^16.4.5",
     "next": "^15.3.1",
     "posthog-js": "^1.408.1",
     "react": "^19.0.0",

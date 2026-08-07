@@ -254,6 +254,9 @@ importers:
       '@excelrx/utils':
         specifier: workspace:*
         version: link:../../packages/utils
+      dotenv:
+        specifier: ^16.4.5
+        version: 16.6.1
       next:
         specifier: ^15.3.1
         version: 15.5.21(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(sass@1.77.4)
