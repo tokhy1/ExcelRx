@@ -27,7 +27,12 @@ export function AuthButtons() {
   return (
     <>
       <div className="flex items-center gap-2">
-        {status === "authenticated" && user ? (
+        {status === "loading" ? (
+          <div className="flex gap-3 px-2">
+            <div className="w-16 h-8 bg-black/5 animate-pulse rounded"></div>
+            <div className="w-20 h-8 bg-black/5 animate-pulse rounded"></div>
+          </div>
+        ) : status === "authenticated" && user ? (
           <div className="relative">
             <button
               onClick={() => setProfileOpen(!profileOpen)}
@@ -131,7 +136,12 @@ export function MobileMenuToggle() {
               </button>
             </div>
             <div className="p-4">
-              {status === "authenticated" && user ? (
+              {status === "loading" ? (
+                <div className="space-y-3">
+                  <div className="w-full h-12 bg-black/5 animate-pulse rounded-lg"></div>
+                  <div className="w-full h-12 bg-black/5 animate-pulse rounded-lg"></div>
+                </div>
+              ) : status === "authenticated" && user ? (
                 <div className="space-y-4">
                   <div className="flex items-center gap-3 p-3 bg-surface-warm rounded-lg">
                     <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">

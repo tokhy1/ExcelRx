@@ -233,7 +233,8 @@ export class MfaService {
       updatedAt: new Date(),
     }).where(eq(users.id, userId));
 
-    return this.authService.completeLogin(user, ip, userAgent);
+    const rememberMe = Boolean(payload.rememberMe);
+    return this.authService.completeLogin(user, ip, userAgent, rememberMe);
   }
 
   async mfaRecoveryLogin(mfaToken: string, recoveryCode: string, ip?: string, userAgent?: string) {
@@ -302,7 +303,8 @@ export class MfaService {
       userAgent: userAgent ?? null,
     });
 
-    return this.authService.completeLogin(user, ip, userAgent);
+    const rememberMe = Boolean(payload.rememberMe);
+    return this.authService.completeLogin(user, ip, userAgent, rememberMe);
   }
 
   /**

@@ -111,7 +111,7 @@ services:
       - ..:/app
       - /app/node_modules
       - /app/packages/database/node_modules
-    command: pnpm run db:push:force
+    command: pnpm run db:setup
     networks:
       - excelrx-internal
 

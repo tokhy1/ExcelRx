@@ -116,7 +116,7 @@ export class AuthController {
       return result;
     }
 
-    setRefreshCookie(res, result.refreshToken, REFRESH_COOKIE_NAME);
+    setRefreshCookie(res, result.refreshToken, REFRESH_COOKIE_NAME, result.rememberMe);
     return {
       accessToken: result.accessToken,
       user: result.user,
@@ -170,7 +170,16 @@ export class AuthController {
       req.headers["user-agent"],
     );
 
-    setRefreshCookie(res, result.refreshToken, REFRESH_COOKIE_NAME);
+    // Recover the rememberMe preference from the short-lived MFA JWT payload.
+    let persistent = false;
+    try {
+      const payload: any = JSON.parse(
+        Buffer.from(dto.mfaToken.split(".")[1]!, "base64url").toString(),
+      );
+      persistent = Boolean(payload.rememberMe);
+    } catch { /* default to false if payload unreadable */ }
+
+    setRefreshCookie(res, result.refreshToken, REFRESH_COOKIE_NAME, persistent);
     return {
       accessToken: result.accessToken,
       user: result.user,
@@ -194,7 +203,16 @@ export class AuthController {
       req.headers["user-agent"],
     );
 
-    setRefreshCookie(res, result.refreshToken, REFRESH_COOKIE_NAME);
+    // Recover the rememberMe preference from the short-lived MFA JWT payload.
+    let persistent = false;
+    try {
+      const payload: any = JSON.parse(
+        Buffer.from(dto.mfaToken.split(".")[1]!, "base64url").toString(),
+      );
+      persistent = Boolean(payload.rememberMe);
+    } catch { /* default to false if payload unreadable */ }
+
+    setRefreshCookie(res, result.refreshToken, REFRESH_COOKIE_NAME, persistent);
     return {
       accessToken: result.accessToken,
       user: result.user,
@@ -361,14 +379,22 @@ export class AuthController {
   }
 }
 
-function setRefreshCookie(res: Response, rawToken: string, cookieName: string): void {
+function setRefreshCookie(
+  res: Response,
+  rawToken: string,
+  cookieName: string,
+  persistent = false,
+): void {
   const isProd = process.env.NODE_ENV === "production";
+  const FIFTEEN_DAYS_MS = 15 * 24 * 60 * 60 * 1000;
   res.cookie(cookieName, rawToken, {
     httpOnly: true,
     secure: isProd,
     sameSite: "strict",
     path: "/api",
-    maxAge: 7 * 24 * 60 * 60 * 1000,
+    // persistent=true → 15-day Max-Age (survives browser restart)
+    // persistent=false → session cookie (no maxAge, cleared on browser close)
+    ...(persistent ? { maxAge: FIFTEEN_DAYS_MS } : {}),
   });
 }
 

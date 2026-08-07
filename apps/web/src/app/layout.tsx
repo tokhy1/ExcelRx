@@ -3,6 +3,7 @@ import "./global.css";
 import type { Metadata } from "next";
 import { Inter, Playfair_Display } from "next/font/google";
 import { CSPostHogProvider } from "./providers";
+import { AuthProvider } from "@/providers/auth-provider";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { CookieConsent } from "@/components/cookie-consent";
@@ -43,16 +44,18 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${inter.variable} ${playfair.variable}`}>
       <CSPostHogProvider>
         <body className="font-body bg-surface-warm text-text-primary min-h-screen flex flex-col">
-          {isLaunched ? (
-            <>
-              <Header />
-              <main className="flex-1">{children}</main>
-              <Footer />
-              <CookieConsent />
-            </>
-          ) : (
-            children
-          )}
+          <AuthProvider>
+            {isLaunched ? (
+              <>
+                <Header />
+                <main className="flex-1">{children}</main>
+                <Footer />
+                <CookieConsent />
+              </>
+            ) : (
+              children
+            )}
+          </AuthProvider>
         </body>
       </CSPostHogProvider>
     </html>

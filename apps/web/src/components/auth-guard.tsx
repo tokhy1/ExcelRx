@@ -2,103 +2,23 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useAuth, authActions } from "@/lib/auth-store";
-import { fetchCsrfToken, getApiUrl } from "@/lib/api-client";
-
-async function getValidAccessToken(apiUrl: string): Promise<string | null> {
-  const store = authActions.getState();
-
-  if (store.accessToken) {
-    const res = await fetch(`${apiUrl}/auth/me`, {
-      headers: { Authorization: `Bearer ${store.accessToken}` },
-      credentials: "include",
-    });
-    if (res.ok) return store.accessToken;
-  }
-
-  try {
-    const csrfToken = await fetchCsrfToken();
-    if (!csrfToken) return null;
-
-    const refreshRes = await fetch(`${apiUrl}/auth/refresh`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-CSRF-Token": csrfToken,
-      },
-      credentials: "include",
-      body: JSON.stringify({}),
-    });
-    if (!refreshRes.ok) return null;
-    const data = await refreshRes.json();
-    return data.accessToken;
-  } catch {
-    return null;
-  }
-}
+import { useAuth } from "@/lib/auth-store";
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
   const { status } = useAuth();
   const router = useRouter();
-  const [checked, setChecked] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
 
   useEffect(() => {
-    let cancelled = false;
-
-    async function init() {
-      const apiUrl = getApiUrl();
-      try {
-        authActions.setStatus("loading");
-        const token = await getValidAccessToken(apiUrl);
-
-        if (!token) {
-          if (!cancelled) authActions.clearAuth();
-          if (!cancelled) {
-            setRedirecting(true);
-            const dest = window.location.pathname + window.location.search;
-            router.push(`/login?redirect=${encodeURIComponent(dest)}`);
-          }
-          return;
-        }
-
-        const meRes = await fetch(`${apiUrl}/auth/me`, {
-          headers: { Authorization: `Bearer ${token}` },
-          credentials: "include",
-        });
-
-        if (!meRes.ok) {
-          if (!cancelled) authActions.clearAuth();
-          if (!cancelled) {
-            setRedirecting(true);
-            const dest = window.location.pathname + window.location.search;
-            router.push(`/login?redirect=${encodeURIComponent(dest)}`);
-          }
-          return;
-        }
-
-        const user = await meRes.json();
-        const csrfToken = await fetchCsrfToken();
-        if (!cancelled) authActions.setSession(user, token, csrfToken ?? undefined);
-        if (!cancelled) setChecked(true);
-      } catch {
-        if (!cancelled) authActions.clearAuth();
-        if (!cancelled) {
-          setRedirecting(true);
-          const dest = window.location.pathname + window.location.search;
-          router.push(`/login?redirect=${encodeURIComponent(dest)}`);
-        }
-      }
+    // Rely completely on the global AuthProvider in layout.tsx.
+    // If status becomes "guest", it means AuthProvider failed to restore the session
+    // (or there was no token to begin with). We must redirect to login.
+    if (status === "guest") {
+      setRedirecting(true);
+      const dest = window.location.pathname + window.location.search;
+      router.push(`/login?redirect=${encodeURIComponent(dest)}`);
     }
-
-    // Always re-validate: if the store says "guest" the token refresh will
-    // confirm and redirect; if "authenticated" it double-checks the token
-    // is still valid against /auth/me.
-    init();
-
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [status, router]);
 
   if (redirecting) {
     return (
@@ -111,7 +31,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (!checked || status === "loading") {
+  if (status === "loading") {
     return (
       <div className="min-h-[80vh] flex items-center justify-center bg-surface-warm">
         <div className="text-center">

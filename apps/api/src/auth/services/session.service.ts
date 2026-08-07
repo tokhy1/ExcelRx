@@ -151,10 +151,27 @@ export class SessionService {
 
   async logout(userId: string, sessionId?: string, ip?: string, userAgent?: string) {
     if (sessionId) {
+      // Revoke all live refresh tokens for this specific session so a stolen
+      // cookie cannot be used after logout.
+      await db
+        .update(refreshTokens)
+        .set({ revokedAt: new Date() })
+        .where(
+          and(
+            eq(refreshTokens.userId, userId),
+            eq(refreshTokens.sessionId, sessionId),
+            isNull(refreshTokens.revokedAt),
+          ),
+        );
       await db
         .delete(sessions)
         .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)));
     } else {
+      // No session ID supplied — revoke all tokens and sessions for the user.
+      await db
+        .update(refreshTokens)
+        .set({ revokedAt: new Date() })
+        .where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)));
       await db.delete(sessions).where(eq(sessions.userId, userId));
     }
 

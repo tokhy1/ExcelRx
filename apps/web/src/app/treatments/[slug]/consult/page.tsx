@@ -96,8 +96,7 @@ function ConsultContent() {
     setError("");
     try {
       // Get treatment ID from the API
-      const treatments = await apiFetch<any[]>(`/catalog/treatments?search=${slug}`);
-      const treatment = treatments?.find?.((t: any) => t.slug === slug);
+      const treatment = await apiFetch<any>(`/catalog/treatments/${slug}`);
       if (!treatment) throw new Error("Treatment not found");
 
       const cons = await apiFetch<any>(`/consultations`, {

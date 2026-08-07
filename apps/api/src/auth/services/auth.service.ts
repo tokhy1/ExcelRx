@@ -43,6 +43,7 @@ export class AuthService {
   ) {}
 
   async login(dto: LoginDto, ip?: string, userAgent?: string) {
+    const rememberMe = dto.rememberMe ?? false;
     const email = dto.email.toLowerCase();
 
     const [user] = await db
@@ -85,6 +86,7 @@ export class AuthService {
           email: user.email,
           mfaChallenge: true,
           tokenVersion: user.tokenVersion,
+          rememberMe,            // carry the preference through the MFA challenge
         },
         { expiresIn: 5 * 60 },
       );
@@ -103,16 +105,20 @@ export class AuthService {
         mfaRequired: true,
         mfaToken,
         email: user.email,
+        // rememberMe is NOT sent to the frontend — it is embedded in the
+        // short-lived MFA JWT so the verify/recovery endpoints can honour
+        // the user's original preference without re-asking.
       };
     }
 
-    return this.completeLogin(user, ip, userAgent);
+    return this.completeLogin(user, ip, userAgent, rememberMe);
   }
 
   async completeLogin(
     user: typeof users.$inferSelect,
     ip?: string,
     userAgent?: string,
+    rememberMe = false,
   ) {
     if (user.failedLoginAttempts > 0 || user.lockedUntil) {
       await db
@@ -221,6 +227,7 @@ export class AuthService {
     return {
       accessToken,
       refreshToken: refresh.raw,
+      rememberMe,
       user: {
         id: user.id,
         email: user.email,
