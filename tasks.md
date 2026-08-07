@@ -61,7 +61,6 @@ gantt
 | **Email** | MailHog (dev) → AWS SES (prod) |
 | **Storage** | MinIO (dev) → AWS S3 (prod) |
 | **Search** | PostgreSQL Full-Text Search |
-| **Analytics** | PostHog (self-hostable) |
 | **Monitoring** | Sentry |
 | **Testing** | Vitest + Playwright |
 | **Infrastructure** | Docker Compose (dev) → AWS EC2 (prod) |
@@ -744,7 +743,7 @@ flowchart LR
 - [x] **P0** — Create `waitlist_emails` table
 - [x] **P0** — Double opt-in flow (submit → MailHog in dev → confirm)
 - [x] **P0** — Feature flag: `is_public_launch` middleware gate (*Plan first*)
-- [x] **P1** — PostHog analytics on lock screen (*Plan first*)
+
 - [x] **P2** — Optional countdown timer
 
 ---

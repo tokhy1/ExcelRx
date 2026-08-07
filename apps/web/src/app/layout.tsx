@@ -2,7 +2,7 @@ import "./global.css";
 
 import type { Metadata } from "next";
 import { Inter, Playfair_Display } from "next/font/google";
-import { CSPostHogProvider } from "./providers";
+
 import { AuthProvider } from "@/providers/auth-provider";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
@@ -42,7 +42,6 @@ const isLaunched = process.env.FEATURE_PUBLIC_LAUNCH === "true";
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${inter.variable} ${playfair.variable}`}>
-      <CSPostHogProvider>
         <body className="font-body bg-surface-warm text-text-primary min-h-screen flex flex-col">
           <AuthProvider>
             {isLaunched ? (
@@ -57,7 +56,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             )}
           </AuthProvider>
         </body>
-      </CSPostHogProvider>
     </html>
   );
 }
