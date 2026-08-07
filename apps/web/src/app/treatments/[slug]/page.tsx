@@ -54,9 +54,12 @@ export default async function TreatmentDetailPage({
             </div>
           </div>
 
-          <button className="btn-primary text-base px-8 py-3.5 mb-3">
+          <Link
+            href={`/treatments/${slug}/consult`}
+            className="btn-primary text-base px-8 py-3.5 mb-3 inline-flex"
+          >
             Start Free Online Consultation
-          </button>
+          </Link>
           <p className="text-sm text-text-muted">
             Free, confidential, and no obligation. Reviewed by UK-registered doctors.
           </p>

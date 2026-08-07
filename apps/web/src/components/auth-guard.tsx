@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useAuth, authActions } from "@/lib/auth-store";
 import { fetchCsrfToken, getApiUrl } from "@/lib/api-client";
 
@@ -38,7 +39,9 @@ async function getValidAccessToken(apiUrl: string): Promise<string | null> {
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
   const { status } = useAuth();
+  const router = useRouter();
   const [checked, setChecked] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -51,7 +54,11 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
 
         if (!token) {
           if (!cancelled) authActions.clearAuth();
-          if (!cancelled) setChecked(true);
+          if (!cancelled) {
+            setRedirecting(true);
+            const dest = window.location.pathname + window.location.search;
+            router.push(`/login?redirect=${encodeURIComponent(dest)}`);
+          }
           return;
         }
 
@@ -62,7 +69,11 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
 
         if (!meRes.ok) {
           if (!cancelled) authActions.clearAuth();
-          if (!cancelled) setChecked(true);
+          if (!cancelled) {
+            setRedirecting(true);
+            const dest = window.location.pathname + window.location.search;
+            router.push(`/login?redirect=${encodeURIComponent(dest)}`);
+          }
           return;
         }
 
@@ -72,19 +83,33 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
         if (!cancelled) setChecked(true);
       } catch {
         if (!cancelled) authActions.clearAuth();
-        if (!cancelled) setChecked(true);
+        if (!cancelled) {
+          setRedirecting(true);
+          const dest = window.location.pathname + window.location.search;
+          router.push(`/login?redirect=${encodeURIComponent(dest)}`);
+        }
       }
     }
 
-    if (status === "loading") {
-      init();
-    } else {
-      setChecked(true);
-    }
+    // Always re-validate: if the store says "guest" the token refresh will
+    // confirm and redirect; if "authenticated" it double-checks the token
+    // is still valid against /auth/me.
+    init();
 
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  if (redirecting) {
+    return (
+      <div className="min-h-[80vh] flex items-center justify-center bg-surface-warm">
+        <div className="text-center">
+          <div className="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin mx-auto mb-4" />
+          <p className="text-text-secondary">Redirecting to login...</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!checked || status === "loading") {
     return (
@@ -95,13 +120,6 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
         </div>
       </div>
     );
-  }
-
-  if (status !== "authenticated") {
-    if (typeof window !== "undefined") {
-      window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`;
-    }
-    return null;
   }
 
   return <>{children}</>;

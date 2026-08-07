@@ -11,7 +11,6 @@ export function getApiUrl(): string {
 let refreshPromise: Promise<boolean> | null = null;
 
 async function silentRefresh(): Promise<boolean> {
-  const store = authActions.getState();
   try {
     // Fetch a fresh CSRF token first (refresh endpoint requires it)
     const csrfToken = await fetchCsrfToken();
@@ -20,7 +19,7 @@ async function silentRefresh(): Promise<boolean> {
       return false;
     }
 
-    const res = await fetch(`${API_URL}/auth/refresh`, {
+    const refreshRes = await fetch(`${API_URL}/auth/refresh`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -29,12 +28,24 @@ async function silentRefresh(): Promise<boolean> {
       credentials: "include",
       body: JSON.stringify({}),
     });
-    if (!res.ok) {
+    if (!refreshRes.ok) {
       authActions.clearAuth();
       return false;
     }
-    const data = await res.json();
-    authActions.setSession(store.user!, data.accessToken, csrfToken);
+    const { accessToken } = await refreshRes.json();
+
+    // Re-fetch /auth/me with the new token to get fresh user data
+    // (avoids using a potentially stale user object from the old store state)
+    const meRes = await fetch(`${API_URL}/auth/me`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      credentials: "include",
+    });
+    if (!meRes.ok) {
+      authActions.clearAuth();
+      return false;
+    }
+    const user = await meRes.json();
+    authActions.setSession(user, accessToken, csrfToken);
     return true;
   } catch {
     authActions.clearAuth();
@@ -87,7 +98,11 @@ export async function apiFetch<T = any>(
 
   let res = await fetch(url, fetchOpts);
 
-  if (res.status === 401 && store.accessToken) {
+  // Attempt a silent token refresh on any 401 — regardless of whether we
+  // currently have an access token in the store. If the store was already
+  // cleared (e.g. from a previous failed request), we still try the
+  // refresh cookie path before giving up and redirecting.
+  if (res.status === 401) {
     if (!refreshPromise) {
       refreshPromise = silentRefresh();
     }
@@ -96,13 +111,19 @@ export async function apiFetch<T = any>(
 
     if (ok) {
       const newStore = authActions.getState();
-      headers["Authorization"] = `Bearer ${newStore.accessToken}`;
+      if (newStore.accessToken) headers["Authorization"] = `Bearer ${newStore.accessToken}`;
+      if (newStore.csrfToken && isMutating) headers["X-CSRF-Token"] = newStore.csrfToken;
       res = await fetch(url, { ...fetchOpts, headers });
     } else {
+      // Redirect to login preserving the current page as redirect target.
+      // Use router-compatible approach: push is not available here (api-client
+      // is not a hook), so we use a custom event the auth-buttons can listen
+      // to, or fall back to location.href only in the browser.
       if (typeof window !== "undefined") {
-        window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;
+        const dest = window.location.pathname + window.location.search;
+        window.location.href = `/login?redirect=${encodeURIComponent(dest)}`;
       }
-      throw new Error("Session expired");
+      throw new Error("Session expired. Please log in again.");
     }
   }
 
