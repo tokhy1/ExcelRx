@@ -10,6 +10,8 @@ import { CatalogModule } from "./catalog/catalog.module";
 import { CmsModule } from "./cms/cms.module";
 import { QuestionnaireModule } from "./questionnaire/questionnaire.module";
 import { ConsultationModule } from "./consultation/consultation.module";
+import { PaymentsModule } from "./payments/payments.module";
+import { OrdersModule } from "./orders/orders.module";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { PermissionsGuard } from "./common/guards/permissions.guard";
 
@@ -34,6 +36,8 @@ import { PermissionsGuard } from "./common/guards/permissions.guard";
     CmsModule,
     QuestionnaireModule,
     ConsultationModule,
+    PaymentsModule,
+    OrdersModule,
   ],
   controllers: [AppController],
   providers: [

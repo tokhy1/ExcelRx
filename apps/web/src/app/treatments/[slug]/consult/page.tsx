@@ -184,7 +184,15 @@ function ConsultContent() {
               </div>
             )}
             <div className="flex flex-col gap-3">
-              <Link href="/consultations" className="btn-primary inline-flex">View Consultation Status</Link>
+              {isApproved && (
+                <Link
+                  href={`/checkout?consultationId=${consultationId}&variantId=`}
+                  className="btn-primary"
+                >
+                  Proceed to Checkout
+                </Link>
+              )}
+              <Link href="/consultations" className={`${isApproved ? "btn-outline" : "btn-primary"} inline-flex`}>View Consultation Status</Link>
               <Link href="/account" className="text-sm text-text-secondary hover:text-primary">Go to My Account</Link>
             </div>
           </div>

@@ -1,0 +1,98 @@
+import {
+  Controller,
+  Post,
+  Get,
+  Body,
+  Req,
+  Headers,
+  RawBodyRequest,
+  HttpCode,
+  HttpStatus,
+  UseGuards,
+} from "@nestjs/common";
+import { PaymentsService } from "./payments.service";
+import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
+import { CurrentUser } from "../common/decorators/current-user.decorator";
+import { Public } from "../common/decorators/public.decorator";
+import { RequireAuthOnly } from "../common/decorators/permissions.decorator";
+import type { JwtPayload } from "../common/decorators/current-user.decorator";
+import { Request } from "express";
+import { z } from "zod";
+
+const paymentIntentSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        variantId: z.string().uuid(),
+        quantity: z.number().int().min(1).max(50).default(1),
+      }),
+    )
+    .min(1)
+    .max(20),
+  consultationId: z.string().uuid().optional(),
+  shippingAddress: z
+    .object({
+      name: z.string().optional(),
+      line1: z.string().min(1),
+      line2: z.string().optional(),
+      city: z.string().min(1),
+      county: z.string().optional(),
+      postcode: z.string().min(1),
+      country: z.string().default("GB"),
+    })
+    .optional(),
+  billingAddress: z
+    .object({
+      name: z.string().optional(),
+      line1: z.string().min(1),
+      line2: z.string().optional(),
+      city: z.string().min(1),
+      county: z.string().optional(),
+      postcode: z.string().min(1),
+      country: z.string().default("GB"),
+    })
+    .optional(),
+  couponCode: z.string().optional(),
+});
+
+type PaymentIntentInput = z.infer<typeof paymentIntentSchema>;
+
+@Controller("payments")
+export class PaymentsController {
+  constructor(private readonly paymentsService: PaymentsService) {}
+
+  @UseGuards(JwtAuthGuard)
+  @RequireAuthOnly()
+  @Post("intent")
+  @HttpCode(HttpStatus.OK)
+  async createIntent(@CurrentUser() user: JwtPayload, @Body() body: any) {
+    const parsed = paymentIntentSchema.safeParse(body);
+    if (!parsed.success) {
+      return {
+        success: false,
+        errors: parsed.error.issues.map((i) => ({
+          field: i.path.join("."),
+          message: i.message,
+        })),
+      };
+    }
+    return this.paymentsService.createPaymentIntent({
+      userId: user.sub,
+      ...parsed.data,
+    });
+  }
+
+  @Public()
+  @Post("webhook")
+  @HttpCode(HttpStatus.OK)
+  async webhook(
+    @Req() req: RawBodyRequest<Request>,
+    @Headers("stripe-signature") signature: string,
+  ) {
+    if (!signature) {
+      return { received: false, error: "Missing stripe-signature header" };
+    }
+    const rawBody = req.rawBody ?? Buffer.from(JSON.stringify(req.body));
+    return this.paymentsService.processWebhook(rawBody, signature);
+  }
+}

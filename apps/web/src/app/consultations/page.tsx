@@ -139,9 +139,15 @@ function ConsultationsContent() {
                     )}
                     {cons.status === "approved" && (
                       <div className="mt-3 p-3 bg-success/5 border border-success/20 rounded-xl">
-                        <p className="text-sm text-success font-medium">
-                          ✓ Your consultation has been approved. You can now proceed to order your treatment.
+                        <p className="text-sm text-success font-medium mb-2">
+                          Your consultation has been approved. You can now proceed to order your treatment.
                         </p>
+                        <Link
+                          href={`/checkout?consultationId=${cons.id}&variantId=`}
+                          className="btn-primary text-sm"
+                        >
+                          Proceed to Checkout →
+                        </Link>
                       </div>
                     )}
                   </div>

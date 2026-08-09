@@ -1,8 +1,8 @@
-# ExcelRx — 3-Week Implementation Task List
+# ExcelRx — Implementation Task List
 
-> **Timeline:** 3 Weeks (21 Days)  
+> **Timeline:** 4 Weeks (28 Days)  
 > **Start Date:** TBD  
-> **Target Launch:** TBD + 21 days  
+> **Target Launch:** TBD + 28 days  
 > **Priority:** P0 = Must Have | P1 = Should Have | P2 = Nice to Have  
 > **Environment:** 🟢 **LOCAL DEVELOPMENT** — No AWS services. All cloud services have local replacements.
 
@@ -31,17 +31,18 @@ gantt
 
     section Phase 3 - Commerce
     Stripe & Checkout             :c1, 2026-08-06, 3d
-    Admin Panel                   :c2, 2026-08-06, 3d
-    User Dashboard                :c3, after c1, 2d
+    Admin Panel                   :c2, 2026-08-09, 3d
+    User Dashboard                :c3, 2026-08-10, 2d
+    Subscription Support          :c4, 2026-08-12, 3d
 
     section Phase 4 - Polish
-    UI/UX & Responsive            :d1, 2026-08-11, 2d
-    SEO & Performance             :d2, 2026-08-11, 2d
+    UI/UX & Responsive            :d1, 2026-08-15, 2d
+    SEO & Performance             :d2, 2026-08-15, 2d
     Security Hardening            :d3, after d1, 2d
     Compliance                    :d4, after d1, 1d
 
     section Phase 5 - Launch
-    Testing & QA                  :e1, 2026-08-14, 2d
+    Testing & QA                  :e1, 2026-08-18, 2d
     Staging & UAT                 :e2, after e1, 1d
     Production Deploy             :e3, after e2, 1d
 ```
@@ -826,31 +827,31 @@ flowchart LR
 
 ## Day 8–10: Stripe Integration & Checkout
 
-- [ ] **P0** — Create all **Orders & Payments** tables (orders, order_items, order_status_history, payments, refunds, invoices, coupons, coupon_usage)
-- [ ] **P0** — Configure Stripe SDK & API keys
-- [ ] **P0** — Implement `POST /payments/intent` (create PaymentIntent)
-- [ ] **P0** — Build checkout page with Stripe Elements
-- [ ] **P0** — Implement Stripe webhook endpoint with signature verification
-- [ ] **P0** — Handle `payment_intent.succeeded` → order to `paid`
-- [ ] **P0** — Handle `payment_intent.payment_failed` → notify user
-- [ ] **P0** — Handle `charge.refunded` → update order status
-- [ ] **P0** — Implement webhook idempotency (deduplicate by event ID)
-- [ ] **P0** — Implement order state machine (see diagram above)
-- [ ] **P1** — Refund flow (full & partial) via Admin Panel
-- [ ] **P1** — VAT handling (0% prescriptions, 20% OTC)
-- [ ] **P1** — Invoice PDF generation → S3
-- [ ] **P2** — Subscription support via Stripe Billing
+- [x] **P0** — Create all **Orders & Payments** tables (orders, order_items, order_status_history, payments, refunds, invoices, coupons, coupon_usage) *(+ processed_webhooks for idempotency, migration 0007 applied)*
+- [x] **P0** — Configure Stripe SDK & API keys *(real test keys in .env.local, Stripe SDK initialized with raw body parsing for webhook verification)*
+- [x] **P0** — Implement `POST /payments/intent` (create PaymentIntent) *(verified: creates Stripe PaymentIntent + order + order_items in one transaction, returns clientSecret + orderNumber)*
+- [x] **P0** — Build checkout page with Stripe Elements *(apps/web/src/app/checkout/page.tsx — PaymentElement + AddressElement, full UI with order summary, VAT breakdown, shipping calc)*
+- [x] **P0** — Implement Stripe webhook endpoint with signature verification *(POST /payments/webhook — verifies stripe-signature header, raw body via req.rawBody)*
+- [x] **P0** — Handle `payment_intent.succeeded` → order to `paid` *(updates order status, payment status, inserts status history)*
+- [x] **P0** — Handle `payment_intent.payment_failed` → notify user *(updates order to payment_failed, updates payment status)*
+- [x] **P0** — Handle `charge.refunded` → update order status *(updates order to refunded, inserts status history)*
+- [x] **P0** — Implement webhook idempotency (deduplicate by event ID) *(processed_webhooks table — stores stripe_event_id, skips already-processed events)*
+- [x] **P0** — Implement order state machine (see diagram above) *(VALID_TRANSITIONS map in orders.service.ts with 22 state transitions, validated on every PATCH /orders/:id/status)*
+- [x] **P1** — Refund flow (full & partial) via Admin Panel *(backend complete: PaymentsService.createRefund() handles full/partial refund via Stripe, admin UI wiring deferred to Day 11-13 Admin Panel)*
+- [x] **P1** — VAT handling (0% prescriptions, 20% OTC) *(VAT_RATE_PRESCRIPTION=0, VAT_RATE_OTC=20, calculated per line item, shown in order summary and invoices)*
+- [x] **P1** — Invoice PDF generation → S3 *(InvoiceService with PDFKit — generates PDF with item breakdown, subtotal, VAT, shipping, total; uploads to MinIO/S3 via StorageService)*
 
 ## Day 11–13: Admin Panel
 
 - [ ] **P0** — Build admin layout with sidebar navigation
 - [ ] **P0** — Dashboard KPIs (orders today, revenue, pending consultations)
-- [ ] **P0** — Order management (list, filter, search, update status, refund)
+- [ ] **P0** — Order management (list, filter, search, update status)
+- [ ] **P0** — Refund management UI *(backend ready: POST /admin/refunds endpoint exists)*
 - [ ] **P0** — User management (list, search, view audit log)
 - [ ] **P0** — Clinical review queue for doctors (approve/reject/request-info)
 - [ ] **P0** — Pharmacy dispensing queue (mark dispensed)
 - [ ] **P0** — Product management CRUD
-- [ ] **P1** — Coupon management CRUD
+- [ ] **P1** — Coupon management CRUD *(backend ready: coupons table and logic exist)*
 - [ ] **P1** — Audit log viewer (searchable timeline)
 - [ ] **P1** — Feature flags management
 - [ ] **P1** — Waitlist management (view, export CSV)
@@ -865,7 +866,8 @@ flowchart LR
 - [ ] **P0** — Dashboard layout with sidebar
 - [ ] **P0** — Overview (recent orders, active prescriptions, quick re-order)
 - [ ] **P0** — Profile & settings (edit details, change password, 2FA)
-- [ ] **P0** — Orders page (history, tracking, download invoices)
+- [ ] **P0** — Orders page (history, status tracking, view details) *(backend ready: GET /orders returns items with status history)*
+- [ ] **P0** — Invoice download UI *(backend ready: invoices table has PDF URLs, InvoiceService generates PDFs)*
 - [ ] **P0** — Consultations page (history, doctor feedback)
 - [ ] **P0** — Addresses management
 - [ ] **P0** — Account security page (sessions list/revoke, MFA enable/disable, recovery codes)
@@ -875,9 +877,150 @@ flowchart LR
 - [ ] **P2** — Notification preferences
 - [ ] **P2** — Secure messaging
 
+## Day 14–16: Subscription Support (Stripe Billing) [OPTIONAL]
+
+> **Feature:** Recurring subscription system for automatic medication delivery (e.g., monthly hair loss treatment, quarterly ED medication). Users subscribe to a plan, get billed automatically, and receive deliveries on schedule.
+
+### Database Schema
+
+- [ ] **P0** — Create `subscription_plans` table *(id, name, description, stripe_price_id, price, interval: month/quarter/year, features: JSONB, is_active, created_at, updated_at)*
+- [ ] **P0** — Create `subscriptions` table *(id, user_id, stripe_customer_id, stripe_subscription_id, plan_id, status: active/past_due/canceled/trialing/paused, current_period_start, current_period_end, cancel_at_period_end, trial_start, trial_end, metadata, created_at, updated_at)*
+- [ ] **P0** — Create `subscription_items` table *(id, subscription_id, stripe_subscription_item_id, plan_id, quantity, created_at)*
+- [ ] **P0** — Create `subscription_invoices` table *(id, subscription_id, stripe_invoice_id, amount_paid, status: paid/open/void/uncollectible, period_start, period_end, invoice_pdf_url, hosted_invoice_url, created_at)*
+- [ ] **P0** — Run Drizzle migration for subscription tables
+- [ ] **P0** — Seed subscription plans (Monthly Hair Loss Plan, Quarterly ED Plan, Annual Wellness Package)
+
+### Backend - Stripe Customer Management
+
+- [ ] **P0** — Create Stripe Customer on user's first subscription *(POST /subscriptions/customer — creates Stripe Customer object, stores stripe_customer_id in DB)*
+- [ ] **P0** — Store payment method for subscription *(POST /subscriptions/payment-method — attaches payment method to Stripe Customer for recurring billing)*
+- [ ] **P0** — Get customer billing portal URL *(GET /subscriptions/billing-portal — returns Stripe Customer Portal URL for self-service billing management)*
+
+### Backend - Subscription Management
+
+- [ ] **P0** — Create subscription *(POST /subscriptions — creates Stripe Subscription, handles trial period, returns subscription details)*
+- [ ] **P0** — Get user's subscription *(GET /subscriptions/current — returns active subscription with plan details, next billing date, status)*
+- [ ] **P0** — List user's subscription history *(GET /subscriptions — returns all subscriptions including canceled)*
+- [ ] **P0** — Change subscription plan *(PATCH /subscriptions/:id/plan — handles proration, upgrades/downgrades)*
+- [ ] **P0** — Cancel subscription *(DELETE /subscriptions/:id — immediate or end-of-period cancellation)*
+- [ ] **P0** — Pause subscription *(PATCH /subscriptions/:id/pause — pauses billing, resumes later)*
+- [ ] **P0** — Resume subscription *(PATCH /subscriptions/:id/resume — resumes paused subscription)*
+- [ ] **P1** — Update payment method *(PATCH /subscriptions/:id/payment-method — updates default payment method)*
+- [ ] **P1** — Apply discount code to subscription *(POST /subscriptions/:id/discount — applies coupon to recurring billing)*
+
+### Backend - Webhook Handlers
+
+- [ ] **P0** — Handle `customer.subscription.created` *(creates subscription record in DB when Stripe subscription is created)*
+- [ ] **P0** — Handle `customer.subscription.updated` *(updates subscription status, plan changes, trial end)*
+- [ ] **P0** — Handle `customer.subscription.deleted` *(marks subscription as canceled in DB)*
+- [ ] **P0** — Handle `invoice.payment_succeeded` *(creates subscription_invoice record, triggers automatic order creation for next delivery)*
+- [ ] **P0** — Handle `invoice.payment_failed` *(marks subscription as past_due, sends dunning email to user)*
+- [ ] **P0** — Handle `customer.subscription.trial_will_end` *(sends reminder email 3 days before trial ends)*
+- [ ] **P1** — Handle `invoice.upcoming` *(sends reminder email 7 days before renewal)*
+
+### Backend - Automatic Order Creation
+
+- [ ] **P0** — Create order from subscription on successful payment *(when invoice.payment_succeeded webhook fires, automatically create order with subscription items, set status to "processing")*
+- [ ] **P0** — Link subscription to consultation *(ensure subscription only works for approved consultations)*
+- [ ] **P0** — Track subscription delivery history *(each automatic order linked to subscription_id)*
+- [ ] **P1** — Skip delivery if subscription paused *(check subscription status before creating automatic order)*
+
+### Frontend - Subscription Plans Page
+
+- [ ] **P0** — Pricing/plans page *(GET /subscriptions/plans — displays available subscription plans with features, pricing, billing interval)*
+- [ ] **P0** — Plan comparison cards *(visual comparison of features, pricing, savings)*
+- [ ] **P0** — "Subscribe" buttons on treatment pages *(for eligible treatments, show subscription option alongside one-time purchase)*
+- [ ] **P1** — Plan recommendation engine *(suggest best plan based on usage pattern)*
+
+### Frontend - Subscription Checkout Flow
+
+- [ ] **P0** — Subscription checkout page *(similar to regular checkout but for recurring billing)*
+- [ ] **P0** — Trial period selection *(offer 7-day or 14-day trial option)*
+- [ ] **P0** — Payment method setup *(Stripe Elements for card details, stored for recurring billing)*
+- [ ] **P0** — Subscription confirmation page *(shows subscription details, next billing date, trial end date if applicable)*
+- [ ] **P1** — Subscription vs one-time purchase toggle *(let users compare costs)*
+
+### Frontend - User Dashboard - Subscription Management
+
+- [ ] **P0** — "My Subscriptions" section in dashboard *(shows active subscription with plan name, price, next billing date)*
+- [ ] **P0** — Change plan UI *(dropdown to select new plan, shows proration amount)*
+- [ ] **P0** — Cancel subscription UI *(modal with reason selection, immediate vs end-of-period option)*
+- [ ] **P0** — Pause/resume subscription buttons *(with confirmation)*
+- [ ] **P0** — Subscription delivery history *(list of automatic orders created from subscription)*
+- [ ] **P0** — Update payment method UI *(Stripe Elements for card update)*
+- [ ] **P1** — Subscription invoices list *(download past invoices)*
+- [ ] **P1** — Billing portal link *(redirect to Stripe Customer Portal for advanced billing management)*
+
+### Frontend - Admin Panel - Subscription Management
+
+- [ ] **P0** — Subscriptions overview in admin dashboard *(total active subscriptions, MRR, churn rate)*
+- [ ] **P0** — All subscriptions list *(filter by status, plan, user)*
+- [ ] **P0** — Subscription detail page *(view user, plan, billing history, delivery history)*
+- [ ] **P0** — Manual subscription adjustments *(admin can cancel, pause, change plan for user)*
+- [ ] **P0** — Subscription analytics *(charts: new subscriptions, cancellations, revenue over time)*
+- [ ] **P1** — Failed payment management *(view failed payments, retry manually, contact user)*
+- [ ] **P1** — Subscription plan management CRUD *(create/edit subscription plans)*
+- [ ] **P2** — Subscription revenue forecasting *(predict future revenue based on active subscriptions)*
+
+### Email Notifications
+
+- [ ] **P0** — Subscription confirmation email *(sent on subscription creation)*
+- [ ] **P0** — Payment successful email *(sent on each recurring payment)*
+- [ ] **P0** — Payment failed email *(sent when payment fails, includes update payment link)*
+- [ ] **P0** — Subscription canceled email *(sent on cancellation)*
+- [ ] **P0** — Trial ending soon email *(sent 3 days before trial ends)*
+- [ ] **P1** — Subscription renewal reminder *(sent 7 days before renewal)*
+- [ ] **P1** — Plan change confirmation *(sent when user changes plan)*
+- [ ] **P1** — Subscription paused/resumed email *(sent on pause/resume actions)*
+
+### Testing & Documentation
+
+- [ ] **P0** — Unit tests for subscription service *(test subscription creation, cancellation, plan changes)*
+- [ ] **P0** — Unit tests for webhook handlers *(test all subscription webhook events)*
+- [ ] **P0** — Integration tests for subscription flow *(E2E test: create subscription → payment → automatic order → delivery)*
+- [ ] **P0** — Test proration logic *(test plan upgrades/downgrades with prorated amounts)*
+- [ ] **P0** — Test trial periods *(test trial start, trial end, conversion to paid)*
+- [ ] **P0** — Test failed payments *(test past_due status, dunning emails, retry logic)*
+- [ ] **P0** — Test pause/resume *(test paused subscription doesn't generate orders)*
+- [ ] **P0** — Document subscription API endpoints *(add to API documentation)*
+- [ ] **P0** — Document webhook events *(list all subscription webhook events and their effects)*
+- [ ] **P1** — Load testing for subscription webhooks *(test handling of high webhook volume)*
+
+### Security & Compliance
+
+- [ ] **P0** — Validate subscription belongs to authenticated user *(prevent unauthorized access to other users' subscriptions)*
+- [ ] **P0** — Validate plan changes respect consultation approval *(can't subscribe to prescription treatment without approved consultation)*
+- [ ] **P0** — Rate limit subscription management endpoints *(prevent abuse of pause/cancel/resume)*
+- [ ] **P0** — Audit log all subscription changes *(track who made changes, when, what changed)*
+- [ ] **P0** — GDPR compliance for subscription data *(ensure user can delete subscription data on request)*
+- [ ] **P1** — PCI compliance for stored payment methods *(ensure Stripe handles all card data, not our servers)*
+
+---
+
+## Phase 3 Summary
+
+**Phase 3 now spans Days 8-16:**
+- **Day 8-10:** Stripe Integration & Checkout ✅ COMPLETE
+- **Day 11-13:** Admin Panel (orders, users, refunds, coupons, clinical review, dispensing)
+- **Day 12-13:** User Dashboard (orders, consultations, invoices, profile, subscriptions UI)
+- **Day 14-16:** Subscription Support (Stripe Billing, recurring payments, automatic deliveries) [OPTIONAL]
+
 ---
 
 # PHASE 4: POLISH & COMPLIANCE (Days 11–16)
+
+## Day 11–12: Commerce Enhancement - OTC Direct Purchase
+
+> **Enhancement:** Add shopping cart and direct checkout for OTC (over-the-counter) products without requiring consultation. Currently, only prescription products have a complete purchase flow (via consultations).
+
+- [ ] **P1** — Shopping cart state management (Zustand store for cart items)
+- [ ] **P1** — "Add to Cart" / "Buy Now" buttons on product pages (OTC products only)
+- [ ] **P1** — Cart page with item list, quantity controls, remove items
+- [ ] **P1** — Direct checkout flow for OTC products (no consultation required)
+- [ ] **P1** — Cart badge in header showing item count
+- [ ] **P1** — Persist cart in localStorage for returning users
+- [ ] **P1** — Cart validation (check stock, prescription requirements)
+- [ ] **P1** — Integrate cart with existing checkout page (reuse Stripe Elements)
 
 ## Day 11–12: UI/UX & Responsive Design
 
@@ -1022,7 +1165,7 @@ flowchart LR
 
 ---
 
-## Risk Analysis
+## Risk Analysis  
 
 | Risk | Likelihood | Impact | Mitigation |
 | :--- | :--- | :--- | :--- |
@@ -1039,11 +1182,11 @@ flowchart LR
 | Phase | Tasks | Status |
 | :--- | :--- | :--- |
 | **Phase 1** — Foundation | ~50 tasks | 🟢 Complete |
-| **Phase 2** — Core Platform | ~30 tasks | 🟡 In Progress (Day 6–8 done; Day 9–10 next) |
-| **Phase 3** — Commerce & Admin | ~35 tasks | ⬜ Not Started |
+| **Phase 2** — Core Platform | ~30 tasks | 🟢 Complete |
+| **Phase 3** — Commerce & Admin | ~120 tasks | 🟡 In Progress (Day 8–10 Stripe & Checkout done; Day 11–13 Admin Panel & User Dashboard next) |
 | **Phase 4** — Polish & Compliance | ~30 tasks | ⬜ Not Started |
-| **Phase 5** — Launch Prep | ~30 tasks | ⬜ Not Started |
-| **TOTAL** | **~175 tasks** | **~30% Complete** |
+| **Phase 5** — Launch Prep | ~30 tasks | ⬜  Not Started |
+| **TOTAL** | **~260 tasks** | **~42% Complete** |
 
 > [!WARNING]
 > **3-week timeline is aggressive.** Assumes 3–5 experienced developers working full-time, designs ready upfront, and no major blockers. P2 tasks can be deferred to v1.1 if needed.

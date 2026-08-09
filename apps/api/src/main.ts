@@ -50,7 +50,13 @@ async function bootstrap() {
   // Cap request body size — auth only accepts short JSON. Defends against
   // multi-MB passwords/fields being fed into argon2.verify (the raw input is
   // hashed, but capping at 100kb rejects obvious abuse earlier).
-  app.useBodyParser("json", { limit: "100kb" });
+  // rawBody is required for Stripe webhook signature verification.
+  app.useBodyParser("json", {
+    limit: "100kb",
+    verify: (req: any, _res: any, buf: Buffer) => {
+      req.rawBody = buf;
+    },
+  });
 
   app.enableCors({
     origin: [env.FRONTEND_URL, env.ADMIN_URL],

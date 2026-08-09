@@ -47,6 +47,11 @@ export const cmsBlocks = pgTable(
   },
   (table) => ({
     pageIdx: index("idx_cms_blocks_page_id").on(table.pageId),
+    pageTypeOrderIdx: uniqueIndex("idx_cms_blocks_page_type_order").on(
+      table.pageId,
+      table.type,
+      table.orderIndex,
+    ),
   }),
 );
 
@@ -80,6 +85,7 @@ export const cmsMenuItems = pgTable(
   },
   (table) => ({
     menuIdx: index("idx_cms_menu_items_menu_id").on(table.menuId),
+    menuUrlIdx: uniqueIndex("idx_cms_menu_items_menu_url").on(table.menuId, table.url),
   }),
 );
 
@@ -131,7 +137,7 @@ export const seoMetadata = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
   (table) => ({
-    entityIdx: index("idx_seo_metadata_entity").on(table.entityType, table.entityId),
+    entityIdx: uniqueIndex("idx_seo_metadata_entity").on(table.entityType, table.entityId),
   }),
 );
 
