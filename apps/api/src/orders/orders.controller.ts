@@ -10,11 +10,13 @@ import {
   HttpStatus,
   UseGuards,
   BadRequestException,
+  ForbiddenException,
 } from "@nestjs/common";
 import { OrdersService } from "./orders.service";
+import { InvoiceService } from "./invoice.service";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
-import { RequireAuthOnly } from "../common/decorators/permissions.decorator";
+import { RequireAuthOnly, Roles } from "../common/decorators/permissions.decorator";
 import type { JwtPayload } from "../common/decorators/current-user.decorator";
 import { z } from "zod";
 
@@ -25,11 +27,14 @@ const statusUpdateSchema = z.object({
 
 @Controller("orders")
 @UseGuards(JwtAuthGuard)
-@RequireAuthOnly()
 export class OrdersController {
-  constructor(private readonly ordersService: OrdersService) {}
+  constructor(
+    private readonly ordersService: OrdersService,
+    private readonly invoiceService: InvoiceService,
+  ) {}
 
   @Get()
+  @RequireAuthOnly()
   async listOrders(
     @CurrentUser() user: JwtPayload,
     @Query("status") status?: string,
@@ -43,12 +48,23 @@ export class OrdersController {
     });
   }
 
+  @Get("by-consultation/:consultationId")
+  @RequireAuthOnly()
+  async getOrderByConsultation(
+    @CurrentUser() user: JwtPayload,
+    @Param("consultationId") consultationId: string,
+  ) {
+    return this.ordersService.getOrderByConsultation(consultationId, user.sub);
+  }
+
   @Get(":id")
+  @RequireAuthOnly()
   async getOrder(@CurrentUser() user: JwtPayload, @Param("id") id: string) {
     return this.ordersService.getOrderById(id, user.sub);
   }
 
   @Patch(":id/status")
+  @Roles("SuperAdmin", "Admin", "Pharmacist", "Doctor")
   @HttpCode(HttpStatus.OK)
   async updateStatus(
     @CurrentUser() user: JwtPayload,
@@ -66,5 +82,35 @@ export class OrdersController {
       changedBy: user.sub,
       note: parsed.data.note,
     });
+  }
+
+  @Post(":id/invoice")
+  @RequireAuthOnly()
+  @HttpCode(HttpStatus.OK)
+  async generateInvoice(
+    @CurrentUser() user: JwtPayload,
+    @Param("id") id: string,
+  ) {
+    const order = await this.ordersService.getOrderById(id, user.sub);
+    if (!order) {
+      throw new BadRequestException("Order not found");
+    }
+    
+    const pdfUrl = await this.invoiceService.generateInvoice(id);
+    return { pdfUrl, orderId: id };
+  }
+
+  @Get(":id/invoice")
+  @RequireAuthOnly()
+  async getInvoice(
+    @CurrentUser() user: JwtPayload,
+    @Param("id") id: string,
+  ) {
+    const order = await this.ordersService.getOrderById(id, user.sub);
+    if (!order) {
+      throw new BadRequestException("Order not found");
+    }
+    
+    return this.invoiceService.getInvoiceByOrderId(id);
   }
 }

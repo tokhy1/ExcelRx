@@ -14,16 +14,26 @@ export class StorageService {
   constructor(private readonly config: ConfigService) {
     const endpoint = this.config.get<string>("S3_ENDPOINT", "http://localhost:9000");
     const region = this.config.get<string>("S3_REGION", "us-east-1");
-    const accessKey = this.config.get<string>("S3_ACCESS_KEY", "minioadmin");
-    const secretKey = this.config.get<string>("S3_SECRET_KEY", "minioadmin");
+    const accessKey = this.config.get<string>("S3_ACCESS_KEY");
+    const secretKey = this.config.get<string>("S3_SECRET_KEY");
     const forcePathStyle = this.config.get<string>("S3_FORCE_PATH_STYLE", "true") === "true";
+
+    if (!accessKey && process.env.NODE_ENV === "production") {
+      throw new Error("S3_ACCESS_KEY is required in production");
+    }
+    if (!secretKey && process.env.NODE_ENV === "production") {
+      throw new Error("S3_SECRET_KEY is required in production");
+    }
 
     this.bucket = this.config.get<string>("S3_BUCKET", "excelrx-media");
 
     this.s3 = new S3Client({
       endpoint,
       region,
-      credentials: { accessKeyId: accessKey, secretAccessKey: secretKey },
+      credentials: {
+        accessKeyId: accessKey || "minioadmin",
+        secretAccessKey: secretKey || "minioadmin",
+      },
       forcePathStyle,
     });
 

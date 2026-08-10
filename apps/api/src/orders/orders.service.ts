@@ -10,13 +10,14 @@ import {
   productVariants,
   consultations,
 } from "@excelrx/database";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, sql } from "drizzle-orm";
 
 const VALID_TRANSITIONS: Record<string, string[]> = {
   pending: ["awaiting_review", "cancelled"],
   awaiting_review: ["approved", "rejected"],
   approved: ["payment_pending"],
-  payment_pending: ["paid", "cancelled"],
+  payment_pending: ["paid", "cancelled", "payment_failed"],
+  payment_failed: ["payment_pending", "cancelled"],
   paid: ["processing", "refunded"],
   processing: ["dispensed", "refunded"],
   dispensed: ["shipped"],
@@ -36,6 +37,11 @@ export class OrdersService {
       conditions.push(eq(orders.status, query.status));
     }
 
+    const [countResult] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(orders)
+      .where(and(...conditions));
+
     const items = await db
       .select()
       .from(orders)
@@ -44,7 +50,24 @@ export class OrdersService {
       .limit(query?.limit || 20)
       .offset(query?.offset || 0);
 
-    return { items, total: items.length };
+    return { items, total: Number(countResult?.count ?? items.length) };
+  }
+
+  async getOrderByConsultation(consultationId: string, userId: string) {
+    const [order] = await db
+      .select({
+        id: orders.id,
+        orderNumber: orders.orderNumber,
+        status: orders.status,
+        total: orders.total,
+        createdAt: orders.createdAt,
+      })
+      .from(orders)
+      .where(and(eq(orders.consultationId, consultationId), eq(orders.userId, userId)))
+      .orderBy(desc(orders.createdAt))
+      .limit(1);
+
+    return order || null;
   }
 
   async getOrderById(orderId: string, userId?: string) {

@@ -141,9 +141,21 @@ export default async function ProductDetailPage({
               </div>
             )}
 
-            <button className="btn-primary w-full text-base py-3.5 mb-3">
-              {product.isPrescriptionOnly ? "Start Free Consultation" : "Add to Cart"}
-            </button>
+            {product.isPrescriptionOnly ? (
+              <Link
+                href={`/treatments/${product.slug}/consult`}
+                className="btn-primary w-full text-base py-3.5 mb-3 text-center block"
+              >
+                Start Free Consultation
+              </Link>
+            ) : (
+              <Link
+                href={`/checkout?variantId=${product.variants[0]?.variant?.id || ""}&quantity=1`}
+                className="btn-primary w-full text-base py-3.5 mb-3 text-center block"
+              >
+                Add to Cart
+              </Link>
+            )}
             {product.isPrescriptionOnly && (
               <p className="text-xs text-text-muted text-center">
                 Free consultation, no obligation. Approved by UK-registered doctors.

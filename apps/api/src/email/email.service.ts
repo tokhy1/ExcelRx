@@ -221,6 +221,44 @@ export class EmailService implements OnModuleInit {
     });
   }
 
+  async sendOrderConfirmationEmail(
+    email: string,
+    orderNumber: string,
+    total: string,
+    firstName?: string | null,
+  ): Promise<void> {
+    const safeName = escapeHtml(firstName);
+    const orderUrl = `${this.frontendUrl}/account`;
+
+    await this.transporter.sendMail({
+      from: this.smtpFrom,
+      to: email,
+      subject: `ExcelRx Order Confirmation — ${orderNumber}`,
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+          <h2>Order Confirmed!</h2>
+          <p>Hi${safeName ? ` ${safeName}` : ""},</p>
+          <p>Thank you for your order. Your payment has been processed successfully.</p>
+          <div style="background-color: #f8f8f8; border-radius: 8px; padding: 16px; margin: 24px 0;">
+            <p style="margin: 0 0 8px 0;"><strong>Order Number:</strong> ${escapeHtml(orderNumber)}</p>
+            <p style="margin: 0;"><strong>Total:</strong> &pound;${escapeHtml(total)}</p>
+          </div>
+          <p>Your treatment is now being prepared by our pharmacists and will be dispatched shortly.</p>
+          <p style="margin: 24px 0;">
+            <a href="${orderUrl}"
+               style="background-color: #1a5c3a; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">
+              View My Order
+            </a>
+          </p>
+          <p style="color: #666; font-size: 14px;">
+            If you have any questions about your order, please contact our support team.
+          </p>
+        </div>
+      `,
+      text: `Order Confirmed!\n\nHi${firstName ? ` ${firstName}` : ""},\n\nThank you for your order ${orderNumber}. Total: £${total}.\n\nYour treatment is being prepared and will be dispatched shortly.\n\nView your order: ${orderUrl}`,
+    });
+  }
+
   async sendWaitlistVerificationEmail(email: string, token: string): Promise<void> {
     const verifyUrl = `${this.frontendUrl}/waitlist-verify?token=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`;
     await this.transporter.sendMail({

@@ -5,7 +5,7 @@ import type { Request } from "express";
 import { ConsultationService } from "./consultation.service";
 import { QuestionnaireService } from "../questionnaire/questionnaire.service";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
-import { RequireAuthOnly } from "../common/decorators/permissions.decorator";
+import { RequireAuthOnly, Roles } from "../common/decorators/permissions.decorator";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import type { JwtPayload } from "../common/decorators/current-user.decorator";
 
@@ -58,7 +58,7 @@ export class ConsultationController {
   }
 
   @UseGuards(JwtAuthGuard)
-  @RequireAuthOnly()
+  @Roles("SuperAdmin", "Admin", "Doctor")
   @Patch("consultations/:id/review")
   @HttpCode(HttpStatus.OK)
   async review(
@@ -70,7 +70,7 @@ export class ConsultationController {
   }
 
   @UseGuards(JwtAuthGuard)
-  @RequireAuthOnly()
+  @Roles("SuperAdmin", "Admin", "Doctor")
   @Get("admin/reviews/pending")
   async pendingReviews() {
     return this.consultationService.listPendingReviews();

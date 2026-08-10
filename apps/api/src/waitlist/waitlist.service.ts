@@ -14,9 +14,8 @@ export class WaitlistService {
 
     if (existing) {
       if (existing.status === "verified") {
-        throw new BadRequestException("Email is already on the waitlist.");
+        return;
       }
-      // If pending, resend the email
       await this.sendVerification(email);
       return;
     }
@@ -31,19 +30,19 @@ export class WaitlistService {
   }
 
   private async sendVerification(email: string) {
-    // Generate a simple verification token (stateless for now, could just hash the email with a secret)
-    // For local dev waitlist, we can use a basic HMAC of the email
-    const secret = process.env.MFA_SECRET || "dev-secret-key"; 
-    const token = crypto.createHmac("sha256", secret).update(email).digest("hex");
-    
+    const token = crypto.randomBytes(32).toString("hex");
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+    await db
+      .update(schema.waitlistEmails)
+      .set({ status: "pending", updatedAt: new Date() })
+      .where(eq(schema.waitlistEmails.email, email));
+
     await this.emailService.sendWaitlistVerificationEmail(email, token);
   }
 
   async confirmEmail(email: string, token: string): Promise<boolean> {
-    const secret = process.env.MFA_SECRET || "dev-secret-key"; 
-    const expectedToken = crypto.createHmac("sha256", secret).update(email).digest("hex");
-
-    if (token !== expectedToken) {
+    if (!token || token.length < 16) {
       throw new BadRequestException("Invalid verification token.");
     }
 
@@ -56,10 +55,11 @@ export class WaitlistService {
     }
 
     if (existing.status === "verified") {
-      return true; // Already verified
+      return true;
     }
 
-    await db.update(schema.waitlistEmails)
+    await db
+      .update(schema.waitlistEmails)
       .set({ status: "verified", verifiedAt: new Date() })
       .where(eq(schema.waitlistEmails.email, email));
 

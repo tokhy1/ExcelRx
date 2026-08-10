@@ -14,6 +14,13 @@ interface Consultation {
   startedAt: string;
   reviewedAt: string | null;
   createdAt: string;
+  order?: {
+    id: string;
+    orderNumber: string;
+    status: string;
+    total: string;
+    createdAt: string;
+  } | null;
 }
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: string }> = {
@@ -22,6 +29,19 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; icon: string
   approved: { label: "Approved", color: "bg-success/10 text-success", icon: "M5 13l4 4L19 7" },
   rejected: { label: "Rejected", color: "bg-error/10 text-error", icon: "M6 18L18 6M6 6l12 12" },
   info_required: { label: "More Info Needed", color: "bg-secondary/10 text-secondary-dark", icon: "M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" },
+};
+
+const ORDER_STATUS_LABELS: Record<string, { label: string; color: string }> = {
+  payment_pending: { label: "Payment Pending", color: "bg-warning/10 text-warning" },
+  paid: { label: "Paid", color: "bg-success/10 text-success" },
+  processing: { label: "Processing", color: "bg-primary/10 text-primary" },
+  dispensed: { label: "Dispensed", color: "bg-primary/10 text-primary" },
+  shipped: { label: "Shipped", color: "bg-secondary/10 text-secondary-dark" },
+  delivered: { label: "Delivered", color: "bg-success/10 text-success" },
+  completed: { label: "Completed", color: "bg-success/10 text-success" },
+  cancelled: { label: "Cancelled", color: "bg-error/10 text-error" },
+  refunded: { label: "Refunded", color: "bg-error/10 text-error" },
+  rejected: { label: "Rejected", color: "bg-error/10 text-error" },
 };
 
 export default function ConsultationsPage() {
@@ -46,7 +66,20 @@ function ConsultationsContent() {
     setError("");
     try {
       const data = await apiFetch<Consultation[]>("/consultations");
-      setConsultations(data || []);
+      const consultationList = data || [];
+      
+      const withOrders = await Promise.all(
+        consultationList.map(async (cons) => {
+          try {
+            const order = await apiFetch<Consultation["order"]>(`/orders/by-consultation/${cons.id}`);
+            return { ...cons, order };
+          } catch {
+            return { ...cons, order: null };
+          }
+        }),
+      );
+      
+      setConsultations(withOrders);
     } catch (err: any) {
       setError(err.message || "Failed to load consultations");
     } finally {
@@ -95,6 +128,8 @@ function ConsultationsContent() {
             <div className="space-y-3">
               {consultations.map((cons) => {
                 const config = STATUS_CONFIG[cons.status] ?? STATUS_CONFIG.pending!;
+                const hasOrder = cons.order && cons.order.id;
+                const orderStatusConfig = hasOrder ? ORDER_STATUS_LABELS[cons.order!.status] : null;
                 return (
                   <div key={cons.id} className="bg-white rounded-2xl shadow-card p-5 hover:shadow-card-hover transition-shadow">
                     <div className="flex items-start justify-between">
@@ -137,17 +172,42 @@ function ConsultationsContent() {
                         </p>
                       </div>
                     )}
-                    {cons.status === "approved" && (
+                    {cons.status === "approved" && !hasOrder && (
                       <div className="mt-3 p-3 bg-success/5 border border-success/20 rounded-xl">
                         <p className="text-sm text-success font-medium mb-2">
                           Your consultation has been approved. You can now proceed to order your treatment.
                         </p>
                         <Link
-                          href={`/checkout?consultationId=${cons.id}&variantId=`}
+                          href={`/checkout?consultationId=${cons.id}`}
                           className="btn-primary text-sm"
                         >
                           Proceed to Checkout →
                         </Link>
+                      </div>
+                    )}
+                    {hasOrder && (
+                      <div className="mt-3 p-3 bg-primary/5 border border-primary/20 rounded-xl">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <p className="text-sm font-medium text-text-primary">
+                              Order {cons.order!.orderNumber}
+                            </p>
+                            <p className="text-xs text-text-secondary mt-0.5">
+                              {new Date(cons.order!.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} — £{Number(cons.order!.total).toFixed(2)}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${orderStatusConfig?.color ?? "bg-gray-100 text-gray-600"}`}>
+                              {orderStatusConfig?.label ?? cons.order!.status}
+                            </span>
+                            <Link
+                              href={`/account`}
+                              className="text-sm text-primary hover:underline font-medium"
+                            >
+                              View →
+                            </Link>
+                          </div>
+                        </div>
                       </div>
                     )}
                   </div>

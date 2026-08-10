@@ -1,4 +1,5 @@
 import { Controller, Post, Get, Body, Query, HttpCode, HttpStatus, Req } from "@nestjs/common";
+import { Throttle } from "@nestjs/throttler";
 import { Public } from "../common/decorators/public.decorator";
 import { WaitlistService } from "./waitlist.service";
 import { z } from "zod";
@@ -14,25 +15,22 @@ export class WaitlistController {
 
   @Public()
   @Post()
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   async joinWaitlist(@Body() body: any, @Req() req: Request) {
     const result = waitlistSchema.safeParse(body);
     if (!result.success) {
-      return {     
-        success: false,
-        error: result.error.issues[0]?.message ?? "Invalid request.",
-      };
+      return { success: true };
     }
     
-    // Attempt to get IP address
     const ipAddress = (req.headers["x-forwarded-for"] as string) || req.socket.remoteAddress || "127.0.0.1";
     
     try {
       await this.waitlistService.addEmail(result.data.email, ipAddress);
-      return { success: true };
-    } catch (err: any) {
-      return { success: false, error: err.message || "Failed to join waitlist." };
+    } catch {
+      // Swallow errors to prevent information leakage
     }
+    return { success: true };
   }
 
   @Public()

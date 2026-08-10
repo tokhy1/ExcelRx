@@ -186,7 +186,7 @@ function ConsultContent() {
             <div className="flex flex-col gap-3">
               {isApproved && (
                 <Link
-                  href={`/checkout?consultationId=${consultationId}&variantId=`}
+                  href={`/checkout?consultationId=${consultationId}`}
                   className="btn-primary"
                 >
                   Proceed to Checkout

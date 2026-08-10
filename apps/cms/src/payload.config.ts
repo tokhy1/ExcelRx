@@ -21,7 +21,7 @@ export default buildConfig({
       "postgresql://postgres:postgres@localhost:5432/excelrx",
     }),
   }),
-  secret: process.env.PAYLOAD_SECRET || "dev-payload-secret-change-in-production",
+  secret: process.env.PAYLOAD_SECRET || (process.env.NODE_ENV === "production" ? (() => { throw new Error("PAYLOAD_SECRET is required in production"); })() : "dev-payload-secret"),
   typescript: {
     outputFile: "src/payload-types.ts",
   },

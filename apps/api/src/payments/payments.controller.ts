@@ -3,6 +3,7 @@ import {
   Post,
   Get,
   Body,
+  Param,
   Req,
   Headers,
   RawBodyRequest,
@@ -15,7 +16,7 @@ import { PaymentsService } from "./payments.service";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import { Public } from "../common/decorators/public.decorator";
-import { RequireAuthOnly } from "../common/decorators/permissions.decorator";
+import { RequireAuthOnly, Roles } from "../common/decorators/permissions.decorator";
 import type { JwtPayload } from "../common/decorators/current-user.decorator";
 import { Request } from "express";
 import { z } from "zod";
@@ -98,5 +99,17 @@ export class PaymentsController {
     }
     const rawBody = req.rawBody ?? Buffer.from(JSON.stringify(req.body));
     return this.paymentsService.processWebhook(rawBody, signature);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Roles("SuperAdmin", "Admin")
+  @Post("refund/:orderId")
+  @HttpCode(HttpStatus.OK)
+  async refund(
+    @CurrentUser() user: JwtPayload,
+    @Param("orderId") orderId: string,
+    @Body() body: { reason?: string; amount?: number },
+  ) {
+    return this.paymentsService.createRefund({ orderId, amount: body.amount, reason: body.reason, changedBy: user.sub });
   }
 }

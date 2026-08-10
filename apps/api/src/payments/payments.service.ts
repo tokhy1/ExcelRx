@@ -14,8 +14,14 @@ import {
   couponUsage,
   consultations,
   treatmentProducts,
+  invoices,
+  inventory,
+  users,
 } from "@excelrx/database";
-import { eq, and, gte, inArray } from "drizzle-orm";
+import { eq, and, gte, inArray, sql } from "drizzle-orm";
+import PDFDocument from "pdfkit";
+import { StorageService } from "../storage/storage.service";
+import { EmailService } from "../email/email.service";
 
 const VAT_RATE_PRESCRIPTION = 0;
 const VAT_RATE_OTC = 20;
@@ -25,7 +31,10 @@ export class PaymentsService {
   private stripe: Stripe;
   private readonly logger = new Logger(PaymentsService.name);
 
-  constructor() {
+  constructor(
+    private readonly storageService: StorageService,
+    private readonly emailService: EmailService,
+  ) {
     const key = process.env.STRIPE_SECRET_KEY;
     if (!key || key === "sk_test_placeholder") {
       throw new Error("STRIPE_SECRET_KEY is not configured");
@@ -45,6 +54,54 @@ export class PaymentsService {
   }) {
     this.logger.log(`Creating payment intent for user ${dto.userId}, consultationId: ${dto.consultationId}, items: ${JSON.stringify(dto.items)}`);
     
+    // Idempotency check: if there's already a pending order for this consultation, return it
+    if (dto.consultationId) {
+      const [existingOrder] = await db
+        .select({
+          id: orders.id,
+          orderNumber: orders.orderNumber,
+          status: orders.status,
+          total: orders.total,
+        })
+        .from(orders)
+        .where(
+          and(
+            eq(orders.consultationId, dto.consultationId),
+            eq(orders.status, "payment_pending"),
+          ),
+        )
+        .limit(1);
+
+      if (existingOrder) {
+        this.logger.log(`Returning existing pending order ${existingOrder.orderNumber} for consultation ${dto.consultationId}`);
+        
+        const [payment] = await db
+          .select()
+          .from(payments)
+          .where(eq(payments.orderId, existingOrder.id))
+          .limit(1);
+
+        if (payment?.stripePaymentIntentId) {
+          const paymentIntent = await this.stripe.paymentIntents.retrieve(payment.stripePaymentIntentId);
+          
+          if (paymentIntent.status === "requires_payment_method" || paymentIntent.status === "requires_confirmation") {
+            return {
+              clientSecret: paymentIntent.client_secret,
+              orderId: existingOrder.id,
+              orderNumber: existingOrder.orderNumber,
+              total: existingOrder.total,
+              subtotal: "0",
+              shippingFee: "0",
+              discountTotal: "0",
+              vatTotal: "0",
+              items: [],
+              existing: true,
+            };
+          }
+        }
+      }
+    }
+
     if (!dto.items || dto.items.length === 0) {
       if (dto.consultationId) {
         this.logger.log(`No items provided, resolving variant from consultation ${dto.consultationId}`);
@@ -327,6 +384,7 @@ export class PaymentsService {
 
   private async handlePaymentSucceeded(pi: Stripe.PaymentIntent) {
     const orderId = pi.metadata.orderId;
+    const userId = pi.metadata.userId;
     if (!orderId) return;
 
     await db
@@ -351,6 +409,252 @@ export class PaymentsService {
     });
 
     this.logger.log(`Order ${orderId} marked as paid`);
+
+    await this.decrementInventory(orderId);
+    await this.recordCouponUsage(orderId, userId);
+    await this.generateInvoiceAuto(orderId);
+    await this.sendOrderConfirmationEmail(orderId, userId);
+  }
+
+  private async decrementInventory(orderId: string) {
+    try {
+      const items = await db
+        .select({ variantId: orderItems.variantId, quantity: orderItems.quantity })
+        .from(orderItems)
+        .where(eq(orderItems.orderId, orderId));
+
+      for (const item of items) {
+        const result = await db
+          .update(inventory)
+          .set({
+            quantity: sql`${inventory.quantity} - ${item.quantity}`,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(inventory.variantId, item.variantId),
+              gte(inventory.quantity, item.quantity),
+            ),
+          )
+          .returning({ id: inventory.id });
+
+        if (result.length === 0) {
+          this.logger.warn(`Insufficient stock for variant ${item.variantId}, requested ${item.quantity}`);
+        }
+      }
+    } catch (err: any) {
+      this.logger.error(`Failed to decrement inventory for order ${orderId}: ${err.message}`);
+    }
+  }
+
+  private async recordCouponUsage(orderId: string, userId?: string) {
+    try {
+      const [order] = await db
+        .select({ discountTotal: orders.discountTotal })
+        .from(orders)
+        .where(eq(orders.id, orderId))
+        .limit(1);
+
+      if (!order || Number(order.discountTotal) <= 0 || !userId) return;
+
+      const [usage] = await db
+        .select({ couponId: couponUsage.couponId })
+        .from(couponUsage)
+        .where(and(eq(couponUsage.orderId, orderId), eq(couponUsage.userId, userId)))
+        .limit(1);
+
+      if (usage) return;
+
+      const [appliedCoupon] = await db
+        .select({ id: coupons.id })
+        .from(coupons)
+        .innerJoin(couponUsage, eq(coupons.id, couponUsage.couponId))
+        .where(eq(couponUsage.userId, userId))
+        .limit(1);
+
+      if (!appliedCoupon) return;
+
+      await db.insert(couponUsage).values({
+        couponId: appliedCoupon.id,
+        orderId,
+        userId,
+      });
+
+      await db
+        .update(coupons)
+        .set({ currentUses: sql`${coupons.currentUses} + 1`, updatedAt: new Date() })
+        .where(eq(coupons.id, appliedCoupon.id));
+    } catch (err: any) {
+      this.logger.error(`Failed to record coupon usage for order ${orderId}: ${err.message}`);
+    }
+  }
+
+  private async sendOrderConfirmationEmail(orderId: string, userId?: string) {
+    try {
+      if (!userId) return;
+
+      const [user] = await db
+        .select({ email: users.email, firstName: users.firstName })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+
+      if (!user) return;
+
+      const [order] = await db
+        .select()
+        .from(orders)
+        .where(eq(orders.id, orderId))
+        .limit(1);
+
+      if (!order) return;
+
+      await this.emailService.sendOrderConfirmationEmail(
+        user.email,
+        order.orderNumber,
+        order.total,
+        user.firstName,
+      );
+
+      this.logger.log(`Order confirmation email sent for order ${orderId} to ${user.email}`);
+    } catch (err: any) {
+      this.logger.error(`Failed to send order confirmation email for order ${orderId}: ${err.message}`);
+    }
+  }
+
+  private async generateInvoiceAuto(orderId: string) {
+    try {
+      const [order] = await db
+        .select()
+        .from(orders)
+        .where(eq(orders.id, orderId))
+        .limit(1);
+
+      if (!order) return;
+
+      const [existing] = await db
+        .select({ id: invoices.id })
+        .from(invoices)
+        .where(eq(invoices.orderId, orderId))
+        .limit(1);
+
+      if (existing) return;
+
+      const [customer] = await db
+        .select({ firstName: users.firstName, lastName: users.lastName, email: users.email })
+        .from(users)
+        .where(eq(users.id, order.userId))
+        .limit(1);
+
+      const items = await db
+        .select()
+        .from(orderItems)
+        .where(eq(orderItems.orderId, orderId));
+
+      const doc = new PDFDocument({ size: "A4", margin: 50 });
+      const chunks: Buffer[] = [];
+
+      doc.on("data", (chunk: Buffer) => chunks.push(chunk));
+
+      const pdfPromise = new Promise<Buffer>((resolve) => {
+        doc.on("end", () => resolve(Buffer.concat(chunks)));
+      });
+
+      doc.fontSize(20).font("Helvetica-Bold").text("INVOICE", { align: "right" });
+      doc.fontSize(10).font("Helvetica").text(`Invoice #: ${order.orderNumber}`);
+      doc.text(`Order #: ${order.orderNumber}`);
+      doc.text(`Date: ${new Date(order.createdAt!).toLocaleDateString("en-GB")}`);
+      doc.text(`Status: ${order.status}`);
+      doc.moveDown(1);
+
+      doc.fontSize(12).font("Helvetica-Bold").text("ExcelRx Pharmacy");
+      doc.fontSize(10).font("Helvetica").text("UK Registered Pharmacy");
+      doc.moveDown(1);
+
+      if (customer) {
+        doc.fontSize(10).font("Helvetica-Bold").text("Bill To:");
+        doc.fontSize(10).font("Helvetica").text(`${customer.firstName || ""} ${customer.lastName || ""}`.trim() || "Customer");
+        doc.text(customer.email);
+        if (order.billingAddress) {
+          try {
+            const addr = JSON.parse(order.billingAddress);
+            if (addr.line1) doc.text(addr.line1);
+            if (addr.city) doc.text(`${addr.city}${addr.postcode ? `, ${addr.postcode}` : ""}`);
+            if (addr.country) doc.text(addr.country);
+          } catch {}
+        }
+        doc.moveDown(1);
+      }
+
+      doc.fontSize(10).font("Helvetica-Bold").text("Item", 50, doc.y, { continued: true, width: 250 });
+      doc.text("Qty", { continued: true, width: 50, align: "right" });
+      doc.text("Price", { continued: true, width: 80, align: "right" });
+      doc.text("Total", { align: "right" });
+      doc.moveDown(0.5);
+      doc.moveTo(50, doc.y).lineTo(545, doc.y).stroke("#cccccc");
+      doc.moveDown(0.5);
+
+      for (const item of items) {
+        const y = doc.y;
+        doc.fontSize(10).font("Helvetica").text(item.productName, 50, y, { width: 250 });
+        doc.text(String(item.quantity), 300, y, { width: 50, align: "right" });
+        doc.text(`£${Number(item.unitPrice).toFixed(2)}`, 350, y, { width: 80, align: "right" });
+        doc.text(`£${Number(item.totalPrice).toFixed(2)}`, 430, y, { width: 115, align: "right" });
+        doc.moveDown(0.5);
+      }
+
+      doc.moveDown(1);
+      doc.moveTo(350, doc.y).lineTo(545, doc.y).stroke("#cccccc");
+      doc.moveDown(0.5);
+
+      const rightX = 350;
+      doc.fontSize(10).font("Helvetica").text("Subtotal:", rightX, doc.y, { width: 80 });
+      doc.text(`£${Number(order.subtotal).toFixed(2)}`, rightX + 80, doc.y - 12, { width: 115, align: "right" });
+      doc.moveDown(0.3);
+
+      if (Number(order.shippingFee) > 0) {
+        doc.text("Shipping:", rightX, doc.y, { width: 80 });
+        doc.text(`£${Number(order.shippingFee).toFixed(2)}`, rightX + 80, doc.y - 12, { width: 115, align: "right" });
+        doc.moveDown(0.3);
+      }
+
+      if (Number(order.vatTotal) > 0) {
+        doc.text("VAT:", rightX, doc.y, { width: 80 });
+        doc.text(`£${Number(order.vatTotal).toFixed(2)}`, rightX + 80, doc.y - 12, { width: 115, align: "right" });
+        doc.moveDown(0.3);
+      }
+
+      if (Number(order.discountTotal) > 0) {
+        doc.text("Discount:", rightX, doc.y, { width: 80 });
+        doc.text(`-£${Number(order.discountTotal).toFixed(2)}`, rightX + 80, doc.y - 12, { width: 115, align: "right" });
+        doc.moveDown(0.3);
+      }
+
+      doc.moveDown(0.3);
+      doc.fontSize(12).font("Helvetica-Bold").text("Total:", rightX, doc.y, { width: 80 });
+      doc.fontSize(12).text(`£${Number(order.total).toFixed(2)}`, rightX + 80, doc.y - 15, { width: 115, align: "right" });
+
+      doc.moveDown(4);
+      doc.fontSize(9).font("Helvetica").text("ExcelRx — UK Registered Pharmacy", { align: "center" });
+      doc.end();
+
+      const pdfBuffer = await pdfPromise;
+      const filename = `invoice-${order.orderNumber}.pdf`;
+      const { url } = await this.storageService.uploadFile(pdfBuffer, filename, "application/pdf", "invoices");
+
+      const invoiceNumber = `INV-${Date.now().toString(36).toUpperCase()}`;
+
+      await db.insert(invoices).values({
+        orderId,
+        invoiceNumber,
+        pdfUrl: url,
+        issuedAt: new Date(),
+      });
+
+      this.logger.log(`Invoice generated for order ${orderId}: ${invoiceNumber}`);
+    } catch (err: any) {
+      this.logger.error(`Failed to auto-generate invoice for order ${orderId}: ${err.message}`);
+    }
   }
 
   private async handlePaymentFailed(pi: Stripe.PaymentIntent) {
