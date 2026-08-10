@@ -1,8 +1,8 @@
 # ExcelRx — Implementation Task List
 
-> **Timeline:** 4 Weeks (28 Days)  
+> **Timeline:** 3 Weeks (21 Days)  
 > **Start Date:** TBD  
-> **Target Launch:** TBD + 28 days  
+> **Target Launch:** TBD + 21 days  
 > **Priority:** P0 = Must Have | P1 = Should Have | P2 = Nice to Have  
 > **Environment:** 🟢 **LOCAL DEVELOPMENT** — No AWS services. All cloud services have local replacements.
 
@@ -33,7 +33,6 @@ gantt
     Stripe & Checkout             :c1, 2026-08-06, 3d
     Admin Panel                   :c2, 2026-08-09, 3d
     User Dashboard                :c3, 2026-08-10, 2d
-    Subscription Support          :c4, 2026-08-12, 3d
 
     section Phase 4 - Polish
     UI/UX & Responsive            :d1, 2026-08-15, 2d
@@ -877,8 +876,10 @@ flowchart LR
 - [ ] **P2** — Notification preferences
 - [ ] **P2** — Secure messaging
 
-## Day 14–16: Subscription Support (Stripe Billing) [OPTIONAL]
+## Day 14–16: Subscription Support (Stripe Billing) 🔵 OPTIONAL — FUTURE RELEASE
 
+> ⚠️ **NOT part of the current sprint.** This feature is deferred to a post-launch release. Included here as reference for future implementation.
+> 
 > **Feature:** Recurring subscription system for automatic medication delivery (e.g., monthly hair loss treatment, quarterly ED medication). Users subscribe to a plan, get billed automatically, and receive deliveries on schedule.
 
 ### Database Schema
@@ -999,11 +1000,12 @@ flowchart LR
 
 ## Phase 3 Summary
 
-**Phase 3 now spans Days 8-16:**
+**Phase 3 spans Days 8-13:**
 - **Day 8-10:** Stripe Integration & Checkout ✅ COMPLETE
 - **Day 11-13:** Admin Panel (orders, users, refunds, coupons, clinical review, dispensing)
-- **Day 12-13:** User Dashboard (orders, consultations, invoices, profile, subscriptions UI)
-- **Day 14-16:** Subscription Support (Stripe Billing, recurring payments, automatic deliveries) [OPTIONAL]
+- **Day 12-13:** User Dashboard (orders, consultations, invoices, profile)
+
+> **Day 14-16 Subscription Support is OPTIONAL — deferred to post-launch future release.**
 
 ---
 
@@ -1183,10 +1185,10 @@ flowchart LR
 | :--- | :--- | :--- |
 | **Phase 1** — Foundation | ~50 tasks | 🟢 Complete |
 | **Phase 2** — Core Platform | ~30 tasks | 🟢 Complete |
-| **Phase 3** — Commerce & Admin | ~120 tasks | 🟡 In Progress (Day 8–10 Stripe & Checkout done; Day 11–13 Admin Panel & User Dashboard next) |
+| **Phase 3** — Commerce & Admin | ~70 tasks | 🟡 In Progress (Day 8–10 Stripe & Checkout done; Day 11–13 Admin Panel & User Dashboard next) |
 | **Phase 4** — Polish & Compliance | ~30 tasks | ⬜ Not Started |
 | **Phase 5** — Launch Prep | ~30 tasks | ⬜  Not Started |
-| **TOTAL** | **~260 tasks** | **~42% Complete** |
+| **TOTAL** | **~210 tasks** | **~52% Complete** |
 
 > [!WARNING]
 > **3-week timeline is aggressive.** Assumes 3–5 experienced developers working full-time, designs ready upfront, and no major blockers. P2 tasks can be deferred to v1.1 if needed.
