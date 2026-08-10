@@ -43,9 +43,13 @@ export class PaymentsService {
     billingAddress?: any;
     couponCode?: string;
   }) {
+    this.logger.log(`Creating payment intent for user ${dto.userId}, consultationId: ${dto.consultationId}, items: ${JSON.stringify(dto.items)}`);
+    
     if (!dto.items || dto.items.length === 0) {
       if (dto.consultationId) {
+        this.logger.log(`No items provided, resolving variant from consultation ${dto.consultationId}`);
         const variant = await this.resolveVariantFromConsultation(dto.consultationId);
+        this.logger.log(`Resolved variant: ${variant.id} for product ${variant.productId}`);
         dto.items = [{ variantId: variant.id, quantity: 1 }];
       } else {
         throw new BadRequestException("No items provided");
@@ -172,6 +176,8 @@ export class PaymentsService {
           }
         : undefined,
     });
+
+    this.logger.log(`Stripe payment intent created: ${paymentIntent.id}, status: ${paymentIntent.status}, client_secret: ${paymentIntent.client_secret ? 'present' : 'MISSING'}`);
 
     await db.insert(payments).values({
       orderId: order.id,

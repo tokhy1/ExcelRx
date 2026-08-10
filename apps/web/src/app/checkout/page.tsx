@@ -96,12 +96,15 @@ function CheckoutContent() {
         body: JSON.stringify(body),
       });
 
+      console.log("Payment intent response:", data);
+
       if (!data.clientSecret) {
-        setError("Failed to initiate payment. Please try again.");
+        setError("Payment initialization failed: No client secret received. Please try again or contact support.");
       } else {
         setIntent(data);
       }
     } catch (err: any) {
+      console.error("Checkout error:", err);
       setError(err.message || "Failed to load checkout. Please try again.");
     } finally {
       setLoading(false);
