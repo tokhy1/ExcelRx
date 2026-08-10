@@ -18,7 +18,7 @@ import {
   inventory,
   users,
 } from "@excelrx/database";
-import { eq, and, gte, inArray, sql } from "drizzle-orm";
+import { eq, and, gte, inArray, sql, desc } from "drizzle-orm";
 import PDFDocument from "pdfkit";
 import { StorageService } from "../storage/storage.service";
 import { EmailService } from "../email/email.service";
@@ -70,6 +70,7 @@ export class PaymentsService {
             eq(orders.status, "payment_pending"),
           ),
         )
+        .orderBy(desc(orders.createdAt))
         .limit(1);
 
       if (existingOrder) {
@@ -85,6 +86,31 @@ export class PaymentsService {
           const paymentIntent = await this.stripe.paymentIntents.retrieve(payment.stripePaymentIntentId);
           
           if (paymentIntent.status === "requires_payment_method" || paymentIntent.status === "requires_confirmation") {
+            const existingItems = await db
+              .select({
+                variantId: orderItems.variantId,
+                productName: orderItems.productName,
+                variantName: orderItems.variantName,
+                quantity: orderItems.quantity,
+                unitPrice: orderItems.unitPrice,
+                totalPrice: orderItems.totalPrice,
+                vatRate: orderItems.vatRate,
+                isPrescriptionOnly: orderItems.isPrescriptionOnly,
+              })
+              .from(orderItems)
+              .where(eq(orderItems.orderId, existingOrder.id));
+
+            const mappedItems = existingItems.map((li) => ({
+              variantId: li.variantId!,
+              productName: li.productName!,
+              variantName: li.variantName || "",
+              quantity: li.quantity!,
+              unitPrice: Number(li.unitPrice),
+              totalPrice: Number(li.totalPrice),
+              vatRate: Number(li.vatRate),
+              isPrescriptionOnly: li.isPrescriptionOnly === 1,
+            }));
+
             return {
               clientSecret: paymentIntent.client_secret,
               orderId: existingOrder.id,
@@ -94,7 +120,7 @@ export class PaymentsService {
               shippingFee: "0",
               discountTotal: "0",
               vatTotal: "0",
-              items: [],
+              items: mappedItems,
               existing: true,
             };
           }

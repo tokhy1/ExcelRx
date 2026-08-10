@@ -172,7 +172,7 @@ function CheckoutForm({
   discountTotal: number;
   vatTotal: number;
   total: number;
-  firstItem: IntentResponse["items"][0];
+  firstItem?: IntentResponse["items"][0];
   quantity: number;
 }) {
   const router = useRouter();
@@ -332,8 +332,7 @@ function CheckoutForm({
 
             <p className="text-xs text-text-muted text-center mt-4">
               Your payment is processed securely by Stripe.
-              {firstItem.isPrescriptionOnly &&
-                " Medicines are non-returnable once dispensed."}
+              {firstItem?.isPrescriptionOnly && " Medicines are non-returnable once dispensed."}
             </p>
           </form>
         </div>
