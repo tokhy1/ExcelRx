@@ -11,7 +11,15 @@ const stripePromise = (() => {
   return loadStripe(key);
 })();
 
-export function StripeProvider({ children }: { children: ReactNode }) {
+export function StripeProvider({
+  children,
+  clientSecret,
+  amount,
+}: {
+  children: ReactNode;
+  clientSecret: string;
+  amount: number;
+}) {
   const [stripe, setStripe] = useState<Stripe | null>(null);
   const [error, setError] = useState(false);
 
@@ -33,7 +41,7 @@ export function StripeProvider({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!stripe) {
+  if (!stripe || !clientSecret || amount <= 0) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
         <div className="w-10 h-10 rounded-full border-4 border-primary/20 border-t-primary animate-spin" />
@@ -45,9 +53,7 @@ export function StripeProvider({ children }: { children: ReactNode }) {
     <Elements
       stripe={stripe}
       options={{
-        mode: "payment",
-        currency: "gbp",
-        amount: 0,
+        clientSecret,
         appearance: {
           theme: "stripe",
           variables: {

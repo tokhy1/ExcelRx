@@ -12,6 +12,8 @@ import {
   productVariants,
   coupons,
   couponUsage,
+  consultations,
+  treatmentProducts,
 } from "@excelrx/database";
 import { eq, and, gte, inArray } from "drizzle-orm";
 
@@ -42,7 +44,12 @@ export class PaymentsService {
     couponCode?: string;
   }) {
     if (!dto.items || dto.items.length === 0) {
-      throw new BadRequestException("No items provided");
+      if (dto.consultationId) {
+        const variant = await this.resolveVariantFromConsultation(dto.consultationId);
+        dto.items = [{ variantId: variant.id, quantity: 1 }];
+      } else {
+        throw new BadRequestException("No items provided");
+      }
     }
 
     const variantIds = dto.items.map((i) => i.variantId);
@@ -223,6 +230,46 @@ export class PaymentsService {
     }
 
     return 0;
+  }
+
+  private async resolveVariantFromConsultation(consultationId: string) {
+    const [consultation] = await db
+      .select({ treatmentId: consultations.treatmentId })
+      .from(consultations)
+      .where(eq(consultations.id, consultationId))
+      .limit(1);
+
+    if (!consultation) {
+      throw new BadRequestException("Consultation not found");
+    }
+
+    const [tp] = await db
+      .select({ productId: treatmentProducts.productId })
+      .from(treatmentProducts)
+      .where(eq(treatmentProducts.treatmentId, consultation.treatmentId))
+      .limit(1);
+
+    if (!tp) {
+      throw new BadRequestException("No product linked to this consultation");
+    }
+
+    const [variant] = await db
+      .select()
+      .from(productVariants)
+      .where(
+        and(
+          eq(productVariants.productId, tp.productId),
+          eq(productVariants.status, "active"),
+        ),
+      )
+      .orderBy(productVariants.price)
+      .limit(1);
+
+    if (!variant) {
+      throw new BadRequestException("No active variant for this treatment");
+    }
+
+    return variant;
   }
 
   async processWebhook(rawBody: Buffer, signature: string) {

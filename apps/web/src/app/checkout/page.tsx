@@ -16,25 +16,33 @@ import Link from "next/link";
 
 const API_URL = getApiUrl();
 
-interface VariantDetail {
-  id: string;
-  price: string;
-  sku: string;
-  strength?: string;
-  packSize?: string;
-  productId: string;
-  productName?: string;
-  isPrescriptionOnly?: boolean;
+interface IntentResponse {
+  clientSecret: string;
+  orderId: string;
+  orderNumber: string;
+  total: string;
+  subtotal: string;
+  shippingFee: string;
+  discountTotal: string;
+  vatTotal: string;
+  items: Array<{
+    variantId: string;
+    productName: string;
+    variantName: string;
+    quantity: number;
+    unitPrice: number;
+    totalPrice: number;
+    vatRate: number;
+    isPrescriptionOnly: boolean;
+  }>;
 }
 
 export default function CheckoutPage() {
   return (
     <AuthGuard>
-      <StripeProvider>
-        <Suspense fallback={<Loading />}>
-          <CheckoutContent />
-        </Suspense>
-      </StripeProvider>
+      <Suspense fallback={<Loading />}>
+        <CheckoutContent />
+      </Suspense>
     </AuthGuard>
   );
 }
@@ -55,101 +63,54 @@ function CheckoutContent() {
   const searchParams = useSearchParams();
   const { user } = useAuth();
 
-  const stripe = useStripe();
-  const elements = useElements();
-
   const variantId = searchParams.get("variantId") || "";
   const quantity = parseInt(searchParams.get("quantity") || "1");
   const consultationId = searchParams.get("consultationId") || "";
 
-  const [variant, setVariant] = useState<VariantDetail | null>(null);
+  const [intent, setIntent] = useState<IntentResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [processing, setProcessing] = useState(false);
   const [error, setError] = useState("");
-  const [paymentResult, setPaymentResult] = useState<"success" | "failed" | null>(null);
 
   useEffect(() => {
-    if (!variantId) {
-      setError("No product variant selected. Please go back and choose a treatment.");
+    if (!variantId && !consultationId) {
+      setError("No product or consultation selected. Please go back and choose a treatment.");
       setLoading(false);
       return;
     }
-    loadVariant();
-  }, [variantId]);
+    createIntent();
+  }, [variantId, consultationId, quantity]);
 
-  const loadVariant = async () => {
+  const createIntent = async () => {
     try {
-      const product = await apiFetch<any>(`/catalog/products`);
-      setLoading(false);
-    } catch {
-      setLoading(false);
-    }
-  };
-
-  const unitPrice = variant ? Number(variant.price) : 0;
-  const vatRate = variant?.isPrescriptionOnly ? 0 : 20;
-  const subtotal = unitPrice * quantity;
-  const shippingFee = subtotal >= 40 ? 0 : 4.99;
-  const vatAmount = subtotal * (vatRate / 100);
-  const total = subtotal + shippingFee;
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!stripe || !elements) return;
-
-    setProcessing(true);
-    setError("");
-
-    try {
-      const { error: submitError } = await elements.submit();
-      if (submitError) {
-        setError(submitError.message || "Validation error");
-        setProcessing(false);
-        return;
+      const body: any = {};
+      
+      if (variantId) {
+        body.items = [{ variantId, quantity }];
+      }
+      if (consultationId) {
+        body.consultationId = consultationId;
       }
 
-      const body: any = {
-        items: [{ variantId, quantity }],
-      };
-      if (consultationId) body.consultationId = consultationId;
-
-      const intent = await apiFetch<any>("/payments/intent", {
+      const data = await apiFetch<IntentResponse>("/payments/intent", {
         method: "POST",
         body: JSON.stringify(body),
       });
 
-      if (!intent.clientSecret) {
-        setError("Failed to create payment. Please try again.");
-        setProcessing(false);
-        return;
-      }
-
-      const { error: confirmError } = await stripe.confirmPayment({
-        clientSecret: intent.clientSecret,
-        elements,
-        confirmParams: {
-          return_url: `${window.location.origin}/checkout/success?orderId=${intent.orderId}&orderNumber=${intent.orderNumber}`,
-        },
-        redirect: "if_required",
-      });
-
-      if (confirmError) {
-        setError(confirmError.message || "Payment failed. Please try again.");
-        setPaymentResult("failed");
-        setProcessing(false);
+      if (!data.clientSecret) {
+        setError("Failed to initiate payment. Please try again.");
       } else {
-        setPaymentResult("success");
-        router.push(`/checkout/success?orderId=${intent.orderId}&orderNumber=${intent.orderNumber}`);
+        setIntent(data);
       }
     } catch (err: any) {
-      setError(err.message || "An error occurred during checkout.");
-      setProcessing(false);
+      setError(err.message || "Failed to load checkout. Please try again.");
+    } finally {
+      setLoading(false);
     }
   };
 
   if (loading) return <Loading />;
 
-  if (error && !variant) {
+  if (error || !intent) {
     return (
       <div className="min-h-[80vh] flex items-center justify-center bg-surface-warm">
         <div className="text-center max-w-md mx-4">
@@ -168,6 +129,94 @@ function CheckoutContent() {
     );
   }
 
+  const total = Number(intent.total);
+  const amount = Math.round(total * 100);
+  const firstItem = intent.items[0];
+  const subtotal = Number(intent.subtotal);
+  const shippingFee = Number(intent.shippingFee);
+  const discountTotal = Number(intent.discountTotal);
+  const vatTotal = Number(intent.vatTotal);
+
+  return (
+    <StripeProvider clientSecret={intent.clientSecret} amount={amount}>
+      <CheckoutForm
+        intent={intent}
+        subtotal={subtotal}
+        shippingFee={shippingFee}
+        discountTotal={discountTotal}
+        vatTotal={vatTotal}
+        total={total}
+        firstItem={firstItem}
+        quantity={quantity}
+      />
+    </StripeProvider>
+  );
+}
+
+function CheckoutForm({
+  intent,
+  subtotal,
+  shippingFee,
+  discountTotal,
+  vatTotal,
+  total,
+  firstItem,
+  quantity,
+}: {
+  intent: IntentResponse;
+  subtotal: number;
+  shippingFee: number;
+  discountTotal: number;
+  vatTotal: number;
+  total: number;
+  firstItem: IntentResponse["items"][0];
+  quantity: number;
+}) {
+  const router = useRouter();
+  const stripe = useStripe();
+  const elements = useElements();
+
+  const [processing, setProcessing] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!stripe || !elements) return;
+
+    setProcessing(true);
+    setError("");
+
+    try {
+      const { error: submitError } = await elements.submit();
+      if (submitError) {
+        setError(submitError.message || "Validation error");
+        setProcessing(false);
+        return;
+      }
+
+      const { error: confirmError } = await stripe.confirmPayment({
+        clientSecret: intent.clientSecret,
+        elements,
+        confirmParams: {
+          return_url: `${window.location.origin}/checkout/success?orderId=${intent.orderId}&orderNumber=${intent.orderNumber}`,
+        },
+        redirect: "if_required",
+      });
+
+      if (confirmError) {
+        setError(confirmError.message || "Payment failed. Please try again.");
+        setProcessing(false);
+      } else {
+        router.push(
+          `/checkout/success?orderId=${intent.orderId}&orderNumber=${intent.orderNumber}`,
+        );
+      }
+    } catch (err: any) {
+      setError(err.message || "An error occurred during checkout.");
+      setProcessing(false);
+    }
+  };
+
   return (
     <div className="min-h-[80vh] bg-surface-warm section-padding">
       <div className="container-page">
@@ -181,30 +230,31 @@ function CheckoutContent() {
             </div>
           )}
 
-          {paymentResult === "success" && (
-            <div className="mb-6 p-4 bg-success/10 border border-success/20 rounded-xl text-sm text-success">
-              Payment successful! Redirecting...
-            </div>
-          )}
-
           <form onSubmit={handleSubmit}>
             <div className="bg-white rounded-2xl shadow-card p-6 sm:p-8 mb-6">
               <h2 className="text-lg font-semibold text-text-primary mb-4">Order Summary</h2>
 
-              {variant && (
-                <div className="flex justify-between items-center py-3 border-b border-gray-100">
-                  <div>
-                    <p className="font-medium text-text-primary">{variant.productName || "Product"}</p>
-                    <p className="text-sm text-text-secondary">
-                      {variant.strength && `${variant.strength} — `}{variant.packSize || variant.sku}
-                      {variant.isPrescriptionOnly && (
-                        <span className="badge-pom ml-2">Prescription Only</span>
-                      )}
-                    </p>
+              <div className="space-y-3">
+                {intent.items.map((item, i) => (
+                  <div key={i} className="flex justify-between items-center py-3 border-b border-gray-100">
+                    <div>
+                      <p className="font-medium text-text-primary">{item.productName}</p>
+                      <p className="text-sm text-text-secondary">
+                        {item.variantName}
+                        {item.isPrescriptionOnly && (
+                          <span className="badge-pom ml-2">Prescription Only</span>
+                        )}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-medium text-text-primary">x{item.quantity}</p>
+                      <p className="text-sm text-text-secondary">
+                        £{item.totalPrice.toFixed(2)}
+                      </p>
+                    </div>
                   </div>
-                  <p className="font-medium text-text-primary">x{quantity}</p>
-                </div>
-              )}
+                ))}
+              </div>
 
               <div className="mt-4 space-y-2 text-sm">
                 <div className="flex justify-between text-text-secondary">
@@ -222,16 +272,21 @@ function CheckoutContent() {
                     <span>FREE</span>
                   </div>
                 )}
-                {vatRate > 0 && (
+                {vatTotal > 0 ? (
                   <div className="flex justify-between text-text-secondary">
-                    <span>VAT ({vatRate}%)</span>
-                    <span>£{vatAmount.toFixed(2)}</span>
+                    <span>VAT</span>
+                    <span>£{vatTotal.toFixed(2)}</span>
                   </div>
-                )}
-                {vatRate === 0 && (
+                ) : (
                   <div className="flex justify-between text-text-muted">
                     <span>VAT</span>
                     <span>Exempt (Prescription)</span>
+                  </div>
+                )}
+                {discountTotal > 0 && (
+                  <div className="flex justify-between text-success">
+                    <span>Discount</span>
+                    <span>-£{discountTotal.toFixed(2)}</span>
                   </div>
                 )}
               </div>
@@ -273,8 +328,9 @@ function CheckoutContent() {
             </button>
 
             <p className="text-xs text-text-muted text-center mt-4">
-              Your payment is processed securely by Stripe.{' '}
-              {variant?.isPrescriptionOnly && 'Medicines are non-returnable once dispensed.'}
+              Your payment is processed securely by Stripe.
+              {firstItem.isPrescriptionOnly &&
+                " Medicines are non-returnable once dispensed."}
             </p>
           </form>
         </div>
