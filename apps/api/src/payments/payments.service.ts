@@ -37,7 +37,7 @@ export class PaymentsService {
 
   async createPaymentIntent(dto: {
     userId: string;
-    items: Array<{ variantId: string; quantity: number }>;
+    items?: Array<{ variantId: string; quantity: number }>;
     consultationId?: string;
     shippingAddress?: any;
     billingAddress?: any;

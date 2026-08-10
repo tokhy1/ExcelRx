@@ -9,6 +9,7 @@ import {
   HttpCode,
   HttpStatus,
   UseGuards,
+  BadRequestException,
 } from "@nestjs/common";
 import { PaymentsService } from "./payments.service";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
@@ -27,8 +28,8 @@ const paymentIntentSchema = z.object({
         quantity: z.number().int().min(1).max(50).default(1),
       }),
     )
-    .min(1)
-    .max(20),
+    .max(20)
+    .optional(),
   consultationId: z.string().uuid().optional(),
   shippingAddress: z
     .object({
@@ -53,7 +54,15 @@ const paymentIntentSchema = z.object({
     })
     .optional(),
   couponCode: z.string().optional(),
-});
+}).refine(
+  (data) => {
+    // Either items must be provided OR consultationId must be provided
+    return (data.items && data.items.length > 0) || data.consultationId;
+  },
+  {
+    message: "Either items or consultationId must be provided",
+  }
+);
 
 type PaymentIntentInput = z.infer<typeof paymentIntentSchema>;
 
@@ -68,13 +77,8 @@ export class PaymentsController {
   async createIntent(@CurrentUser() user: JwtPayload, @Body() body: any) {
     const parsed = paymentIntentSchema.safeParse(body);
     if (!parsed.success) {
-      return {
-        success: false,
-        errors: parsed.error.issues.map((i) => ({
-          field: i.path.join("."),
-          message: i.message,
-        })),
-      };
+      const errorMessages = parsed.error.issues.map((i) => i.message).join(", ");
+      throw new BadRequestException(errorMessages);
     }
     return this.paymentsService.createPaymentIntent({
       userId: user.sub,
