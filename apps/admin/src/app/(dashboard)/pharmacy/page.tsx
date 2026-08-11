@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
 
 interface Order {
@@ -46,7 +47,7 @@ export default function PharmacyPage() {
              items.length === 0 ? <tr><td colSpan={5} className="px-5 py-8 text-center text-text-muted">No orders awaiting dispensing</td></tr> :
              items.map((o) => (
               <tr key={o.id}>
-                <td className="px-5 py-3"><a href={`/orders/${o.id}`} className="text-primary hover:underline font-mono text-xs">{o.orderNumber}</a></td>
+                <td className="px-5 py-3"><Link href={`/orders/${o.id}`} className="text-primary hover:underline font-mono text-xs">{o.orderNumber}</Link></td>
                 <td className="px-5 py-3 text-text-secondary">{o.userEmail}</td>
                 <td className="px-5 py-3 font-medium">£{parseFloat(o.total).toFixed(2)}</td>
                 <td className="px-5 py-3 text-text-muted text-xs">{new Date(o.createdAt).toLocaleDateString("en-GB")}</td>

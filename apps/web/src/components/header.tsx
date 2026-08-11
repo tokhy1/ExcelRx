@@ -53,9 +53,6 @@ export async function Header() {
           </div>
 
           <div className="flex lg:hidden items-center gap-2">
-            <Link href="/login" className="text-sm font-medium text-text-secondary hover:text-primary transition-colors px-2 py-2">
-              Sign in
-            </Link>
             <MobileMenuToggle />
           </div>
         </div>

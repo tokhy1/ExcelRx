@@ -20,13 +20,22 @@ export default function WaitlistPage() {
   useEffect(() => { fetch(); }, [page]);
 
   async function exportCsv() {
-    const res = await fetch("/api/v1/admin/waitlist/export", { credentials: "include" });
+    const store = (await import("@/lib/auth-store")).authActions.getState();
+    const apiUrl = (await import("@/lib/api-client")).getApiUrl();
+    const res = await fetch(`${apiUrl}/admin/waitlist/export`, {
+      credentials: "include",
+      headers: {
+        ...(store.accessToken ? { Authorization: `Bearer ${store.accessToken}` } : {}),
+        ...(store.csrfToken ? { "X-CSRF-Token": store.csrfToken } : {}),
+      },
+    });
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = "waitlist.csv";
     a.click();
+    URL.revokeObjectURL(url);
   }
 
   return (

@@ -1,13 +1,22 @@
 "use client";
 
 import { useAuth } from "@/lib/auth-store";
-import { useRouter, usePathname } from "next/navigation";
+import { usePathname } from "next/navigation";
+import Link from "next/link";
 
 const navItems = [
   {
     section: "Overview",
     items: [
       { label: "Dashboard", href: "/", icon: "📊" },
+    ],
+  },
+  {
+    section: "Content",
+    items: [
+      { label: "CMS Pages", href: "/cms/pages", icon: "📄" },
+      { label: "Blog Posts", href: "/blog/posts", icon: "✍️" },
+      { label: "Menus", href: "/cms/menus", icon: "🔗" },
     ],
   },
   {
@@ -69,7 +78,7 @@ export function AdminSidebar() {
             <ul className="space-y-1">
               {group.items.map((item) => (
                 <li key={item.href}>
-                  <a
+                  <Link
                     href={item.href}
                     className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
                       isActive(item.href)
@@ -79,7 +88,7 @@ export function AdminSidebar() {
                   >
                     <span className="text-base">{item.icon}</span>
                     {item.label}
-                  </a>
+                  </Link>
                 </li>
               ))}
             </ul>

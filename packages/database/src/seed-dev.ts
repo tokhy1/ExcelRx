@@ -13,9 +13,11 @@
  */
 
 import { eq } from "drizzle-orm";
+import * as argon2 from "argon2";
 import { db } from "./client";
 import {
   roles, permissions, rolePermissions, type Role,
+  users, userRoles,
   categories, products, productVariants, productImages,
   treatments, treatmentProducts, inventory,
   cmsPages, cmsBlocks, cmsMenus, cmsMenuItems, seoMetadata,
@@ -263,6 +265,32 @@ async function seedQuestionnaires() {
 // Main
 // ═══════════════════════════════════════════════════════════════
 
+async function seedAdminUser() {
+  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, "admin@excelrx.com")).limit(1);
+  if (existing) return;
+
+  const hash = await argon2.hash("admin123", { memoryCost: 65536, timeCost: 3, parallelism: 4 });
+
+  const [user] = await db
+    .insert(users)
+    .values({
+      email: "admin@excelrx.com",
+      passwordHash: hash,
+      firstName: "Super",
+      lastName: "Admin",
+      status: "active",
+      emailVerified: true,
+    })
+    .returning();
+
+  const [superAdminRole] = await db.select({ id: roles.id }).from(roles).where(eq(roles.name, "SuperAdmin")).limit(1);
+  if (superAdminRole) {
+    await db.insert(userRoles).values({ userId: user.id, roleId: superAdminRole.id });
+  }
+
+  console.info("  ✅ Seeded admin user: admin@excelrx.com / admin123");
+}
+
 async function main() {
   console.info("=== ExcelRx Development Seed ===");
   console.info("Seeding: roles + permissions + catalog + CMS + questionnaires");
@@ -271,6 +299,7 @@ async function main() {
     const roleMap = await seedRoles();
     const permMap = await seedPermissions();
     await seedRolePermissions(roleMap, permMap);
+    await seedAdminUser();
     // 2. Development/demo data
     await seedCatalog();
     await seedCms();

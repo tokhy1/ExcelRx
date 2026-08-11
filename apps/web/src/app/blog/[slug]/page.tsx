@@ -1,4 +1,5 @@
 import { getBlogPost } from "@/lib/api";
+import { sanitizeHtml } from "@/lib/sanitize-html";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -71,10 +72,10 @@ export default async function BlogPostPage({
 
         <div className="prose prose-lg max-w-none text-text-primary prose-headings:font-display prose-headings:text-text-primary prose-a:text-primary prose-a:no-underline hover:prose-a:underline">
           {post.content && typeof post.content === "object" && post.content.html && (
-            <div dangerouslySetInnerHTML={{ __html: post.content.html }} />
+            <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(post.content.html) }} />
           )}
           {post.content && typeof post.content === "string" && (
-            <div dangerouslySetInnerHTML={{ __html: post.content }} />
+            <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(post.content) }} />
           )}
           {!post.content && (
             <p className="text-text-secondary">No content available.</p>

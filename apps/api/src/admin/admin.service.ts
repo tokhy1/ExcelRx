@@ -22,8 +22,16 @@ import {
   auditLogs,
   featureFlags,
   waitlistEmails,
+  cmsPages,
+  cmsBlocks,
+  cmsMenus,
+  cmsMenuItems,
+  blogPosts,
+  blogCategories,
+  blogTags,
+  blogPostTags,
 } from "@excelrx/database";
-import { eq, and, desc, asc, sql, ilike, or, inArray, count, isNull, gte, lte } from "drizzle-orm";
+import { eq, and, desc, asc, sql, ilike, or, inArray, count, isNull, gte } from "drizzle-orm";
 
 @Injectable()
 export class AdminService {
@@ -216,6 +224,8 @@ export class AdminService {
 
     return {
       ...user,
+      passwordHash: undefined,
+      mfaSecret: undefined,
       addresses,
       roles: userRoleData.map((r) => r.roleName),
       recentAuditLogs: auditLogEntries,
@@ -239,17 +249,20 @@ export class AdminService {
     }
 
     if (dto.roles) {
-      await db.delete(userRoles).where(eq(userRoles.userId, userId));
-      for (const roleName of dto.roles) {
-        const [role] = await db
-          .select({ id: roles.id })
-          .from(roles)
-          .where(eq(roles.name, roleName))
-          .limit(1);
-        if (role) {
-          await db.insert(userRoles).values({ userId, roleId: role.id });
+      const roleNames = dto.roles;
+      await db.transaction(async (tx) => {
+        await tx.delete(userRoles).where(eq(userRoles.userId, userId));
+        for (const roleName of roleNames) {
+          const [role] = await tx
+            .select({ id: roles.id })
+            .from(roles)
+            .where(eq(roles.name, roleName))
+            .limit(1);
+          if (role) {
+            await tx.insert(userRoles).values({ userId, roleId: role.id });
+          }
         }
-      }
+      });
     }
 
     return this.getUserById(userId);
@@ -449,6 +462,22 @@ export class AdminService {
       items: items.map((p) => ({ ...p, variants: variants[p.id] || [] })),
       total: Number(countResult?.count ?? 0),
     };
+  }
+
+  async getProductById(productId: string) {
+    const [product] = await db
+      .select()
+      .from(products)
+      .where(eq(products.id, productId))
+      .limit(1);
+    if (!product) throw new NotFoundException("Product not found");
+
+    const variants = await db
+      .select()
+      .from(productVariants)
+      .where(eq(productVariants.productId, productId));
+
+    return { ...product, variants };
   }
 
   async createProduct(dto: {
@@ -808,9 +837,15 @@ export class AdminService {
       .where(eq(waitlistEmails.status, "verified"))
       .orderBy(desc(waitlistEmails.createdAt));
 
+    const escape = (val: string) => {
+      if (!val) return '""';
+      const safe = val.replace(/"/g, '""');
+      return `"${safe}"`;
+    };
+
     const header = "Email,Status,IP Address,Verified At,Created At";
     const rows = items.map((i) =>
-      [i.email, i.status, i.ipAddress || "", i.verifiedAt?.toISOString() || "", i.createdAt?.toISOString() || ""].join(","),
+      [escape(i.email), escape(i.status), escape(i.ipAddress || ""), escape(i.verifiedAt?.toISOString() || ""), escape(i.createdAt?.toISOString() || "")].join(","),
     );
     return [header, ...rows].join("\n");
   }
@@ -851,5 +886,184 @@ export class AdminService {
 
   async moderateReview(_reviewId: string, _dto: { status: string }) {
     throw new NotFoundException("Reviews module not yet available");
+  }
+
+  async listCmsPages(params: { limit?: number; offset?: number }) {
+    const [countResult] = await db.select({ count: sql<number>`count(*)` }).from(cmsPages);
+    const items = await db
+      .select()
+      .from(cmsPages)
+      .orderBy(desc(cmsPages.updatedAt))
+      .limit(params.limit || 20)
+      .offset(params.offset || 0);
+    return { items, total: Number(countResult?.count ?? 0) };
+  }
+
+  async getCmsPage(pageId: string) {
+    const [page] = await db.select().from(cmsPages).where(eq(cmsPages.id, pageId)).limit(1);
+    if (!page) throw new NotFoundException("Page not found");
+    const blocks = await db
+      .select()
+      .from(cmsBlocks)
+      .where(eq(cmsBlocks.pageId, pageId))
+      .orderBy(asc(cmsBlocks.orderIndex));
+    return { ...page, blocks };
+  }
+
+  async createCmsPage(dto: { title: string; slug: string; content?: any; status?: string }) {
+    const [existing] = await db.select({ id: cmsPages.id }).from(cmsPages).where(eq(cmsPages.slug, dto.slug)).limit(1);
+    if (existing) throw new BadRequestException("Page slug already exists");
+    const [page] = await db
+      .insert(cmsPages)
+      .values({ title: dto.title, slug: dto.slug, content: dto.content || {}, status: dto.status || "draft" })
+      .returning();
+    return page;
+  }
+
+  async updateCmsPage(pageId: string, dto: any) {
+    const updateData: any = { updatedAt: new Date() };
+    if (dto.title !== undefined) updateData.title = dto.title;
+    if (dto.slug !== undefined) updateData.slug = dto.slug;
+    if (dto.content !== undefined) updateData.content = dto.content;
+    if (dto.status !== undefined) updateData.status = dto.status;
+    if (dto.status === "published") updateData.publishedAt = new Date();
+    const [updated] = await db.update(cmsPages).set(updateData).where(eq(cmsPages.id, pageId)).returning();
+    if (!updated) throw new NotFoundException("Page not found");
+    return updated;
+  }
+
+  async deleteCmsPage(pageId: string) {
+    await db.delete(cmsPages).where(eq(cmsPages.id, pageId));
+    return { message: "Page deleted" };
+  }
+
+  async listCmsMenus() {
+    const menus = await db.select().from(cmsMenus).orderBy(asc(cmsMenus.name));
+    const menuIds = menus.map((m) => m.id);
+    if (menuIds.length === 0) return menus;
+    const items = await db
+      .select()
+      .from(cmsMenuItems)
+      .where(inArray(cmsMenuItems.menuId, menuIds))
+      .orderBy(asc(cmsMenuItems.orderIndex));
+    const itemsByMenu: Record<string, any[]> = {};
+    for (const item of items) {
+      if (!itemsByMenu[item.menuId]) itemsByMenu[item.menuId] = [];
+      itemsByMenu[item.menuId]!.push(item);
+    }
+    return menus.map((m) => ({ ...m, items: itemsByMenu[m.id] || [] }));
+  }
+
+  async createMenu(dto: { identifier: string; name: string }) {
+    const [menu] = await db.insert(cmsMenus).values(dto).returning();
+    return menu;
+  }
+
+  async updateMenu(menuId: string, dto: any) {
+    const [updated] = await db.update(cmsMenus).set({ ...dto, updatedAt: new Date() }).where(eq(cmsMenus.id, menuId)).returning();
+    return updated;
+  }
+
+  async deleteMenu(menuId: string) {
+    await db.delete(cmsMenuItems).where(eq(cmsMenuItems.menuId, menuId));
+    await db.delete(cmsMenus).where(eq(cmsMenus.id, menuId));
+    return { message: "Menu deleted" };
+  }
+
+  async createMenuItem(menuId: string, dto: { label: string; url: string; parentId?: string; orderIndex?: number }) {
+    const [item] = await db.insert(cmsMenuItems).values({ menuId, ...dto, orderIndex: dto.orderIndex ?? 0 }).returning();
+    return item;
+  }
+
+  async updateMenuItem(itemId: string, dto: any) {
+    const [updated] = await db.update(cmsMenuItems).set({ ...dto, updatedAt: new Date() }).where(eq(cmsMenuItems.id, itemId)).returning();
+    return updated;
+  }
+
+  async deleteMenuItem(itemId: string) {
+    await db.delete(cmsMenuItems).where(eq(cmsMenuItems.id, itemId));
+    return { message: "Menu item deleted" };
+  }
+
+  async listBlogPosts(params: { limit?: number; offset?: number; status?: string }) {
+    const conditions: any[] = [];
+    if (params.status) conditions.push(eq(blogPosts.status, params.status));
+    const [countResult] = await db.select({ count: sql<number>`count(*)` }).from(blogPosts).where(and(...conditions));
+    const items = await db
+      .select({
+        id: blogPosts.id,
+        title: blogPosts.title,
+        slug: blogPosts.slug,
+        excerpt: blogPosts.excerpt,
+        status: blogPosts.status,
+        publishedAt: blogPosts.publishedAt,
+        readingTimeMinutes: blogPosts.readingTimeMinutes,
+        createdAt: blogPosts.createdAt,
+        authorEmail: users.email,
+        categoryName: blogCategories.name,
+      })
+      .from(blogPosts)
+      .leftJoin(users, eq(blogPosts.authorId, users.id))
+      .leftJoin(blogCategories, eq(blogPosts.categoryId, blogCategories.id))
+      .where(and(...conditions))
+      .orderBy(desc(blogPosts.createdAt))
+      .limit(params.limit || 20)
+      .offset(params.offset || 0);
+    return { items, total: Number(countResult?.count ?? 0) };
+  }
+
+  async getBlogPost(postId: string) {
+    const [post] = await db.select().from(blogPosts).where(eq(blogPosts.id, postId)).limit(1);
+    if (!post) throw new NotFoundException("Blog post not found");
+    const tags = await db
+      .select({ id: blogTags.id, name: blogTags.name, slug: blogTags.slug })
+      .from(blogPostTags)
+      .innerJoin(blogTags, eq(blogPostTags.tagId, blogTags.id))
+      .where(eq(blogPostTags.postId, postId));
+    return { ...post, tags };
+  }
+
+  async createBlogPost(dto: { title: string; slug: string; content?: any; excerpt?: string; categoryId?: string; status?: string }) {
+    const [post] = await db
+      .insert(blogPosts)
+      .values({
+        title: dto.title,
+        slug: dto.slug,
+        content: dto.content || {},
+        excerpt: dto.excerpt || null,
+        categoryId: dto.categoryId || null,
+        status: dto.status || "draft",
+      })
+      .returning();
+    return post;
+  }
+
+  async updateBlogPost(postId: string, dto: any) {
+    const updateData: any = { updatedAt: new Date() };
+    if (dto.title !== undefined) updateData.title = dto.title;
+    if (dto.slug !== undefined) updateData.slug = dto.slug;
+    if (dto.content !== undefined) updateData.content = dto.content;
+    if (dto.excerpt !== undefined) updateData.excerpt = dto.excerpt;
+    if (dto.categoryId !== undefined) updateData.categoryId = dto.categoryId;
+    if (dto.status !== undefined) updateData.status = dto.status;
+    if (dto.status === "published") updateData.publishedAt = new Date();
+    const [updated] = await db.update(blogPosts).set(updateData).where(eq(blogPosts.id, postId)).returning();
+    if (!updated) throw new NotFoundException("Blog post not found");
+    return updated;
+  }
+
+  async deleteBlogPost(postId: string) {
+    await db.delete(blogPostTags).where(eq(blogPostTags.postId, postId));
+    await db.delete(blogPosts).where(eq(blogPosts.id, postId));
+    return { message: "Blog post deleted" };
+  }
+
+  async listBlogCategories() {
+    return db.select().from(blogCategories).orderBy(asc(blogCategories.name));
+  }
+
+  async createBlogCategory(dto: { name: string; slug: string }) {
+    const [cat] = await db.insert(blogCategories).values(dto).returning();
+    return cat;
   }
 }

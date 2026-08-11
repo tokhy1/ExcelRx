@@ -4,9 +4,11 @@ import { AuthGuard } from "@/components/auth-guard";
 import { AdminSidebar } from "@/components/admin-sidebar";
 import { AdminHeader } from "@/components/admin-header";
 
+const ADMIN_ROLES = ["SuperAdmin", "Admin", "Doctor", "Pharmacist"];
+
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
-    <AuthGuard>
+    <AuthGuard requiredRoles={ADMIN_ROLES}>
       <div className="flex h-screen overflow-hidden">
         <AdminSidebar />
         <div className="flex-1 flex flex-col overflow-hidden">

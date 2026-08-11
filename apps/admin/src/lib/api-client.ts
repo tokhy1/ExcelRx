@@ -3,6 +3,7 @@
 import { authActions } from "./auth-store";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
+const ADMIN_BASE = "/admin";
 
 export function getApiUrl(): string {
   return API_URL;
@@ -109,7 +110,7 @@ export async function apiFetch<T = any>(
       res = await fetch(url, { ...fetchOpts, headers });
     } else {
       if (typeof window !== "undefined") {
-        window.location.href = "/login";
+        window.location.href = `${ADMIN_BASE}/login`;
       }
       throw new Error("Session expired. Please log in again.");
     }

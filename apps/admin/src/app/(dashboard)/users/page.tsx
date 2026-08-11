@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
 
 interface UserItem {
@@ -109,7 +110,7 @@ export default function UsersPage() {
                 <td className="px-5 py-3">{u.mfaEnabled ? <span className="text-success">✓</span> : <span className="text-text-muted">—</span>}</td>
                 <td className="px-5 py-3 text-text-muted text-xs">{new Date(u.createdAt).toLocaleDateString("en-GB")}</td>
                 <td className="px-5 py-3 text-right">
-                  <a href={`/users/${u.id}`} className="text-primary text-xs hover:underline font-medium">View</a>
+                  <Link href={`/users/${u.id}`} className="text-primary text-xs hover:underline font-medium">View</Link>
                 </td>
               </tr>
             ))}

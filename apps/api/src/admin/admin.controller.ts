@@ -102,9 +102,15 @@ export class AdminController {
     return this.adminService.listProducts({
       search,
       status,
-      limit: limit ? parseInt(limit) : undefined,
+      limit: Math.min(parseInt(limit || "20"), 100),
       offset: offset ? parseInt(offset) : undefined,
     });
+  }
+
+  @Get("products/:id")
+  @Roles("SuperAdmin", "Admin")
+  getProduct(@Param("id") id: string) {
+    return this.adminService.getProductById(id);
   }
 
   @Post("products")
@@ -318,5 +324,119 @@ export class AdminController {
   @Roles("SuperAdmin", "Admin")
   getHealth() {
     return this.adminService.getHealth();
+  }
+
+  @Get("cms/pages")
+  @Roles("SuperAdmin", "Admin")
+  listCmsPages(@Query("limit") limit?: string, @Query("offset") offset?: string) {
+    return this.adminService.listCmsPages({ limit: limit ? parseInt(limit) : undefined, offset: offset ? parseInt(offset) : undefined });
+  }
+
+  @Get("cms/pages/:id")
+  @Roles("SuperAdmin", "Admin")
+  getCmsPage(@Param("id") id: string) {
+    return this.adminService.getCmsPage(id);
+  }
+
+  @Post("cms/pages")
+  @Roles("SuperAdmin", "Admin")
+  createCmsPage(@Body() dto: any) {
+    return this.adminService.createCmsPage(dto);
+  }
+
+  @Patch("cms/pages/:id")
+  @Roles("SuperAdmin", "Admin")
+  updateCmsPage(@Param("id") id: string, @Body() dto: any) {
+    return this.adminService.updateCmsPage(id, dto);
+  }
+
+  @Delete("cms/pages/:id")
+  @Roles("SuperAdmin", "Admin")
+  deleteCmsPage(@Param("id") id: string) {
+    return this.adminService.deleteCmsPage(id);
+  }
+
+  @Get("cms/menus")
+  @Roles("SuperAdmin", "Admin")
+  listCmsMenus() {
+    return this.adminService.listCmsMenus();
+  }
+
+  @Post("cms/menus")
+  @Roles("SuperAdmin", "Admin")
+  createMenu(@Body() dto: any) {
+    return this.adminService.createMenu(dto);
+  }
+
+  @Patch("cms/menus/:id")
+  @Roles("SuperAdmin", "Admin")
+  updateMenu(@Param("id") id: string, @Body() dto: any) {
+    return this.adminService.updateMenu(id, dto);
+  }
+
+  @Delete("cms/menus/:id")
+  @Roles("SuperAdmin", "Admin")
+  deleteMenu(@Param("id") id: string) {
+    return this.adminService.deleteMenu(id);
+  }
+
+  @Post("cms/menus/:id/items")
+  @Roles("SuperAdmin", "Admin")
+  createMenuItem(@Param("id") id: string, @Body() dto: any) {
+    return this.adminService.createMenuItem(id, dto);
+  }
+
+  @Patch("cms/menus/items/:id")
+  @Roles("SuperAdmin", "Admin")
+  updateMenuItem(@Param("id") id: string, @Body() dto: any) {
+    return this.adminService.updateMenuItem(id, dto);
+  }
+
+  @Delete("cms/menus/items/:id")
+  @Roles("SuperAdmin", "Admin")
+  deleteMenuItem(@Param("id") id: string) {
+    return this.adminService.deleteMenuItem(id);
+  }
+
+  @Get("blog/posts")
+  @Roles("SuperAdmin", "Admin")
+  listBlogPosts(@Query("limit") limit?: string, @Query("offset") offset?: string, @Query("status") status?: string) {
+    return this.adminService.listBlogPosts({ limit: limit ? parseInt(limit) : undefined, offset: offset ? parseInt(offset) : undefined, status });
+  }
+
+  @Get("blog/posts/:id")
+  @Roles("SuperAdmin", "Admin")
+  getBlogPost(@Param("id") id: string) {
+    return this.adminService.getBlogPost(id);
+  }
+
+  @Post("blog/posts")
+  @Roles("SuperAdmin", "Admin")
+  createBlogPost(@Body() dto: any) {
+    return this.adminService.createBlogPost(dto);
+  }
+
+  @Patch("blog/posts/:id")
+  @Roles("SuperAdmin", "Admin")
+  updateBlogPost(@Param("id") id: string, @Body() dto: any) {
+    return this.adminService.updateBlogPost(id, dto);
+  }
+
+  @Delete("blog/posts/:id")
+  @Roles("SuperAdmin", "Admin")
+  deleteBlogPost(@Param("id") id: string) {
+    return this.adminService.deleteBlogPost(id);
+  }
+
+  @Get("blog/categories")
+  @Roles("SuperAdmin", "Admin")
+  listBlogCategories() {
+    return this.adminService.listBlogCategories();
+  }
+
+  @Post("blog/categories")
+  @Roles("SuperAdmin", "Admin")
+  createBlogCategory(@Body() dto: any) {
+    return this.adminService.createBlogCategory(dto);
   }
 }

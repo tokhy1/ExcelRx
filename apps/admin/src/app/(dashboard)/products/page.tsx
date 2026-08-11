@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
 
 interface ProductItem {
@@ -116,7 +117,7 @@ export default function ProductsPage() {
                 <td className="px-5 py-3 text-sm">{p.variants?.length || 0} variant(s)</td>
                 <td className="px-5 py-3"><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${p.status === "active" ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-800"}`}>{p.status}</span></td>
                 <td className="px-5 py-3 text-right space-x-2">
-                  <a href={`/products/${p.id}`} className="text-primary text-xs hover:underline">Edit</a>
+                  <Link href={`/products/${p.id}`} className="text-primary text-xs hover:underline">Edit</Link>
                   <button onClick={() => deleteProduct(p.id)} className="text-error text-xs hover:underline">Archive</button>
                 </td>
               </tr>

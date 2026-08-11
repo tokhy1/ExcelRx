@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
 
 interface DashboardStats {
@@ -105,9 +106,9 @@ export default function DashboardPage() {
               {stats?.recentOrders?.map((order) => (
                 <tr key={order.id} className="hover:bg-gray-50">
                   <td className="px-5 py-3">
-                    <a href={`/orders/${order.id}`} className="text-primary hover:underline font-mono text-xs">
+                    <Link href={`/orders/${order.id}`} className="text-primary hover:underline font-mono text-xs">
                       {order.orderNumber}
-                    </a>
+                    </Link>
                   </td>
                   <td className="px-5 py-3 text-text-secondary">{order.userEmail}</td>
                   <td className="px-5 py-3 font-medium">£{parseFloat(order.total).toFixed(2)}</td>

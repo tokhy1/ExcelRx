@@ -742,6 +742,12 @@ export class PaymentsService {
     reason?: string;
     changedBy?: string;
   }) {
+    const [order] = await db.select({ id: orders.id, status: orders.status }).from(orders).where(eq(orders.id, dto.orderId)).limit(1);
+    if (!order) throw new BadRequestException("Order not found");
+    if (order.status !== "paid" && order.status !== "processing") {
+      throw new BadRequestException(`Cannot refund order in "${order.status}" status. Only "paid" or "processing" orders can be refunded.`);
+    }
+
     const [payment] = await db
       .select()
       .from(payments)

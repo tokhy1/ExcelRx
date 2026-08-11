@@ -15,19 +15,16 @@ export default function ProductEditPage() {
   const [showVariant, setShowVariant] = useState(false);
 
   const fetchProduct = () => {
-    apiFetch<any>(`/admin/products?limit=100`)
+    apiFetch<any>(`/admin/products/${params.id}`)
       .then((data) => {
-        const found = data.items.find((p: any) => p.id === params.id);
-        if (found) {
-          setProduct(found);
-          setForm({
-            name: found.name,
-            slug: found.slug,
-            description: found.description || "",
-            isPrescriptionOnly: found.isPrescriptionOnly,
-            status: found.status,
-          });
-        }
+        setProduct(data);
+        setForm({
+          name: data.name,
+          slug: data.slug,
+          description: data.description || "",
+          isPrescriptionOnly: data.isPrescriptionOnly,
+          status: data.status,
+        });
       })
       .catch(console.error)
       .finally(() => setLoading(false));

@@ -3,9 +3,11 @@
 import { useAuth, authActions } from "@/lib/auth-store";
 import { getApiUrl } from "@/lib/api-client";
 import { useState, useRef, useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 export function AdminHeader() {
   const { user } = useAuth();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -25,7 +27,7 @@ export function AdminHeader() {
       });
     } catch {}
     authActions.clearAuth();
-    window.location.href = "/login";
+    router.push("/login");
   }
 
   return (

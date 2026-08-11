@@ -96,8 +96,6 @@ function CheckoutContent() {
         body: JSON.stringify(body),
       });
 
-      console.log("Payment intent response:", data);
-
       if (!data.clientSecret) {
         setError("Payment initialization failed: No client secret received. Please try again or contact support.");
       } else {

@@ -1,4 +1,5 @@
 import { getCmsPage } from "@/lib/api";
+import { sanitizeHtml } from "@/lib/sanitize-html";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 
@@ -45,7 +46,7 @@ function renderBlock(block: { type: string; data: any; id: string }) {
       );
     case "content":
       return (
-        <div key={block.id} className="prose prose-lg max-w-none mb-10" dangerouslySetInnerHTML={{ __html: block.data?.html || "" }} />
+        <div key={block.id} className="prose prose-lg max-w-none mb-10" dangerouslySetInnerHTML={{ __html: sanitizeHtml(block.data?.html || "") }} />
       );
     default:
       return null;
@@ -92,10 +93,10 @@ export default async function CmsPage({
           <div className="prose prose-lg max-w-none">
             <h1 className="font-display text-display-md font-bold text-text-primary mb-6">{page.title}</h1>
             {page.content && typeof page.content === "object" && page.content.html && (
-              <div dangerouslySetInnerHTML={{ __html: page.content.html }} />
+              <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(page.content.html) }} />
             )}
             {page.content && typeof page.content === "string" && (
-              <div dangerouslySetInnerHTML={{ __html: page.content }} />
+              <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(page.content) }} />
             )}
           </div>
         )}

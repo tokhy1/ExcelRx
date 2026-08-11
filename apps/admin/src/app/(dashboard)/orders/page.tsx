@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
 
 interface OrderItem {
@@ -121,9 +122,9 @@ export default function OrdersPage() {
               ) : orders.map((order) => (
                 <tr key={order.id} className="hover:bg-gray-50">
                   <td className="px-5 py-3">
-                    <a href={`/orders/${order.id}`} className="text-primary hover:underline font-mono text-xs">
+                    <Link href={`/orders/${order.id}`} className="text-primary hover:underline font-mono text-xs">
                       {order.orderNumber}
-                    </a>
+                    </Link>
                   </td>
                   <td className="px-5 py-3 text-text-secondary">
                     {order.userFirstName} {order.userLastName}
@@ -138,9 +139,9 @@ export default function OrdersPage() {
                     {new Date(order.createdAt).toLocaleDateString("en-GB")}
                   </td>
                   <td className="px-5 py-3 text-right">
-                    <a href={`/orders/${order.id}`} className="text-primary text-xs hover:underline font-medium">
+                    <Link href={`/orders/${order.id}`} className="text-primary text-xs hover:underline font-medium">
                       View
-                    </a>
+                    </Link>
                   </td>
                 </tr>
               ))}

@@ -59,7 +59,7 @@ async function bootstrap() {
   });
 
   app.enableCors({
-    origin: [env.FRONTEND_URL],
+    origin: [env.FRONTEND_URL, env.ADMIN_URL].filter(Boolean),
     credentials: true,
   });
 

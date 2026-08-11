@@ -8,6 +8,7 @@ dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   basePath: "/admin",
+  output: "standalone",
   eslint: {
     ignoreDuringBuilds: true,
   },
