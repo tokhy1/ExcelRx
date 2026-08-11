@@ -246,39 +246,36 @@ services:
   # ==========================================================
 
   # Admin Panel (apps/admin) — Next.js on port 3001
-  # admin:
-  #   build:
-  #     context: ..
-  #     dockerfile: docker/Dockerfile.dev
-  #   container_name: excelrx-dev-admin
-  #   restart: unless-stopped
-  #   ports:
-  #     - "3001:3001"
-  #   env_file:
-  #     - ../.env.local
-  #   environment:
-  #     # ─── Docker DNS ──────────────────────────────────
-  #     DATABASE_URL: "postgresql://postgres:postgres@postgres:5432/excelrx"
-  #     API_URL: "http://api:4000/api/v1"                # server→api
-  #     # ─── Browser-facing ──────────────────────────────
-  #     NEXT_PUBLIC_API_URL: "http://localhost:8080/api"    # browser→nginx→api
-  #   volumes:
-  #     - ..:/app
-  #     - /app/node_modules
-  #     - /app/apps/admin/node_modules
-  #   # tmpfs for build artifacts — avoids Windows file locking (EBUSY)
-  #   tmpfs:
-  #     - /app/apps/admin/.next
-  #     - /app/.turbo
-  #   command: pnpm dev --filter=@excelrx/admin
-  #   networks:
-  #     - excelrx-frontend
-  #     - excelrx-internal
-  #   depends_on:
-  #     postgres:
-  #       condition: service_healthy
-  #   stdin_open: true
-  #   tty: true
+  admin:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.dev
+    container_name: excelrx-dev-admin
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    env_file:
+      - ../.env.local
+    environment:
+      DATABASE_URL: "postgresql://postgres:postgres@postgres:5432/excelrx"
+      API_URL: "http://api:4000/api/v1"
+      NEXT_PUBLIC_API_URL: "http://localhost:8080/api"
+    volumes:
+      - ..:/app
+      - /app/node_modules
+      - /app/apps/admin/node_modules
+    tmpfs:
+      - /app/apps/admin/.next
+      - /app/.turbo
+    command: pnpm dev --filter=@excelrx/admin
+    networks:
+      - excelrx-frontend
+      - excelrx-internal
+    depends_on:
+      postgres:
+        condition: service_healthy
+    stdin_open: true
+    tty: true
 
   # ==========================================================
   # Nginx Reverse Proxy (dev) — optional, for testing proxy

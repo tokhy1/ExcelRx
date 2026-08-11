@@ -12,6 +12,7 @@ import { QuestionnaireModule } from "./questionnaire/questionnaire.module";
 import { ConsultationModule } from "./consultation/consultation.module";
 import { PaymentsModule } from "./payments/payments.module";
 import { OrdersModule } from "./orders/orders.module";
+import { AdminModule } from "./admin/admin.module";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { PermissionsGuard } from "./common/guards/permissions.guard";
 
@@ -19,10 +20,6 @@ import { PermissionsGuard } from "./common/guards/permissions.guard";
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      // main.ts already loads env files via dotenv (without overriding
-      // Docker-provided env vars). Setting ignoreEnvFile: true prevents
-      // ConfigModule from re-loading .env.local and overwriting the
-      // Docker-compose environment values (e.g. DATABASE_URL).
       ignoreEnvFile: true,
     }),
     ThrottlerModule.forRoot([
@@ -38,6 +35,7 @@ import { PermissionsGuard } from "./common/guards/permissions.guard";
     ConsultationModule,
     PaymentsModule,
     OrdersModule,
+    AdminModule,
   ],
   controllers: [AppController],
   providers: [
