@@ -885,8 +885,6 @@ flowchart LR
 - **Day 11-13:** Admin Panel (orders, users, refunds, coupons, clinical review, dispensing)
 - **Day 12-13:** User Dashboard (orders, consultations, invoices, profile)
 
-> **Day 14-16 Subscription Support is OPTIONAL — deferred to post-launch future release.**
-
 ---
 
 # PHASE 4: POLISH & COMPLIANCE (Days 11–16)
