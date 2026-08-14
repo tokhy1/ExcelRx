@@ -24,6 +24,7 @@ const navItems = [
     items: [
       { label: "Orders", href: "/orders", icon: "📦" },
       { label: "Products", href: "/products", icon: "💊" },
+      { label: "Inventory", href: "/inventory", icon: "🗃️" },
       { label: "Coupons", href: "/coupons", icon: "🏷️" },
       { label: "Categories", href: "/categories", icon: "📂" },
       { label: "Treatments", href: "/treatments", icon: "🏥" },

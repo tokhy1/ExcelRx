@@ -87,3 +87,18 @@ export const CreateCmsPageSchema = z.object({
 });
 
 export type CreateCmsPageDto = z.infer<typeof CreateCmsPageSchema>;
+
+export const UpdateInventorySchema = z
+  .object({
+    quantity: z.number().int("Quantity must be an integer").min(0, "Quantity cannot be negative").optional(),
+    lowStockThreshold: z
+      .number()
+      .int("Threshold must be an integer")
+      .min(0, "Threshold cannot be negative")
+      .optional(),
+  })
+  .refine((d) => d.quantity !== undefined || d.lowStockThreshold !== undefined, {
+    message: "At least one field (quantity or lowStockThreshold) is required",
+  });
+
+export type UpdateInventoryDto = z.infer<typeof UpdateInventorySchema>;

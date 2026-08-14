@@ -250,6 +250,32 @@ export class AdminController {
     return this.adminService.deleteCoupon(id);
   }
 
+  @Get("inventory")
+  @Roles("SuperAdmin", "Admin", "Pharmacist")
+  listInventory(
+    @Query("search") search?: string,
+    @Query("stockStatus") stockStatus?: string,
+    @Query("limit") limit?: string,
+    @Query("offset") offset?: string,
+  ) {
+    return this.adminService.listInventory({
+      search,
+      stockStatus,
+      limit: limit ? parseInt(limit) : undefined,
+      offset: offset ? parseInt(offset) : undefined,
+    });
+  }
+
+  @Patch("inventory/:variantId")
+  @Roles("SuperAdmin", "Admin", "Pharmacist")
+  updateInventory(
+    @Param("variantId") variantId: string,
+    @Body(new ZodValidationPipe(adminDto.UpdateInventorySchema)) dto: adminDto.UpdateInventoryDto,
+    @CurrentUser() currentUser: JwtPayload,
+  ) {
+    return this.adminService.updateInventory(variantId, dto, currentUser);
+  }
+
   @Get("audit-logs")
   @Roles("SuperAdmin", "Admin")
   listAuditLogs(

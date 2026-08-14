@@ -19,6 +19,7 @@ const dashboardRoutes = [
   "/questionnaires",
   "/coupons",
   "/categories",
+  "/inventory",
   "/reviews",
   "/waitlist",
   "/support-tickets",
@@ -62,12 +63,13 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Check for authentication cookie
-  const hasSession = request.cookies.has("refreshToken") || request.cookies.has("session");
+  // Check for authentication cookie (set by the API: refresh_token)
+  const hasSession = request.cookies.has("refresh_token") || request.cookies.has("session");
 
   // If not authenticated, redirect to login
   if (!hasSession) {
-    const loginUrl = new URL("/login", request.url);
+    // basePath must be included manually in middleware redirects
+    const loginUrl = new URL("/admin/login", request.url);
     loginUrl.searchParams.set("callbackUrl", pathname);
     return NextResponse.redirect(loginUrl);
   }

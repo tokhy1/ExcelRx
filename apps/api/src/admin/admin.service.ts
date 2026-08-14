@@ -95,6 +95,11 @@ export class AdminService {
       .orderBy(desc(orders.createdAt))
       .limit(10);
 
+    const [lowStock] = await db
+      .select({ count: count() })
+      .from(inventory)
+      .where(sql`${inventory.quantity} <= ${inventory.lowStockThreshold}`);
+
     return {
       ordersToday: Number(ordersToday?.count ?? 0),
       revenueToday: Number(revenueToday?.total ?? 0),
@@ -103,7 +108,112 @@ export class AdminService {
       pendingConsultations: Number(pendingConsultations?.count ?? 0),
       pendingOrders: Number(pendingOrders?.count ?? 0),
       dispensingOrders: Number(dispensingOrders?.count ?? 0),
+      lowStockCount: Number(lowStock?.count ?? 0),
       recentOrders,
+    };
+  }
+
+  async listInventory(params: { search?: string; stockStatus?: string; limit?: number; offset?: number }) {
+    const conditions: any[] = [];
+    if (params.search) {
+      conditions.push(
+        or(
+          ilike(products.name, `%${params.search}%`),
+          ilike(products.slug, `%${params.search}%`),
+          ilike(productVariants.sku, `%${params.search}%`),
+          ilike(productVariants.strength, `%${params.search}%`),
+          ilike(productVariants.packSize, `%${params.search}%`),
+        ) as any,
+      );
+    }
+    if (params.stockStatus === "low_stock") {
+      conditions.push(sql`${inventory.quantity} > 0 AND ${inventory.quantity} <= ${inventory.lowStockThreshold}`);
+    } else if (params.stockStatus === "out_of_stock") {
+      conditions.push(sql`${inventory.quantity} <= 0`);
+    } else if (params.stockStatus === "in_stock") {
+      conditions.push(sql`${inventory.quantity} > ${inventory.lowStockThreshold}`);
+    }
+
+    const [countResult] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(inventory)
+      .innerJoin(productVariants, eq(productVariants.id, inventory.variantId))
+      .innerJoin(products, eq(products.id, productVariants.productId))
+      .where(and(...conditions));
+
+    const items = await db
+      .select({
+        id: inventory.id,
+        variantId: inventory.variantId,
+        productId: products.id,
+        productName: products.name,
+        sku: productVariants.sku,
+        strength: productVariants.strength,
+        packSize: productVariants.packSize,
+        quantity: inventory.quantity,
+        lowStockThreshold: inventory.lowStockThreshold,
+        updatedAt: inventory.updatedAt,
+      })
+      .from(inventory)
+      .innerJoin(productVariants, eq(productVariants.id, inventory.variantId))
+      .innerJoin(products, eq(products.id, productVariants.productId))
+      .where(and(...conditions))
+      .orderBy(products.name, productVariants.sku)
+      .limit(params.limit || 20)
+      .offset(params.offset || 0);
+
+    return {
+      items: items.map((i) => ({
+        ...i,
+        stockStatus:
+          i.quantity <= 0 ? "out_of_stock" : i.quantity <= i.lowStockThreshold ? "low_stock" : "in_stock",
+      })),
+      total: Number(countResult?.count ?? 0),
+    };
+  }
+
+  async updateInventory(
+    variantId: string,
+    dto: { quantity?: number; lowStockThreshold?: number },
+    currentUser: JwtPayload,
+  ) {
+    const [variant] = await db
+      .select({ id: productVariants.id, productId: productVariants.productId })
+      .from(productVariants)
+      .where(eq(productVariants.id, variantId))
+      .limit(1);
+    if (!variant) throw new NotFoundException("Variant not found");
+
+    const [existing] = await db
+      .select({ id: inventory.id })
+      .from(inventory)
+      .where(eq(inventory.variantId, variantId))
+      .limit(1);
+
+    const values: { quantity?: number; lowStockThreshold?: number } = {};
+    if (dto.quantity !== undefined) values.quantity = dto.quantity;
+    if (dto.lowStockThreshold !== undefined) values.lowStockThreshold = dto.lowStockThreshold;
+
+    const [updated] = existing
+      ? await db.update(inventory).set(values).where(eq(inventory.variantId, variantId)).returning()
+      : await db
+          .insert(inventory)
+          .values({ variantId, quantity: dto.quantity ?? 0, lowStockThreshold: dto.lowStockThreshold ?? 10 })
+          .returning();
+    if (!updated) throw new NotFoundException("Variant not found");
+
+    await db.insert(auditLogs).values({
+      actorId: currentUser.sub,
+      action: "inventory.updated",
+      entityType: "inventory",
+      entityId: updated.id,
+      newData: { variantId, ...values },
+    });
+
+    return {
+      ...updated,
+      stockStatus:
+        updated.quantity <= 0 ? "out_of_stock" : updated.quantity <= updated.lowStockThreshold ? "low_stock" : "in_stock",
     };
   }
 

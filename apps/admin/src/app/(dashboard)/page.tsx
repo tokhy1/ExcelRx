@@ -12,6 +12,7 @@ interface DashboardStats {
   pendingConsultations: number;
   pendingOrders: number;
   dispensingOrders: number;
+  lowStockCount: number;
   recentOrders: Array<{
     id: string;
     orderNumber: string;
@@ -52,6 +53,16 @@ export default function DashboardPage() {
   return (
     <div>
       <h2 className="text-2xl font-bold text-text-primary mb-6">Dashboard</h2>
+
+      {!!stats?.lowStockCount && (
+        <Link href="/inventory?stockStatus=low_stock" className="flex items-center justify-between gap-3 mb-6 px-5 py-4 bg-amber-50 border border-amber-200 rounded-xl hover:bg-amber-100 transition-colors">
+          <div>
+            <p className="text-sm font-semibold text-amber-900">Low stock alert</p>
+            <p className="text-sm text-amber-800">{stats.lowStockCount} {stats.lowStockCount === 1 ? "variant is" : "variants are"} at or below their reorder threshold. Review the inventory page.</p>
+          </div>
+          <span className="text-sm font-bold text-amber-900 whitespace-nowrap">View inventory →</span>
+        </Link>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <div className="bg-white rounded-xl p-5 shadow-card">

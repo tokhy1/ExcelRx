@@ -157,7 +157,7 @@ async function seedCatalog() {
     const [v1] = await db.insert(productVariants).values({ productId: prodFin.id, sku: "FIN-001-28", strength: "1mg", packSize: "28 tablets", price: "19.99", compareAtPrice: "29.99", status: "active" }).onConflictDoUpdate({ target: productVariants.sku, set: { price: "19.99" } }).returning();
     if (v1) await db.insert(inventory).values({ variantId: v1.id, quantity: 150, lowStockThreshold: 20 }).onConflictDoNothing();
     const [v2] = await db.insert(productVariants).values({ productId: prodFin.id, sku: "FIN-001-84", strength: "1mg", packSize: "84 tablets", price: "49.99", compareAtPrice: "69.99", status: "active" }).onConflictDoUpdate({ target: productVariants.sku, set: { price: "49.99" } }).returning();
-    if (v2) await db.insert(inventory).values({ variantId: v2.id, quantity: 100, lowStockThreshold: 15 }).onConflictDoNothing();
+    if (v2) await db.insert(inventory).values({ variantId: v2.id, quantity: 5, lowStockThreshold: 15 }).onConflictDoNothing();
   }
   if (prodMinox) {
     const [v3] = await db.insert(productVariants).values({ productId: prodMinox.id, sku: "MIN-005-1", strength: "5%", packSize: "60ml solution", price: "14.99", status: "active" }).onConflictDoUpdate({ target: productVariants.sku, set: { price: "14.99" } }).returning();

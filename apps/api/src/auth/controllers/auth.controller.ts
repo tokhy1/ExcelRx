@@ -391,7 +391,7 @@ function setRefreshCookie(
     httpOnly: true,
     secure: isProd,
     sameSite: "strict",
-    path: "/api",
+    path: "/",
     // persistent=true → 15-day Max-Age (survives browser restart)
     // persistent=false → session cookie (no maxAge, cleared on browser close)
     ...(persistent ? { maxAge: FIFTEEN_DAYS_MS } : {}),
@@ -402,5 +402,5 @@ const COOKIE_CLEAR_OPTIONS = {
   httpOnly: true,
   secure: process.env.NODE_ENV === "production",
   sameSite: "strict" as const,
-  path: "/api",
+  path: "/",
 };
