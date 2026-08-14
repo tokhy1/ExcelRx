@@ -1,0 +1,135 @@
+import {
+  Controller,
+  Post,
+  Param,
+  UseInterceptors,
+  UploadedFile,
+  BadRequestException,
+  Body,
+} from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import { Roles } from "../common/decorators/permissions.decorator";
+import { CurrentUser, JwtPayload } from "../common/decorators/current-user.decorator";
+import { StorageService } from "../storage/storage.service";
+import { db } from "@excelrx/database";
+import { cmsMedia, productImages } from "@excelrx/database";
+
+const ALLOWED_IMAGE_TYPES = [
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/svg+xml",
+];
+
+const ALLOWED_DOCUMENT_TYPES = [
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+];
+
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+
+interface MulterFile {
+  buffer: Buffer;
+  originalname: string;
+  mimetype: string;
+  size: number;
+}
+
+@Controller("admin/upload")
+export class UploadController {
+  constructor(private readonly storageService: StorageService) {}
+
+  @Post("media")
+  @UseInterceptors(FileInterceptor("file"))
+  @Roles("SuperAdmin", "Admin")
+  async uploadMedia(
+    @UploadedFile() file: MulterFile,
+    @Body() body: { altText?: string },
+    @CurrentUser() user: JwtPayload,
+  ) {
+    if (!file) throw new BadRequestException("No file provided");
+
+    if (!ALLOWED_IMAGE_TYPES.includes(file.mimetype) && !ALLOWED_DOCUMENT_TYPES.includes(file.mimetype)) {
+      throw new BadRequestException("Invalid file type. Allowed: JPEG, PNG, WebP, GIF, SVG, PDF, DOC, DOCX");
+    }
+
+    if (file.size > MAX_FILE_SIZE) {
+      throw new BadRequestException("File too large. Maximum size is 10MB");
+    }
+
+    const folder = ALLOWED_IMAGE_TYPES.includes(file.mimetype) ? "media" : "documents";
+    const { url, key } = await this.storageService.uploadFile(file.buffer, file.originalname, file.mimetype, folder);
+
+    const [media] = await db
+      .insert(cmsMedia)
+      .values({
+        filename: file.originalname,
+        url,
+        mimeType: file.mimetype,
+        sizeBytes: file.size,
+        altText: body.altText || null,
+      })
+      .returning();
+
+    if (!media) throw new BadRequestException("Failed to save media record");
+
+    return {
+      id: media.id,
+      url: media.url,
+      filename: media.filename,
+      mimeType: media.mimeType,
+      sizeBytes: media.sizeBytes,
+      altText: media.altText,
+    };
+  }
+
+  @Post("product/:productId/image")
+  @UseInterceptors(FileInterceptor("file"))
+  @Roles("SuperAdmin", "Admin")
+  async uploadProductImage(
+    @UploadedFile() file: MulterFile,
+    @Param("productId") productId: string,
+    @Body() body: { altText?: string; orderIndex?: string },
+    @CurrentUser() user: JwtPayload,
+  ) {
+    if (!file) throw new BadRequestException("No file provided");
+    if (!productId) throw new BadRequestException("Product ID is required");
+
+    if (!ALLOWED_IMAGE_TYPES.includes(file.mimetype)) {
+      throw new BadRequestException("Invalid file type. Allowed: JPEG, PNG, WebP, GIF, SVG");
+    }
+
+    if (file.size > MAX_FILE_SIZE) {
+      throw new BadRequestException("File too large. Maximum size is 10MB");
+    }
+
+    const { url, key } = await this.storageService.uploadFile(
+      file.buffer,
+      file.originalname,
+      file.mimetype,
+      "products",
+    );
+
+    const [image] = await db
+      .insert(productImages)
+      .values({
+        productId,
+        url,
+        altText: body.altText || null,
+        orderIndex: parseInt(body.orderIndex || "0"),
+      })
+      .returning();
+
+    if (!image) throw new BadRequestException("Failed to save product image");
+
+    return {
+      id: image.id,
+      url: image.url,
+      altText: image.altText,
+      orderIndex: image.orderIndex,
+    };
+  }
+}

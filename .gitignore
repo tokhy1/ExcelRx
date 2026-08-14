@@ -44,3 +44,4 @@ docker/docker/data/
 
 # other
 session-*
+.pnpm-store

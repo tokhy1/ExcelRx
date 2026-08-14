@@ -14,15 +14,20 @@
 
 import { eq } from "drizzle-orm";
 import * as argon2 from "argon2";
+import * as crypto from "node:crypto";
 import { db } from "./client";
 import {
   roles, permissions, rolePermissions, type Role,
-  users, userRoles,
+  users, userAddresses, userRoles,
   categories, products, productVariants, productImages,
   treatments, treatmentProducts, inventory,
   cmsPages, cmsBlocks, cmsMenus, cmsMenuItems, seoMetadata,
   blogCategories, blogPosts, blogTags, blogPostTags,
   questionnaireTemplates, questionnaireQuestions,
+  orders, orderItems, orderStatusHistory,
+  consultations,
+  doctors,
+  coupons, couponUsage,
 } from "./schema";
 
 // ═══════════════════════════════════════════════════════════════
@@ -262,38 +267,317 @@ async function seedQuestionnaires() {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// Main
+// Part 5 — Test Users (for testing different roles)
 // ═══════════════════════════════════════════════════════════════
+
+async function seedTestUsers() {
+  console.info("→ Seeding test users...");
+
+  const roleMap = new Map<string, string>();
+  const roleNames = ["Admin", "Doctor", "Pharmacist", "Support"];
+  for (const name of roleNames) {
+    const [role] = await db.select({ id: roles.id }).from(roles).where(eq(roles.name, name)).limit(1);
+    if (role) roleMap.set(name, role.id);
+  }
+
+  const usersToCreate = [
+    { email: "testadmin@excelrx.com", firstName: "Test", lastName: "Admin", password: "Admin123!@#", roles: ["Admin"], status: "active" },
+    { email: "dr.smith@excelrx.com", firstName: "John", lastName: "Smith", password: "Doc123!@#", roles: ["Doctor"], status: "active" },
+    { email: "dr.jones@excelrx.com", firstName: "Sarah", lastName: "Jones", password: "Doc123!@#", roles: ["Doctor"], status: "active" },
+    { email: "pharm.davis@excelrx.com", firstName: "Mike", lastName: "Davis", password: "Pharm123!@#", roles: ["Pharmacist"], status: "active" },
+    { email: "support@excelrx.com", firstName: "Emma", lastName: "Wilson", password: "Supp123!@#", roles: ["Support"], status: "active" },
+  ];
+
+  for (const u of usersToCreate) {
+    const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, u.email)).limit(1);
+    if (existing) continue;
+
+    const hash = await argon2.hash(u.password, { memoryCost: 65536, timeCost: 3, parallelism: 4 });
+    const [user] = await db.insert(users).values({
+      email: u.email.toLowerCase(),
+      passwordHash: hash,
+      firstName: u.firstName,
+      lastName: u.lastName,
+      status: u.status,
+      emailVerified: true,
+    }).returning();
+
+    // Assign roles
+    if (user && u.roles.length > 0) {
+      for (const roleName of u.roles) {
+        const roleId = roleMap.get(roleName);
+        if (roleId) {
+          await db.insert(userRoles).values({ userId: user.id, roleId });
+        }
+      }
+    }
+  }
+
+  // Create regular customer users
+  const customers = [
+    { email: "customer1@example.com", firstName: "James", lastName: "Thompson", password: "Pass123!@#" },
+    { email: "customer2@example.com", firstName: "Emily", lastName: "Brown", password: "Pass123!@#" },
+    { email: "customer3@example.com", firstName: "Robert", lastName: "Taylor", password: "Pass123!@#" },
+    { email: "customer4@example.com", firstName: "Sophie", lastName: "Anderson", password: "Pass123!@#" },
+    { email: "customer5@example.com", firstName: "David", lastName: "White", password: "Pass123!@#" },
+  ];
+
+  for (const c of customers) {
+    const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, c.email)).limit(1);
+    if (existing) continue;
+
+    const hash = await argon2.hash(c.password, { memoryCost: 65536, timeCost: 3, parallelism: 4 });
+    const [user] = await db.insert(users).values({
+      email: c.email.toLowerCase(),
+      passwordHash: hash,
+      firstName: c.firstName,
+      lastName: c.lastName,
+      status: "active",
+      emailVerified: true,
+    }).returning();
+
+    // Assign User role
+    const userRoleId = roleMap.get("User");
+    if (user && userRoleId) {
+      await db.insert(userRoles).values({ userId: user.id, roleId: userRoleId });
+    }
+  }
+
+  console.info(`  ✅ Seeded ${usersToCreate.length + customers.length} test users`);
+  console.info(`  ℹ SuperAdmin: admin@excelrx.com / admin123`);
+  console.info(`  ℹ Test Admin: testadmin@excelrx.com / Admin123!@#`);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Part 6 — Test Orders (various statuses)
+// ═══════════════════════════════════════════════════════════════
+
+async function seedTestOrders() {
+  console.info("→ Seeding test orders...");
+
+  // Get customer user IDs
+  const customerIds: string[] = [];
+  for (const email of ["customer1@example.com", "customer2@example.com", "customer3@example.com", "customer4@example.com", "customer5@example.com"]) {
+    const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
+    if (user) customerIds.push(user.id);
+  }
+
+  if (customerIds.length === 0) {
+    console.warn("No customers found — skipping order seed.");
+    return;
+  }
+
+  const statuses = ["paid", "processing", "dispensed", "shipped", "delivered", "cancelled", "refunded"];
+  const statusDetails: Record<string, any> = {
+    paid: { subtotal: 89.97, shippingFee: 4.99, discountTotal: 0, vatTotal: 17.99, total: 112.95 },
+    processing: { subtotal: 49.99, shippingFee: 4.99, discountTotal: 0, vatTotal: 9.99, total: 64.97 },
+    dispensed: { subtotal: 14.99, shippingFee: 0, discountTotal: 0, vatTotal: 2.99, total: 17.98 },
+    shipped: { subtotal: 34.98, shippingFee: 4.99, discountTotal: 5, vatTotal: 6.99, total: 41.96 },
+    delivered: { subtotal: 19.99, shippingFee: 0, discountTotal: 0, vatTotal: 3.99, total: 23.98 },
+    cancelled: { subtotal: 49.99, shippingFee: 4.99, discountTotal: 0, vatTotal: 9.99, total: 64.97 },
+    refunded: { subtotal: 89.97, shippingFee: 4.99, discountTotal: 0, vatTotal: 17.99, total: 112.95 },
+  };
+
+  const orderNumbers = ["EXL-001", "EXL-002", "EXL-003", "EXL-004", "EXL-005", "EXL-006", "EXL-007"];
+
+  for (let i = 0; i < Math.min(orderNumbers.length, customerIds.length); i++) {
+    const status = statuses[i % statuses.length];
+    const orderId = crypto.randomUUID();
+    const userId = customerIds[i];
+
+    // Insert order
+    const orderData = {
+      id: orderId,
+      orderNumber: orderNumbers[i],
+      userId,
+      status,
+      ...statusDetails[status],
+      currency: "GBP",
+      createdAt: new Date(Date.now() - (i * 2 * 24 * 60 * 60 * 1000)), // Different dates
+      updatedAt: new Date(Date.now() - (i * 2 * 24 * 60 * 60 * 1000)),
+    };
+
+    try {
+      const inserted = await db.insert(orders).values(orderData).onConflictDoNothing().returning({ id: orders.id });
+      if (inserted.length === 0) continue;
+
+      // Insert order items
+      const variantId = i % 3 === 0 ? "FIN-001-28" : i % 3 === 1 ? "MIN-005-1" : "SIL-050-4";
+      const [variant] = await db.select({ id: productVariants.id }).from(productVariants).where(eq(productVariants.sku, variantId)).limit(1);
+
+      if (variant) {
+        await db.insert(orderItems).values({
+          id: crypto.randomUUID(),
+          orderId,
+          variantId: variant.id,
+          productName: i % 3 === 0 ? "Finasteride 1mg Tablets" : i % 3 === 1 ? "Minoxidil 5% Solution" : "Sildenafil 50mg Tablets",
+          variantName: `v${variant.strength || ""} ${variant.packSize || ""}`,
+          quantity: 1,
+          unitPrice: i % 3 === 0 ? "19.99" : i % 3 === 1 ? "14.99" : "12.99",
+          totalPrice: i % 3 === 0 ? "19.99" : i % 3 === 1 ? "14.99" : "12.99",
+          isPrescriptionOnly: i % 3 === 0 ? 1 : 0,
+          vatRate: "20.00",
+        });
+
+        // Insert status history
+        await db.insert(orderStatusHistory).values({
+          id: crypto.randomUUID(),
+          orderId,
+          fromStatus: null,
+          toStatus: status,
+          note: "Order placed successfully",
+          createdAt: new Date(Date.now() - (i * 2 * 24 * 60 * 60 * 1000)),
+        });
+      }
+    } catch (err) {
+      console.warn(`Failed to create order ${orderNumbers[i]}:`, err.message);
+    }
+  }
+
+  console.info(`  ✅ Seeded ${Math.min(orderNumbers.length, customerIds.length)} test orders`);
+}
+
+// ════════════════════════════════════════════════════════════
+// Part 7 — Test Consultations (various statuses)
+// ════════════════════════════════════════════════════════════
+
+async function seedTestConsultations() {
+  console.info("→ Seeding test consultations...");
+
+  // Get patient user IDs
+  const patientIds: string[] = [];
+  for (const email of ["customer1@example.com", "customer2@example.com", "customer3@example.com"]) {
+    const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
+    if (user) patientIds.push(user.id);
+  }
+
+  // Get doctor record — create one for dr.smith if missing
+  const [doctorUser] = await db.select({ id: users.id }).from(users).where(eq(users.email, "dr.smith@excelrx.com")).limit(1);
+  let doctorId: string | null = null;
+  if (doctorUser) {
+    const [existingDoctor] = await db.select({ id: doctors.id }).from(doctors).where(eq(doctors.userId, doctorUser.id)).limit(1);
+    if (existingDoctor) {
+      doctorId = existingDoctor.id;
+    } else {
+      const [newDoctor] = await db
+        .insert(doctors)
+        .values({ userId: doctorUser.id, gmcNumber: "GMC-1001234", specialties: ["General Practice"], verificationStatus: "verified" })
+        .onConflictDoNothing()
+        .returning();
+      doctorId = newDoctor?.id || null;
+    }
+  }
+
+  // Get treatment ID
+  const [treatment] = await db.select({ id: treatments.id }).from(treatments).where(eq(treatments.slug, "finasteride")).limit(1);
+
+  if (!patientIds.length || !treatment?.id) {
+    console.warn("No patients or treatments found — skipping consultation seed.");
+    return;
+  }
+
+  // Idempotent: remove previously seeded consultations (cascades to prescriptions)
+  await db.delete(consultations);
+
+  const consultationSeeds = [
+    { status: "reviewing", rejectionReason: null, clinicalNotes: null },
+    { status: "approved", rejectionReason: null, clinicalNotes: "Patient meets all criteria. Approved for Finasteride treatment." },
+    { status: "rejected", rejectionReason: "Patient has contraindications with current medications.", clinicalNotes: "Rejection based on medication interaction risk." },
+    { status: "pending", rejectionReason: null, clinicalNotes: null },
+  ];
+
+  for (let i = 0; i < consultationSeeds.length; i++) {
+    const c = consultationSeeds[i];
+    const consultationId = crypto.randomUUID();
+
+    try {
+      await db.insert(consultations).values({
+        id: consultationId,
+        patientId: patientIds[i % patientIds.length],
+        doctorId,
+        treatmentId: treatment.id,
+        status: c.status,
+        rejectionReason: c.rejectionReason,
+        clinicalNotes: c.clinicalNotes,
+        startedAt: new Date(Date.now() - (i * 3 * 24 * 60 * 60 * 1000)),
+        reviewedAt: c.status !== "pending" && c.status !== "reviewing" ? new Date(Date.now() - (i * 3 * 24 * 60 * 60 * 1000) + 86400000) : null,
+      });
+    } catch (err) {
+      console.warn(`Failed to create consultation ${i + 1}:`, err.message);
+    }
+  }
+
+  console.info(`  ✅ Seeded ${consultationSeeds.length} test consultations`);
+}
+
+// ════════════════════════════════════════════════════════════
+// Part 8 — Test Coupons
+// ════════════════════════════════════════════════════════════
+
+async function seedTestCoupons() {
+  console.info("→ Seeding test coupons...");
+
+  const couponSeeds = [
+    { code: "WELCOME10", type: "percentage" as const, value: 10, minOrder: 30, maxUses: 100, expiresAt: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000), isActive: 1 },
+    { code: "FIRST5", type: "fixed_amount" as const, value: 5, minOrder: 20, maxUses: 50, expiresAt: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000), isActive: 1 },
+    { code: "SUMMER20", type: "percentage" as const, value: 20, minOrder: 50, maxUses: 200, expiresAt: new Date(Date.now() + 180 * 24 * 60 * 60 * 1000), isActive: 1 },
+    { code: "FREESHIP", type: "fixed_amount" as const, value: 4.99, minOrder: 0, maxUses: 999, expiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), isActive: 1 },
+  ];
+
+  for (const coupon of couponSeeds) {
+    const [existing] = await db.select({ id: coupons.id }).from(coupons).where(eq(coupons.code, coupon.code)).limit(1);
+    if (existing) continue;
+
+    try {
+      await db.insert(coupons).values({
+        ...coupon,
+        currentUses: 0,
+      });
+    } catch (err) {
+      console.warn(`Failed to create coupon ${coupon.code}:`, err.message);
+    }
+  }
+
+  console.info(`  ✅ Seeded ${couponSeeds.length} test coupons`);
+}
 
 async function seedAdminUser() {
   const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, "admin@excelrx.com")).limit(1);
-  if (existing) return;
-
-  const hash = await argon2.hash("admin123", { memoryCost: 65536, timeCost: 3, parallelism: 4 });
-
-  const [user] = await db
-    .insert(users)
-    .values({
-      email: "admin@excelrx.com",
-      passwordHash: hash,
-      firstName: "Super",
-      lastName: "Admin",
-      status: "active",
-      emailVerified: true,
-    })
-    .returning();
 
   const [superAdminRole] = await db.select({ id: roles.id }).from(roles).where(eq(roles.name, "SuperAdmin")).limit(1);
-  if (superAdminRole) {
-    await db.insert(userRoles).values({ userId: user.id, roleId: superAdminRole.id });
+
+  let userId: string;
+  if (existing) {
+    userId = existing.id;
+  } else {
+    const hash = await argon2.hash("admin123", { memoryCost: 65536, timeCost: 3, parallelism: 4 });
+
+    const [user] = await db
+      .insert(users)
+      .values({
+        email: "admin@excelrx.com",
+        passwordHash: hash,
+        firstName: "Super",
+        lastName: "Admin",
+        status: "active",
+        emailVerified: true,
+      })
+      .returning();
+    userId = user.id;
+    console.info("  ✅ Seeded admin user: admin@excelrx.com / admin123");
   }
 
-  console.info("  ✅ Seeded admin user: admin@excelrx.com / admin123");
+  if (superAdminRole) {
+    await db
+      .insert(userRoles)
+      .values({ userId, roleId: superAdminRole.id })
+      .onConflictDoNothing({ target: [userRoles.userId, userRoles.roleId] });
+  }
 }
 
 async function main() {
   console.info("=== ExcelRx Development Seed ===");
-  console.info("Seeding: roles + permissions + catalog + CMS + questionnaires");
+  console.info("Seeding: roles + permissions + catalog + CMS + questionnaires + test data");
   try {
     // 1. Production-essential data first
     const roleMap = await seedRoles();
@@ -304,6 +588,11 @@ async function main() {
     await seedCatalog();
     await seedCms();
     await seedQuestionnaires();
+    // 3. Test data for dashboard testing
+    await seedTestUsers();
+    await seedTestOrders();
+    await seedTestConsultations();
+    await seedTestCoupons();
     console.info("✅ Development seed complete");
     process.exit(0);
   } catch (err) {

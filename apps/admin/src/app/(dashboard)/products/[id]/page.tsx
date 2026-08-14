@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useParams } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api-client";
 
 export default function ProductEditPage() {

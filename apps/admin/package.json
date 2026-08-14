@@ -12,13 +12,16 @@
     "clean": "rm -rf .next .turbo"
   },
   "dependencies": {
+    "@excelrx/types": "workspace:*",
+    "@excelrx/ui": "workspace:*",
+    "@excelrx/utils": "workspace:*",
     "dotenv": "^16.4.5",
+    "marked": "^18.0.9",
     "next": "^15.3.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "@excelrx/ui": "workspace:*",
-    "@excelrx/types": "workspace:*",
-    "@excelrx/utils": "workspace:*"
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@eslint/js": "^9.24.0",

@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, NotFoundException } from "@nestjs/common";
+import { Injectable, BadRequestException, NotFoundException, ForbiddenException } from "@nestjs/common";
 import { db } from "@excelrx/database";
 import {
   users,
@@ -16,6 +16,7 @@ import {
   consultations,
   products,
   productVariants,
+  productImages,
   categories,
   treatments,
   inventory,
@@ -26,12 +27,17 @@ import {
   cmsBlocks,
   cmsMenus,
   cmsMenuItems,
+  cmsMedia,
   blogPosts,
   blogCategories,
   blogTags,
   blogPostTags,
+  questionnaireTemplates,
+  questionnaireQuestions,
 } from "@excelrx/database";
 import { eq, and, desc, asc, sql, ilike, or, inArray, count, isNull, gte } from "drizzle-orm";
+import * as argon2 from "argon2";
+import { JwtPayload } from "../common/decorators/current-user.decorator";
 
 @Injectable()
 export class AdminService {
@@ -232,7 +238,71 @@ export class AdminService {
     };
   }
 
-  async updateUser(userId: string, dto: { status?: string; roles?: string[] }) {
+  async createUser(
+    dto: { email: string; password: string; firstName?: string; lastName?: string; roles?: string[] },
+    currentUser: JwtPayload,
+  ) {
+    const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, dto.email.toLowerCase())).limit(1);
+    if (existing.length > 0) throw new BadRequestException("Email already registered");
+
+    if (dto.roles?.includes("SuperAdmin") && !currentUser.roles.includes("SuperAdmin")) {
+      throw new ForbiddenException("Only SuperAdmin can assign the SuperAdmin role");
+    }
+
+    const allowedRoles = ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support", "User"];
+    if (dto.roles) {
+      for (const r of dto.roles) {
+        if (!allowedRoles.includes(r)) throw new BadRequestException(`Invalid role: ${r}`);
+      }
+    }
+
+    if (dto.password.length < 8) throw new BadRequestException("Password must be at least 8 characters");
+
+    const passwordHash = await argon2.hash(dto.password);
+    const [user] = await db
+      .insert(users)
+      .values({
+        email: dto.email.toLowerCase(),
+        passwordHash,
+        firstName: dto.firstName || null,
+        lastName: dto.lastName || null,
+        status: "active",
+        emailVerified: true,
+      })
+      .returning();
+
+    if (!user) throw new BadRequestException("Failed to create user");
+
+    if (dto.roles && dto.roles.length > 0) {
+      for (const roleName of dto.roles) {
+        const [role] = await db.select({ id: roles.id }).from(roles).where(eq(roles.name, roleName)).limit(1);
+        if (role) {
+          await db.insert(userRoles).values({ userId: user.id, roleId: role.id, assignedBy: currentUser.sub });
+        }
+      }
+    } else {
+      const [userRole] = await db.select({ id: roles.id }).from(roles).where(eq(roles.name, "User")).limit(1);
+      if (userRole) {
+        await db.insert(userRoles).values({ userId: user.id, roleId: userRole.id, assignedBy: currentUser.sub });
+      }
+    }
+
+    await db.insert(auditLogs).values({
+      actorId: currentUser.sub,
+      action: "user.created",
+      entityType: "user",
+      entityId: user.id,
+      newData: { email: user.email, roles: dto.roles || ["User"] },
+    });
+
+    return this.getUserById(user.id);
+  }
+
+  async updateUser(
+    userId: string,
+    dto: { status?: string; roles?: string[] },
+    currentUser: JwtPayload,
+  ) {
     const [user] = await db
       .select()
       .from(users)
@@ -240,6 +310,31 @@ export class AdminService {
       .limit(1);
 
     if (!user) throw new NotFoundException("User not found");
+
+    if (dto.roles) {
+      const allowedRoles = ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support", "User"];
+      for (const r of dto.roles) {
+        if (!allowedRoles.includes(r)) throw new BadRequestException(`Invalid role: ${r}`);
+      }
+
+      if (dto.roles.includes("SuperAdmin") && !currentUser.roles.includes("SuperAdmin")) {
+        throw new ForbiddenException("Only SuperAdmin can assign the SuperAdmin role");
+      }
+
+      const targetRoles = await db
+        .select({ roleName: roles.name })
+        .from(userRoles)
+        .innerJoin(roles, eq(userRoles.roleId, roles.id))
+        .where(eq(userRoles.userId, userId));
+
+      if (targetRoles.some((r) => r.roleName === "SuperAdmin") && !currentUser.roles.includes("SuperAdmin")) {
+        throw new ForbiddenException("Only SuperAdmin can modify a SuperAdmin user");
+      }
+
+      if (userId === currentUser.sub && !dto.roles.includes("SuperAdmin") && currentUser.roles.includes("SuperAdmin")) {
+        throw new BadRequestException("You cannot remove your own SuperAdmin role");
+      }
+    }
 
     if (dto.status) {
       await db
@@ -259,9 +354,17 @@ export class AdminService {
             .where(eq(roles.name, roleName))
             .limit(1);
           if (role) {
-            await tx.insert(userRoles).values({ userId, roleId: role.id });
+            await tx.insert(userRoles).values({ userId, roleId: role.id, assignedBy: currentUser.sub });
           }
         }
+      });
+
+      await db.insert(auditLogs).values({
+        actorId: currentUser.sub,
+        action: "user.role_assigned",
+        entityType: "user",
+        entityId: userId,
+        newData: { roles: dto.roles },
       });
     }
 
@@ -1065,5 +1168,223 @@ export class AdminService {
   async createBlogCategory(dto: { name: string; slug: string }) {
     const [cat] = await db.insert(blogCategories).values(dto).returning();
     return cat;
+  }
+
+  async createBlock(pageId: string, dto: { type: string; data: any; orderIndex?: number }) {
+    const [maxOrder] = await db
+      .select({ maxIndex: sql<number>`COALESCE(MAX(${cmsBlocks.orderIndex}), -1)` })
+      .from(cmsBlocks)
+      .where(eq(cmsBlocks.pageId, pageId));
+
+    const [block] = await db
+      .insert(cmsBlocks)
+      .values({
+        pageId,
+        type: dto.type,
+        data: dto.data,
+        orderIndex: dto.orderIndex ?? (Number(maxOrder?.maxIndex ?? -1) + 1),
+      })
+      .returning();
+
+    return block;
+  }
+
+  async updateBlock(blockId: string, dto: any) {
+    const updateData: any = {};
+    if (dto.type !== undefined) updateData.type = dto.type;
+    if (dto.data !== undefined) updateData.data = dto.data;
+    if (dto.orderIndex !== undefined) updateData.orderIndex = dto.orderIndex;
+
+    const [updated] = await db
+      .update(cmsBlocks)
+      .set(updateData)
+      .where(eq(cmsBlocks.id, blockId))
+      .returning();
+
+    if (!updated) throw new NotFoundException("Block not found");
+    return updated;
+  }
+
+  async deleteBlock(blockId: string) {
+    await db.delete(cmsBlocks).where(eq(cmsBlocks.id, blockId));
+    return { message: "Block deleted" };
+  }
+
+  async listQuestionnaires() {
+    const templates = await db
+      .select({
+        id: questionnaireTemplates.id,
+        title: questionnaireTemplates.title,
+        version: questionnaireTemplates.version,
+        isActive: questionnaireTemplates.isActive,
+        createdAt: questionnaireTemplates.createdAt,
+        updatedAt: questionnaireTemplates.updatedAt,
+        treatmentName: treatments.name,
+        treatmentSlug: treatments.slug,
+      })
+      .from(questionnaireTemplates)
+      .leftJoin(treatments, eq(questionnaireTemplates.treatmentId, treatments.id))
+      .orderBy(desc(questionnaireTemplates.updatedAt));
+
+    const templateIds = templates.map((t) => t.id);
+    if (templateIds.length === 0) return templates;
+
+    const questions = await db
+      .select({
+        id: questionnaireQuestions.id,
+        templateId: questionnaireQuestions.templateId,
+        questionText: questionnaireQuestions.questionText,
+        type: questionnaireQuestions.type,
+        isRequired: questionnaireQuestions.isRequired,
+        orderIndex: questionnaireQuestions.orderIndex,
+      })
+      .from(questionnaireQuestions)
+      .where(inArray(questionnaireQuestions.templateId, templateIds))
+      .orderBy(asc(questionnaireQuestions.orderIndex));
+
+    const questionsByTemplate: Record<string, any[]> = {};
+    for (const q of questions) {
+      if (!questionsByTemplate[q.templateId]) questionsByTemplate[q.templateId] = [];
+      questionsByTemplate[q.templateId]!.push(q);
+    }
+
+    return templates.map((t) => ({
+      ...t,
+      questionCount: (questionsByTemplate[t.id] || []).length,
+      questions: questionsByTemplate[t.id] || [],
+    }));
+  }
+
+  async getQuestionnaire(templateId: string) {
+    const [template] = await db
+      .select({
+        id: questionnaireTemplates.id,
+        title: questionnaireTemplates.title,
+        version: questionnaireTemplates.version,
+        isActive: questionnaireTemplates.isActive,
+        treatmentId: questionnaireTemplates.treatmentId,
+        createdAt: questionnaireTemplates.createdAt,
+        updatedAt: questionnaireTemplates.updatedAt,
+        treatmentName: treatments.name,
+        treatmentSlug: treatments.slug,
+      })
+      .from(questionnaireTemplates)
+      .leftJoin(treatments, eq(questionnaireTemplates.treatmentId, treatments.id))
+      .where(eq(questionnaireTemplates.id, templateId))
+      .limit(1);
+
+    if (!template) throw new NotFoundException("Questionnaire not found");
+
+    const questions = await db
+      .select()
+      .from(questionnaireQuestions)
+      .where(eq(questionnaireQuestions.templateId, templateId))
+      .orderBy(asc(questionnaireQuestions.orderIndex));
+
+    return { ...template, questions };
+  }
+
+  async createQuestionnaire(dto: { treatmentId: string; title: string; isActive?: boolean }) {
+    const [existing] = await db
+      .select({ id: questionnaireTemplates.id, version: questionnaireTemplates.version })
+      .from(questionnaireTemplates)
+      .where(eq(questionnaireTemplates.treatmentId, dto.treatmentId))
+      .orderBy(desc(questionnaireTemplates.version))
+      .limit(1);
+
+    const version = existing ? existing.version + 1 : 1;
+
+    if (existing) {
+      await db
+        .update(questionnaireTemplates)
+        .set({ isActive: false })
+        .where(eq(questionnaireTemplates.treatmentId, dto.treatmentId));
+    }
+
+    const [template] = await db
+      .insert(questionnaireTemplates)
+      .values({
+        treatmentId: dto.treatmentId,
+        title: dto.title,
+        version,
+        isActive: dto.isActive ?? true,
+      })
+      .returning();
+
+    return template;
+  }
+
+  async updateQuestionnaire(templateId: string, dto: any) {
+    const updateData: any = { updatedAt: new Date() };
+    if (dto.title !== undefined) updateData.title = dto.title;
+    if (dto.isActive !== undefined) updateData.isActive = dto.isActive;
+
+    const [updated] = await db
+      .update(questionnaireTemplates)
+      .set(updateData)
+      .where(eq(questionnaireTemplates.id, templateId))
+      .returning();
+
+    if (!updated) throw new NotFoundException("Questionnaire not found");
+    return updated;
+  }
+
+  async deleteQuestionnaire(templateId: string) {
+    await db.delete(questionnaireQuestions).where(eq(questionnaireQuestions.templateId, templateId));
+    await db.delete(questionnaireTemplates).where(eq(questionnaireTemplates.id, templateId));
+    return { message: "Questionnaire deleted" };
+  }
+
+  async createQuestion(templateId: string, dto: {
+    questionText: string;
+    type: string;
+    options?: any[];
+    isRequired?: boolean;
+    orderIndex?: number;
+    flagRules?: any;
+  }) {
+    const [maxOrder] = await db
+      .select({ maxIndex: sql<number>`COALESCE(MAX(${questionnaireQuestions.orderIndex}), -1)` })
+      .from(questionnaireQuestions)
+      .where(eq(questionnaireQuestions.templateId, templateId));
+
+    const [question] = await db
+      .insert(questionnaireQuestions)
+      .values({
+        templateId,
+        questionText: dto.questionText,
+        type: dto.type || "single_choice",
+        options: dto.options || null,
+        isRequired: dto.isRequired ?? true,
+        orderIndex: dto.orderIndex ?? (Number(maxOrder?.maxIndex ?? -1) + 1),
+        flagRules: dto.flagRules || null,
+      })
+      .returning();
+
+    return question;
+  }
+
+  async updateQuestion(questionId: string, dto: any) {
+    const updateData: any = {};
+    if (dto.questionText !== undefined) updateData.questionText = dto.questionText;
+    if (dto.type !== undefined) updateData.type = dto.type;
+    if (dto.options !== undefined) updateData.options = dto.options;
+    if (dto.isRequired !== undefined) updateData.isRequired = dto.isRequired;
+    if (dto.orderIndex !== undefined) updateData.orderIndex = dto.orderIndex;
+    if (dto.flagRules !== undefined) updateData.flagRules = dto.flagRules;
+
+    const [updated] = await db
+      .update(questionnaireQuestions)
+      .set(updateData)
+      .where(eq(questionnaireQuestions.id, questionId))
+      .returning();
+
+    if (!updated) throw new NotFoundException("Question not found");
+    return updated;
+  }
+
+  async deleteQuestion(questionId: string) {
+    await db.delete(questionnaireQuestions).where(eq(questionnaireQuestions.id, questionId));
+    return { message: "Question deleted" };
   }
 }

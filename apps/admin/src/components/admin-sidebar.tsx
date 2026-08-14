@@ -34,6 +34,7 @@ const navItems = [
     items: [
       { label: "Consultations", href: "/consultations", icon: "🩺" },
       { label: "Pharmacy", href: "/pharmacy", icon: "⚕️" },
+      { label: "Questionnaires", href: "/questionnaires", icon: "📋" },
     ],
   },
   {

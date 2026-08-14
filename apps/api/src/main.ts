@@ -58,6 +58,9 @@ async function bootstrap() {
     },
   });
 
+  // Enable multipart/form-data for file uploads (max 10MB per file)
+  app.useBodyParser("urlencoded", { limit: "10mb", extended: true });
+
   app.enableCors({
     origin: [env.FRONTEND_URL, env.ADMIN_URL].filter(Boolean),
     credentials: true,

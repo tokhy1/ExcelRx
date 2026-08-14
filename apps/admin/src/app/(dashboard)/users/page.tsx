@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
+import { useAuth } from "@/lib/auth-store";
 
 interface UserItem {
   id: string;
@@ -18,13 +19,27 @@ interface UserItem {
 }
 
 export default function UsersPage() {
+  const { user: currentUser } = useAuth();
   const [users, setUsers] = useState<UserItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(0);
+  const [showCreate, setShowCreate] = useState(false);
+  const [createForm, setCreateForm] = useState({
+    email: "",
+    password: "",
+    firstName: "",
+    lastName: "",
+    roles: ["User"] as string[],
+  });
+  const [createMessage, setCreateMessage] = useState("");
   const limit = 20;
+  const isSuperAdmin = currentUser?.roles?.includes("SuperAdmin") ?? false;
+  const availableRoles = isSuperAdmin
+    ? ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support", "User"]
+    : ["Admin", "Doctor", "Pharmacist", "Support", "User"];
 
   const fetchUsers = () => {
     setLoading(true);
@@ -45,11 +60,104 @@ export default function UsersPage() {
 
   useEffect(() => { fetchUsers(); }, [page, statusFilter]);
 
+  async function createUser() {
+    setCreateMessage("");
+    if (!createForm.email || !createForm.password) {
+      setCreateMessage("Email and password are required");
+      return;
+    }
+    if (createForm.password.length < 8) {
+      setCreateMessage("Password must be at least 8 characters");
+      return;
+    }
+    try {
+      await apiFetch("/admin/users", {
+        method: "POST",
+        body: JSON.stringify(createForm),
+      });
+      setShowCreate(false);
+      setCreateForm({ email: "", password: "", firstName: "", lastName: "", roles: ["User"] });
+      fetchUsers();
+    } catch (err: any) {
+      setCreateMessage(err.message || "Failed to create user");
+    }
+  }
+
   const statusColor = (s: string) => s === "active" ? "bg-green-100 text-green-800" : s === "suspended" ? "bg-red-100 text-red-800" : s === "locked" ? "bg-yellow-100 text-yellow-800" : "bg-gray-100 text-gray-800";
 
   return (
     <div>
-      <h2 className="text-2xl font-bold text-text-primary mb-6">Users</h2>
+      <div className="flex items-center justify-between mb-6">
+        <h2 className="text-2xl font-bold text-text-primary">Users</h2>
+        <button
+          onClick={() => setShowCreate(!showCreate)}
+          className="px-4 py-2 bg-primary text-white text-sm rounded-lg hover:bg-primary-light"
+        >
+          {showCreate ? "Cancel" : "New User"}
+        </button>
+      </div>
+
+      {showCreate && (
+        <div className="bg-white rounded-xl shadow-card p-5 mb-6">
+          <h3 className="font-semibold mb-4">Create New User</h3>
+          {createMessage && (
+            <div className={`px-4 py-3 rounded-lg text-sm mb-4 ${createMessage.includes("Failed") || createMessage.includes("required") ? "bg-red-50 text-error" : "bg-green-50 text-success"}`}>
+              {createMessage}
+            </div>
+          )}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <input
+              placeholder="Email *"
+              value={createForm.email}
+              onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
+              className="px-3 py-2 border rounded-lg text-sm"
+            />
+            <input
+              type="password"
+              placeholder="Password * (min 8 chars)"
+              value={createForm.password}
+              onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
+              className="px-3 py-2 border rounded-lg text-sm"
+            />
+            <input
+              placeholder="First Name"
+              value={createForm.firstName}
+              onChange={(e) => setCreateForm({ ...createForm, firstName: e.target.value })}
+              className="px-3 py-2 border rounded-lg text-sm"
+            />
+            <input
+              placeholder="Last Name"
+              value={createForm.lastName}
+              onChange={(e) => setCreateForm({ ...createForm, lastName: e.target.value })}
+              className="px-3 py-2 border rounded-lg text-sm"
+            />
+            <div className="md:col-span-2">
+              <label className="text-xs text-text-muted uppercase font-semibold">Roles</label>
+              <div className="flex flex-wrap gap-3 mt-2">
+                {availableRoles.map((r) => (
+                  <label key={r} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={createForm.roles.includes(r)}
+                      onChange={() => {
+                        const newRoles = createForm.roles.includes(r)
+                          ? createForm.roles.filter((x) => x !== r)
+                          : [...createForm.roles, r];
+                        setCreateForm({ ...createForm, roles: newRoles });
+                      }}
+                      className="rounded"
+                    />
+                    {r}
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+          <button onClick={createUser} className="mt-4 px-4 py-2 bg-primary text-white text-sm rounded-lg hover:bg-primary-light">
+            Create User
+          </button>
+        </div>
+      )}
 
       <div className="bg-white rounded-xl shadow-card p-4 mb-6">
         <div className="flex flex-wrap gap-3">
@@ -93,7 +201,7 @@ export default function UsersPage() {
             {loading ? (
               <tr><td colSpan={8} className="px-5 py-8 text-center text-text-muted">Loading...</td></tr>
             ) : users.length === 0 ? (
-              <tr><td colSpan={8} className="px-5 py-8 text-center text-text-muted">No users found</td></tr>
+              <tr><td colSpan={8} className="px-5 py-8 text-center text-text-muted">No users found. Create one to get started.</td></tr>
             ) : users.map((u) => (
               <tr key={u.id} className="hover:bg-gray-50">
                 <td className="px-5 py-3 font-medium">{u.firstName} {u.lastName}</td>

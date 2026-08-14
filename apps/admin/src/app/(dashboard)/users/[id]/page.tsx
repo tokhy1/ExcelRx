@@ -1,20 +1,23 @@
 "use client";
 
-import { useEffect, useState, useParams } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api-client";
+import { useAuth } from "@/lib/auth-store";
 
 const ALL_ROLES = ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support", "User"];
 
 export default function UserDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const { user: currentUser } = useAuth();
   const [userData, setUserData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [editing, setEditing] = useState(false);
   const [newStatus, setNewStatus] = useState("");
   const [newRoles, setNewRoles] = useState<string[]>([]);
+  const isSuperAdmin = currentUser?.roles?.includes("SuperAdmin") ?? false;
 
   const fetchUser = () => {
     apiFetch(`/admin/users/${params.id}`)
@@ -31,6 +34,14 @@ export default function UserDetailPage() {
       setNewRoles(userData.roles || []);
     }
   }, [userData]);
+
+  const canEditRoles = () => {
+    if (isSuperAdmin) return true;
+    if (userData?.roles?.includes("SuperAdmin")) return false;
+    return true;
+  };
+
+  const availableRoles = isSuperAdmin ? ALL_ROLES : ALL_ROLES.filter((r) => r !== "SuperAdmin");
 
   async function saveUser() {
     setMessage("");
@@ -90,13 +101,17 @@ export default function UserDetailPage() {
               <span className="text-text-muted">Roles</span>
               {editing ? (
                 <div className="col-span-2 space-y-1">
-                  {ALL_ROLES.map((r) => (
+                  {!canEditRoles() && (
+                    <p className="text-xs text-warning mb-2">⚠ Only SuperAdmin can modify roles for SuperAdmin users</p>
+                  )}
+                  {availableRoles.map((r) => (
                     <label key={r} className="flex items-center gap-2">
                       <input
                         type="checkbox"
                         checked={newRoles.includes(r)}
                         onChange={() => setNewRoles((prev) => prev.includes(r) ? prev.filter((x) => x !== r) : [...prev, r])}
                         className="rounded"
+                        disabled={!canEditRoles() && r === "SuperAdmin"}
                       />
                       <span className="text-sm">{r}</span>
                     </label>

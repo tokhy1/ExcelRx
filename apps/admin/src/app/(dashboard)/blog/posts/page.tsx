@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
+import { MarkdownEditor } from "@/components/markdown-editor";
 
 interface Post { id: string; title: string; slug: string; excerpt: string | null; status: string; publishedAt: string | null; createdAt: string; authorEmail: string | null; categoryName: string | null; }
 
@@ -23,8 +24,18 @@ export default function BlogPostsPage() {
 
   async function create() {
     setMessage("");
+    if (!form.title || !form.slug) {
+      setMessage("Title and slug are required");
+      return;
+    }
     try {
-      await apiFetch("/admin/blog/posts", { method: "POST", body: JSON.stringify({ ...form, content: form.content ? JSON.parse(form.content) : {} }) });
+      await apiFetch("/admin/blog/posts", {
+        method: "POST",
+        body: JSON.stringify({
+          ...form,
+          content: form.content ? { format: "markdown", body: form.content } : { format: "markdown", body: "" },
+        }),
+      });
       setShowForm(false);
       setForm({ title: "", slug: "", excerpt: "", content: "", categoryId: "", status: "draft" });
       fetch();
@@ -32,7 +43,7 @@ export default function BlogPostsPage() {
   }
 
   async function remove(id: string) {
-    if (!confirm("Delete?")) return;
+    if (!confirm("Delete this post?")) return;
     await apiFetch(`/admin/blog/posts/${id}`, { method: "DELETE" });
     fetch();
   }
@@ -45,19 +56,29 @@ export default function BlogPostsPage() {
       </div>
       {message && <div className="px-4 py-3 rounded-lg text-sm mb-4 bg-red-50 text-error">{message}</div>}
       {showForm && (
-        <div className="bg-white rounded-xl shadow-card p-5 mb-6 space-y-3">
-          <input placeholder="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
-          <input placeholder="Slug" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
-          <textarea placeholder="Excerpt" value={form.excerpt} onChange={(e) => setForm({ ...form, excerpt: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" rows={2} />
-          <textarea placeholder="Content (JSON)" value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm font-mono text-xs" rows={3} />
-          <select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} className="px-3 py-2 border rounded-lg text-sm">
-            <option value="">No Category</option>
-            {categories.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className="px-3 py-2 border rounded-lg text-sm">
-            <option value="draft">Draft</option><option value="published">Published</option>
-          </select>
-          <button onClick={create} className="px-4 py-2 bg-primary text-white text-sm rounded-lg">Create</button>
+        <div className="bg-white rounded-xl shadow-card p-5 mb-6 space-y-4">
+          <h3 className="font-semibold">Create New Blog Post</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <input placeholder="Title *" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
+            <input placeholder="Slug *" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
+          </div>
+          <textarea placeholder="Excerpt / Summary" value={form.excerpt} onChange={(e) => setForm({ ...form, excerpt: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" rows={2} />
+          <MarkdownEditor
+            value={form.content}
+            onChange={(val) => setForm({ ...form, content: val })}
+            label="Content (Markdown)"
+            placeholder="Write your blog post content here using Markdown..."
+          />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} className="px-3 py-2 border rounded-lg text-sm">
+              <option value="">No Category</option>
+              {categories.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className="px-3 py-2 border rounded-lg text-sm">
+              <option value="draft">Draft</option><option value="published">Published</option>
+            </select>
+          </div>
+          <button onClick={create} className="px-4 py-2 bg-primary text-white text-sm rounded-lg hover:bg-primary-light">Create Post</button>
         </div>
       )}
       <div className="bg-white rounded-xl shadow-card overflow-hidden">
@@ -67,6 +88,7 @@ export default function BlogPostsPage() {
           </thead>
           <tbody className="divide-y divide-gray-50">
             {loading ? <tr><td colSpan={5} className="px-5 py-8 text-center">Loading...</td></tr> :
+             items.length === 0 ? <tr><td colSpan={5} className="px-5 py-8 text-center text-text-muted">No blog posts yet. Create one to get started.</td></tr> :
              items.map((p) => (
               <tr key={p.id}>
                 <td className="px-5 py-3 font-medium">{p.title}</td>

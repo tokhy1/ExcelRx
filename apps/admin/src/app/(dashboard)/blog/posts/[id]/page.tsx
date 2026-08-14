@@ -1,24 +1,44 @@
 "use client";
 
-import { useEffect, useState, useParams } from "react";
+import { useEffect, useState } from "react";
+import { useParams } from "next/navigation";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
+import { MarkdownEditor } from "@/components/markdown-editor";
 
 export default function BlogPostEdit() {
   const params = useParams<{ id: string }>();
   const [p, setP] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const [content, setContent] = useState("");
 
   const fetch = () => {
-    apiFetch(`/admin/blog/posts/${params.id}`).then(setP).catch(console.error).finally(() => setLoading(false));
+    apiFetch(`/admin/blog/posts/${params.id}`).then((data) => {
+      setP(data);
+      if (data.content) {
+        if (typeof data.content === "string") {
+          setContent(data.content);
+        } else if (data.content.format === "markdown") {
+          setContent(data.content.body || "");
+        } else {
+          setContent(JSON.stringify(data.content, null, 2));
+        }
+      }
+    }).catch(console.error).finally(() => setLoading(false));
   };
   useEffect(() => { fetch(); }, [params.id]);
 
   async function save(key: string, val: string) {
     setMessage("");
     try {
-      await apiFetch(`/admin/blog/posts/${params.id}`, { method: "PATCH", body: JSON.stringify({ [key]: val }) });
+      const body: any = {};
+      if (key === "content") {
+        body.content = { format: "markdown", body: val };
+      } else {
+        body[key] = val;
+      }
+      await apiFetch(`/admin/blog/posts/${params.id}`, { method: "PATCH", body: JSON.stringify(body) });
       setMessage("Saved");
       fetch();
     } catch (err: any) { setMessage(err.message); }
@@ -39,8 +59,13 @@ export default function BlogPostEdit() {
           <input defaultValue={p.slug} onBlur={(e) => save("slug", e.target.value)} className="w-full mt-1 px-3 py-2 border rounded-lg text-sm font-mono" /></div>
         <div><label className="text-xs text-text-muted uppercase font-semibold">Excerpt</label>
           <textarea defaultValue={p.excerpt || ""} onBlur={(e) => save("excerpt", e.target.value)} rows={2} className="w-full mt-1 px-3 py-2 border rounded-lg text-sm" /></div>
-        <div><label className="text-xs text-text-muted uppercase font-semibold">Content (JSON)</label>
-          <textarea defaultValue={JSON.stringify(p.content, null, 2)} onBlur={(e) => save("content", e.target.value)} rows={8} className="w-full mt-1 px-3 py-2 border rounded-lg text-sm font-mono" /></div>
+        <MarkdownEditor
+          value={content}
+          onChange={setContent}
+          label="Content (Markdown)"
+          placeholder="Write your blog post content here..."
+        />
+        <button onClick={() => save("content", content)} className="px-4 py-2 bg-primary text-white text-sm rounded-lg hover:bg-primary-light">Save Content</button>
         <div><label className="text-xs text-text-muted uppercase font-semibold">Status</label>
           <select defaultValue={p.status} onChange={(e) => save("status", e.target.value)} className="mt-1 px-3 py-2 border rounded-lg text-sm">
             <option value="draft">Draft</option><option value="published">Published</option>

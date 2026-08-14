@@ -8,10 +8,16 @@ import {
   Query,
   Body,
   Res,
+  BadRequestException,
+  ForbiddenException,
+  UsePipes,
 } from "@nestjs/common";
 import { Response } from "express";
 import { AdminService } from "./admin.service";
 import { Roles } from "../common/decorators/permissions.decorator";
+import { CurrentUser, JwtPayload } from "../common/decorators/current-user.decorator";
+import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
+import * as adminDto from "./dto/admin.dto";
 
 @Controller("admin")
 export class AdminController {
@@ -49,8 +55,21 @@ export class AdminController {
 
   @Patch("users/:id")
   @Roles("SuperAdmin", "Admin")
-  updateUser(@Param("id") id: string, @Body() dto: { status?: string; roles?: string[] }) {
-    return this.adminService.updateUser(id, dto);
+  updateUser(
+    @Param("id") id: string,
+    @Body(new ZodValidationPipe(adminDto.UpdateUserSchema)) dto: adminDto.UpdateUserDto,
+    @CurrentUser() currentUser: JwtPayload,
+  ) {
+    return this.adminService.updateUser(id, dto, currentUser);
+  }
+
+  @Post("users")
+  @Roles("SuperAdmin", "Admin")
+  createUser(
+    @Body(new ZodValidationPipe(adminDto.CreateUserSchema)) dto: adminDto.CreateUserDto,
+    @CurrentUser() currentUser: JwtPayload,
+  ) {
+    return this.adminService.createUser(dto, currentUser);
   }
 
   @Get("orders")
@@ -116,15 +135,7 @@ export class AdminController {
   @Post("products")
   @Roles("SuperAdmin", "Admin")
   createProduct(
-    @Body()
-    dto: {
-      name: string;
-      slug: string;
-      description?: string;
-      isPrescriptionOnly?: boolean;
-      categoryId?: string;
-      status?: string;
-    },
+    @Body(new ZodValidationPipe(adminDto.CreateProductSchema)) dto: adminDto.CreateProductDto,
   ) {
     return this.adminService.createProduct(dto);
   }
@@ -221,7 +232,9 @@ export class AdminController {
 
   @Post("coupons")
   @Roles("SuperAdmin", "Admin")
-  createCoupon(@Body() dto: any) {
+  createCoupon(
+    @Body(new ZodValidationPipe(adminDto.CreateCouponSchema)) dto: adminDto.CreateCouponDto,
+  ) {
     return this.adminService.createCoupon(dto);
   }
 
@@ -340,7 +353,9 @@ export class AdminController {
 
   @Post("cms/pages")
   @Roles("SuperAdmin", "Admin")
-  createCmsPage(@Body() dto: any) {
+  createCmsPage(
+    @Body(new ZodValidationPipe(adminDto.CreateCmsPageSchema)) dto: adminDto.CreateCmsPageDto,
+  ) {
     return this.adminService.createCmsPage(dto);
   }
 
@@ -354,6 +369,27 @@ export class AdminController {
   @Roles("SuperAdmin", "Admin")
   deleteCmsPage(@Param("id") id: string) {
     return this.adminService.deleteCmsPage(id);
+  }
+
+  @Post("cms/pages/:id/blocks")
+  @Roles("SuperAdmin", "Admin")
+  createBlock(
+    @Param("id") id: string,
+    @Body(new ZodValidationPipe(adminDto.CreateBlockSchema)) dto: adminDto.CreateBlockDto,
+  ) {
+    return this.adminService.createBlock(id, dto);
+  }
+
+  @Patch("cms/blocks/:id")
+  @Roles("SuperAdmin", "Admin")
+  updateBlock(@Param("id") id: string, @Body() dto: any) {
+    return this.adminService.updateBlock(id, dto);
+  }
+
+  @Delete("cms/blocks/:id")
+  @Roles("SuperAdmin", "Admin")
+  deleteBlock(@Param("id") id: string) {
+    return this.adminService.deleteBlock(id);
   }
 
   @Get("cms/menus")
@@ -412,7 +448,9 @@ export class AdminController {
 
   @Post("blog/posts")
   @Roles("SuperAdmin", "Admin")
-  createBlogPost(@Body() dto: any) {
+  createBlogPost(
+    @Body(new ZodValidationPipe(adminDto.CreateBlogPostSchema)) dto: adminDto.CreateBlogPostDto,
+  ) {
     return this.adminService.createBlogPost(dto);
   }
 
@@ -438,5 +476,58 @@ export class AdminController {
   @Roles("SuperAdmin", "Admin")
   createBlogCategory(@Body() dto: any) {
     return this.adminService.createBlogCategory(dto);
+  }
+
+  @Get("questionnaires")
+  @Roles("SuperAdmin", "Admin", "Doctor")
+  listQuestionnaires() {
+    return this.adminService.listQuestionnaires();
+  }
+
+  @Get("questionnaires/:id")
+  @Roles("SuperAdmin", "Admin", "Doctor")
+  getQuestionnaire(@Param("id") id: string) {
+    return this.adminService.getQuestionnaire(id);
+  }
+
+  @Post("questionnaires")
+  @Roles("SuperAdmin", "Admin")
+  createQuestionnaire(
+    @Body(new ZodValidationPipe(adminDto.CreateQuestionnaireSchema)) dto: adminDto.CreateQuestionnaireDto,
+  ) {
+    return this.adminService.createQuestionnaire(dto);
+  }
+
+  @Patch("questionnaires/:id")
+  @Roles("SuperAdmin", "Admin")
+  updateQuestionnaire(@Param("id") id: string, @Body() dto: any) {
+    return this.adminService.updateQuestionnaire(id, dto);
+  }
+
+  @Delete("questionnaires/:id")
+  @Roles("SuperAdmin", "Admin")
+  deleteQuestionnaire(@Param("id") id: string) {
+    return this.adminService.deleteQuestionnaire(id);
+  }
+
+  @Post("questionnaires/:templateId/questions")
+  @Roles("SuperAdmin", "Admin")
+  createQuestion(
+    @Param("templateId") templateId: string,
+    @Body(new ZodValidationPipe(adminDto.CreateQuestionSchema)) dto: adminDto.CreateQuestionDto,
+  ) {
+    return this.adminService.createQuestion(templateId, dto);
+  }
+
+  @Patch("questions/:id")
+  @Roles("SuperAdmin", "Admin")
+  updateQuestion(@Param("id") id: string, @Body() dto: any) {
+    return this.adminService.updateQuestion(id, dto);
+  }
+
+  @Delete("questions/:id")
+  @Roles("SuperAdmin", "Admin")
+  deleteQuestion(@Param("id") id: string) {
+    return this.adminService.deleteQuestion(id);
   }
 }
