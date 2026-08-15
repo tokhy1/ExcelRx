@@ -111,15 +111,27 @@ export class PaymentsService {
               isPrescriptionOnly: li.isPrescriptionOnly === 1,
             }));
 
+            // Issue #30: Return actual order values instead of hardcoded "0"
+            const [orderData] = await db
+              .select({
+                subtotal: orders.subtotal,
+                shippingFee: orders.shippingFee,
+                discountTotal: orders.discountTotal,
+                vatTotal: orders.vatTotal,
+              })
+              .from(orders)
+              .where(eq(orders.id, existingOrder.id))
+              .limit(1);
+
             return {
               clientSecret: paymentIntent.client_secret,
               orderId: existingOrder.id,
               orderNumber: existingOrder.orderNumber,
               total: existingOrder.total,
-              subtotal: "0",
-              shippingFee: "0",
-              discountTotal: "0",
-              vatTotal: "0",
+              subtotal: orderData?.subtotal ?? "0.00",
+              shippingFee: orderData?.shippingFee ?? "0.00",
+              discountTotal: orderData?.discountTotal ?? "0.00",
+              vatTotal: orderData?.vatTotal ?? "0.00",
               items: mappedItems,
               existing: true,
             };
@@ -194,7 +206,8 @@ export class PaymentsService {
       (sum, li) => sum + li.totalPrice * (li.vatRate / 100),
       0,
     );
-    const total = Math.round((subtotal - discountTotal + shippingFee) * 100) / 100;
+    // Issue #1: Include VAT in total sent to Stripe
+    const total = Math.round((subtotal - discountTotal + shippingFee + vatTotal) * 100) / 100;
 
     const finalAmount = Math.round(total * 100);
     if (finalAmount < 30) {
@@ -203,90 +216,102 @@ export class PaymentsService {
 
     const orderNumber = `EXL-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
 
-    const [order] = await db
-      .insert(orders)
-      .values({
+    // Issue #6: Wrap all DB operations in a transaction for atomicity
+    const result = await db.transaction(async (tx) => {
+      const [order] = await tx
+        .insert(orders)
+        .values({
+          orderNumber,
+          userId: dto.userId,
+          consultationId: dto.consultationId || null,
+          status: "payment_pending",
+          subtotal: subtotal.toFixed(2),
+          shippingFee: shippingFee.toFixed(2),
+          discountTotal: discountTotal.toFixed(2),
+          vatTotal: vatTotal.toFixed(2),
+          total: total.toFixed(2),
+          currency: "GBP",
+          shippingAddress: dto.shippingAddress ? JSON.stringify(dto.shippingAddress) : null,
+          billingAddress: dto.billingAddress ? JSON.stringify(dto.billingAddress) : null,
+          couponCode: dto.couponCode?.toUpperCase() || null,
+        })
+        .returning();
+
+      if (!order) throw new Error("Failed to create order");
+
+      await tx.insert(orderItems).values(
+        lineItems.map((li) => ({
+          orderId: order.id,
+          variantId: li.variantId,
+          productName: li.productName,
+          variantName: li.variantName,
+          quantity: li.quantity,
+          unitPrice: li.unitPrice.toFixed(2),
+          totalPrice: li.totalPrice.toFixed(2),
+          isPrescriptionOnly: li.isPrescriptionOnly ? 1 : 0,
+          vatRate: li.vatRate.toFixed(2),
+        })),
+      );
+
+      let paymentIntent;
+      try {
+        paymentIntent = await this.stripe.paymentIntents.create({
+          amount: finalAmount,
+          currency: "gbp",
+          metadata: {
+            orderId: order.id,
+            orderNumber,
+            userId: dto.userId,
+          },
+          description: `ExcelRx Order #${orderNumber}`,
+          shipping: dto.shippingAddress
+            ? {
+                name: dto.shippingAddress.name || dto.shippingAddress.line1 || "",
+                address: {
+                  line1: dto.shippingAddress.line1 || "",
+                  line2: dto.shippingAddress.line2 || "",
+                  city: dto.shippingAddress.city || "",
+                  postal_code: dto.shippingAddress.postcode || "",
+                  country: dto.shippingAddress.country || "GB",
+                },
+              }
+            : undefined,
+        });
+      } catch (stripeErr) {
+        this.logger.error(`Stripe API error: ${(stripeErr as Error).message}`);
+        throw stripeErr; // Transaction will roll back
+      }
+
+      this.logger.log(`Stripe payment intent created: ${paymentIntent.id}, status: ${paymentIntent.status}, client_secret: ${paymentIntent.client_secret ? 'present' : 'MISSING'}`);
+
+      await tx.insert(payments).values({
+        orderId: order.id,
+        stripePaymentIntentId: paymentIntent.id,
+        amount: total.toFixed(2),
+        currency: "GBP",
+        status: paymentIntent.status,
+      });
+
+      await tx.insert(orderStatusHistory).values({
+        orderId: order.id,
+        toStatus: "payment_pending",
+        note: "Payment intent created",
+      });
+
+      return {
+        clientSecret: paymentIntent.client_secret,
+        orderId: order.id,
         orderNumber,
-        userId: dto.userId,
-        consultationId: dto.consultationId || null,
-        status: "payment_pending",
+        total: total.toFixed(2),
         subtotal: subtotal.toFixed(2),
         shippingFee: shippingFee.toFixed(2),
         discountTotal: discountTotal.toFixed(2),
         vatTotal: vatTotal.toFixed(2),
-        total: total.toFixed(2),
-        currency: "GBP",
-        shippingAddress: dto.shippingAddress ? JSON.stringify(dto.shippingAddress) : null,
-        billingAddress: dto.billingAddress ? JSON.stringify(dto.billingAddress) : null,
-      })
-      .returning();
-
-    if (!order) throw new Error("Failed to create order");
-
-    await db.insert(orderItems).values(
-      lineItems.map((li) => ({
-        orderId: order.id,
-        variantId: li.variantId,
-        productName: li.productName,
-        variantName: li.variantName,
-        quantity: li.quantity,
-        unitPrice: li.unitPrice.toFixed(2),
-        totalPrice: li.totalPrice.toFixed(2),
-        isPrescriptionOnly: li.isPrescriptionOnly ? 1 : 0,
-        vatRate: li.vatRate.toFixed(2),
-      })),
-    );
-
-    const paymentIntent = await this.stripe.paymentIntents.create({
-      amount: finalAmount,
-      currency: "gbp",
-      metadata: {
-        orderId: order.id,
-        orderNumber,
-        userId: dto.userId,
-      },
-      description: `ExcelRx Order #${orderNumber}`,
-      shipping: dto.shippingAddress
-        ? {
-            name: dto.shippingAddress.name || dto.shippingAddress.line1 || "",
-            address: {
-              line1: dto.shippingAddress.line1 || "",
-              line2: dto.shippingAddress.line2 || "",
-              city: dto.shippingAddress.city || "",
-              postal_code: dto.shippingAddress.postcode || "",
-              country: dto.shippingAddress.country || "GB",
-            },
-          }
-        : undefined,
+        items: lineItems,
+      };
     });
 
-    this.logger.log(`Stripe payment intent created: ${paymentIntent.id}, status: ${paymentIntent.status}, client_secret: ${paymentIntent.client_secret ? 'present' : 'MISSING'}`);
-
-    await db.insert(payments).values({
-      orderId: order.id,
-      stripePaymentIntentId: paymentIntent.id,
-      amount: total.toFixed(2),
-      currency: "GBP",
-      status: paymentIntent.status,
-    });
-
-    await db.insert(orderStatusHistory).values({
-      orderId: order.id,
-      toStatus: "payment_pending",
-      note: "Payment intent created",
-    });
-
-    return {
-      clientSecret: paymentIntent.client_secret,
-      orderId: order.id,
-      orderNumber,
-      total: total.toFixed(2),
-      subtotal: subtotal.toFixed(2),
-      shippingFee: shippingFee.toFixed(2),
-      discountTotal: discountTotal.toFixed(2),
-      vatTotal: vatTotal.toFixed(2),
-      items: lineItems,
-    };
+    return result;
   }
 
   private async calculateDiscount(code: string, subtotal: number, userId: string): Promise<number> {
@@ -312,7 +337,8 @@ export class PaymentsService {
     if (existing) return 0;
 
     if (coupon.type === "percentage") {
-      return Math.round((subtotal * Number(coupon.value)) / 100 * 100) / 100;
+      // Issue #2: Fix operator precedence — value is the percentage (e.g., 10 for 10%)
+      return Math.round(subtotal * (Number(coupon.value) / 100) * 100) / 100;
     }
     if (coupon.type === "fixed_amount") {
       return Math.min(Number(coupon.value), subtotal);
@@ -375,21 +401,20 @@ export class PaymentsService {
       throw new BadRequestException(`Webhook Error: ${err.message}`);
     }
 
-    const [existing] = await db
-      .select({ id: processedWebhooks.id })
-      .from(processedWebhooks)
-      .where(eq(processedWebhooks.stripeEventId, event.id))
-      .limit(1);
+    // Issue #3: Use INSERT ON CONFLICT for atomic idempotency (no race condition)
+    const insertResult = await db
+      .insert(processedWebhooks)
+      .values({
+        stripeEventId: event.id,
+        eventType: event.type,
+      })
+      .onConflictDoNothing({ target: processedWebhooks.stripeEventId })
+      .returning({ id: processedWebhooks.id });
 
-    if (existing) {
+    if (insertResult.length === 0) {
       this.logger.log(`Webhook ${event.id} already processed — deduplicated`);
       return { received: true, deduplicated: true };
     }
-
-    await db.insert(processedWebhooks).values({
-      stripeEventId: event.id,
-      eventType: event.type,
-    });
 
     switch (event.type) {
       case "payment_intent.succeeded":
@@ -413,6 +438,15 @@ export class PaymentsService {
     const userId = pi.metadata.userId;
     if (!orderId) return;
 
+    // Issue #32: Read actual order status for fromStatus
+    const [currentOrder] = await db
+      .select({ status: orders.status })
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .limit(1);
+
+    const fromStatus = currentOrder?.status ?? "payment_pending";
+
     await db
       .update(orders)
       .set({ status: "paid", updatedAt: new Date() })
@@ -422,14 +456,14 @@ export class PaymentsService {
       .update(payments)
       .set({
         status: "succeeded",
-        stripeChargeId: (pi as any).latest_charge ?? null,
+        stripeChargeId: typeof pi.latest_charge === "string" ? pi.latest_charge : (pi.latest_charge as { id: string })?.id ?? null,
         updatedAt: new Date(),
       })
       .where(eq(payments.stripePaymentIntentId, pi.id));
 
     await db.insert(orderStatusHistory).values({
       orderId,
-      fromStatus: "payment_pending",
+      fromStatus,
       toStatus: "paid",
       note: "Payment confirmed via Stripe",
     });
@@ -473,35 +507,38 @@ export class PaymentsService {
     }
   }
 
+  // Issue #31: Fix circular coupon usage logic — find coupon from order metadata, not from existing usage
   private async recordCouponUsage(orderId: string, userId?: string) {
     try {
       const [order] = await db
-        .select({ discountTotal: orders.discountTotal })
+        .select({ discountTotal: orders.discountTotal, couponCode: orders.couponCode })
         .from(orders)
         .where(eq(orders.id, orderId))
         .limit(1);
 
       if (!order || Number(order.discountTotal) <= 0 || !userId) return;
+      if (!order.couponCode) return;
 
-      const [usage] = await db
-        .select({ couponId: couponUsage.couponId })
+      // Already recorded?
+      const [existingUsage] = await db
+        .select({ id: couponUsage.id })
         .from(couponUsage)
         .where(and(eq(couponUsage.orderId, orderId), eq(couponUsage.userId, userId)))
         .limit(1);
 
-      if (usage) return;
+      if (existingUsage) return;
 
-      const [appliedCoupon] = await db
+      // Find the coupon by code stored on the order
+      const [couponRecord] = await db
         .select({ id: coupons.id })
         .from(coupons)
-        .innerJoin(couponUsage, eq(coupons.id, couponUsage.couponId))
-        .where(eq(couponUsage.userId, userId))
+        .where(eq(coupons.code, order.couponCode))
         .limit(1);
 
-      if (!appliedCoupon) return;
+      if (!couponRecord) return;
 
       await db.insert(couponUsage).values({
-        couponId: appliedCoupon.id,
+        couponId: couponRecord.id,
         orderId,
         userId,
       });
@@ -509,9 +546,9 @@ export class PaymentsService {
       await db
         .update(coupons)
         .set({ currentUses: sql`${coupons.currentUses} + 1`, updatedAt: new Date() })
-        .where(eq(coupons.id, appliedCoupon.id));
-    } catch (err: any) {
-      this.logger.error(`Failed to record coupon usage for order ${orderId}: ${err.message}`);
+        .where(eq(coupons.id, couponRecord.id));
+    } catch (err: unknown) {
+      this.logger.error(`Failed to record coupon usage for order ${orderId}: ${(err as Error).message}`);
     }
   }
 
@@ -582,8 +619,10 @@ export class PaymentsService {
 
       doc.on("data", (chunk: Buffer) => chunks.push(chunk));
 
-      const pdfPromise = new Promise<Buffer>((resolve) => {
+      // Issue #29: Add error handler to reject promise on PDF generation failure
+      const pdfPromise = new Promise<Buffer>((resolve, reject) => {
         doc.on("end", () => resolve(Buffer.concat(chunks)));
+        doc.on("error", (err: Error) => reject(err));
       });
 
       doc.fontSize(20).font("Helvetica-Bold").text("INVOICE", { align: "right" });
@@ -687,6 +726,15 @@ export class PaymentsService {
     const orderId = pi.metadata.orderId;
     if (!orderId) return;
 
+    // Issue #32: Read actual order status for fromStatus
+    const [currentOrder] = await db
+      .select({ status: orders.status })
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .limit(1);
+
+    const fromStatus = currentOrder?.status ?? "payment_pending";
+
     await db
       .update(orders)
       .set({ status: "payment_failed", updatedAt: new Date() })
@@ -699,7 +747,7 @@ export class PaymentsService {
 
     await db.insert(orderStatusHistory).values({
       orderId,
-      fromStatus: "payment_pending",
+      fromStatus,
       toStatus: "payment_failed",
       note: "Payment failed",
     });
@@ -707,6 +755,8 @@ export class PaymentsService {
     this.logger.warn(`Payment failed for order ${orderId}`);
   }
 
+  // Issue #25: Check refund amount vs charge amount, use actual order status
+  // Issue #4: Partial refunds should not mark order as fully refunded
   private async handleRefunded(charge: Stripe.Charge) {
     if (!charge.payment_intent) return;
     const piId = typeof charge.payment_intent === "string"
@@ -714,26 +764,41 @@ export class PaymentsService {
       : charge.payment_intent.id;
 
     const [payment] = await db
-      .select({ id: payments.id, orderId: payments.orderId })
+      .select({ id: payments.id, orderId: payments.orderId, amount: payments.amount })
       .from(payments)
       .where(eq(payments.stripePaymentIntentId, piId))
       .limit(1);
 
     if (!payment) return;
 
+    // Read actual order status for fromStatus (Issue #32)
+    const [currentOrder] = await db
+      .select({ status: orders.status })
+      .from(orders)
+      .where(eq(orders.id, payment.orderId))
+      .limit(1);
+
+    const fromStatus = currentOrder?.status ?? "paid";
+
+    // Determine if this is a full or partial refund
+    const chargeAmountRefunded = charge.amount_refunded; // in cents
+    const chargeAmount = charge.amount; // in cents
+    const isFullRefund = chargeAmountRefunded >= chargeAmount;
+    const newStatus = isFullRefund ? "refunded" : "partially_refunded";
+
     await db
       .update(orders)
-      .set({ status: "refunded", updatedAt: new Date() })
+      .set({ status: newStatus, updatedAt: new Date() })
       .where(eq(orders.id, payment.orderId));
 
     await db.insert(orderStatusHistory).values({
       orderId: payment.orderId,
-      fromStatus: "paid",
-      toStatus: "refunded",
-      note: "Refund processed via Stripe",
+      fromStatus,
+      toStatus: newStatus,
+      note: isFullRefund ? "Full refund processed via Stripe" : `Partial refund of £${(chargeAmountRefunded / 100).toFixed(2)} processed via Stripe`,
     });
 
-    this.logger.log(`Order ${payment.orderId} marked as refunded`);
+    this.logger.log(`Order ${payment.orderId} marked as ${newStatus}`);
   }
 
   async createRefund(dto: {
@@ -744,8 +809,8 @@ export class PaymentsService {
   }) {
     const [order] = await db.select({ id: orders.id, status: orders.status }).from(orders).where(eq(orders.id, dto.orderId)).limit(1);
     if (!order) throw new BadRequestException("Order not found");
-    if (order.status !== "paid" && order.status !== "processing") {
-      throw new BadRequestException(`Cannot refund order in "${order.status}" status. Only "paid" or "processing" orders can be refunded.`);
+    if (order.status !== "paid" && order.status !== "processing" && order.status !== "partially_refunded") {
+      throw new BadRequestException(`Cannot refund order in "${order.status}" status. Only "paid", "processing" or "partially_refunded" orders can be refunded.`);
     }
 
     const [payment] = await db
@@ -756,37 +821,68 @@ export class PaymentsService {
 
     if (!payment) throw new BadRequestException("No payment found for this order");
 
+    // Issue #5: Validate refund amount against remaining balance
+    const existingRefunds = await db
+      .select({ amount: refunds.amount })
+      .from(refunds)
+      .where(eq(refunds.paymentId, payment.id));
+
+    const totalRefunded = existingRefunds.reduce((sum, r) => sum + Number(r.amount), 0);
+    const paymentAmount = Number(payment.amount);
+    const remainingRefundable = paymentAmount - totalRefunded;
+
+    if (remainingRefundable <= 0) {
+      throw new BadRequestException("This order has already been fully refunded");
+    }
+
+    const refundAmount = dto.amount ?? remainingRefundable;
+    if (refundAmount > remainingRefundable) {
+      throw new BadRequestException(
+        `Refund amount £${refundAmount.toFixed(2)} exceeds remaining refundable balance of £${remainingRefundable.toFixed(2)}`
+      );
+    }
+    if (refundAmount <= 0) {
+      throw new BadRequestException("Refund amount must be greater than 0");
+    }
+
     const stripeRefund = await this.stripe.refunds.create({
       payment_intent: payment.stripePaymentIntentId,
-      amount: dto.amount ? Math.round(dto.amount * 100) : undefined,
-      reason: "requested_by_customer" as any,
+      amount: Math.round(refundAmount * 100),
+      reason: "requested_by_customer",
     });
 
     await db.insert(refunds).values({
       paymentId: payment.id,
       stripeRefundId: stripeRefund.id,
       amount: (stripeRefund.amount / 100).toFixed(2),
-      reason: dto.reason ?? undefined,
+      reason: dto.reason || null,
       status: stripeRefund.status ?? "succeeded",
-    } as any);
+    });
+
+    // Issue #4: Only mark as fully refunded if total refunds equal payment amount
+    const newTotalRefunded = totalRefunded + (stripeRefund.amount / 100);
+    const isFullRefund = newTotalRefunded >= paymentAmount;
+    const newStatus = isFullRefund ? "refunded" : "partially_refunded";
 
     await db
       .update(orders)
-      .set({ status: "refunded", updatedAt: new Date() })
+      .set({ status: newStatus, updatedAt: new Date() })
       .where(eq(orders.id, dto.orderId));
 
     await db.insert(orderStatusHistory).values({
       orderId: dto.orderId,
-      fromStatus: "paid",
-      toStatus: "refunded",
+      fromStatus: order.status,
+      toStatus: newStatus,
       changedBy: dto.changedBy || null,
-      note: dto.reason || "Refund processed",
+      note: dto.reason || (isFullRefund ? "Full refund processed" : `Partial refund of £${(stripeRefund.amount / 100).toFixed(2)}`),
     });
 
     return {
       refunded: true,
       refundId: stripeRefund.id,
       amount: (stripeRefund.amount / 100).toFixed(2),
+      isFullRefund,
+      remainingRefundable: (remainingRefundable - (stripeRefund.amount / 100)).toFixed(2),
     };
   }
 }
