@@ -23,6 +23,9 @@
       --grad-primary: #00f2fe;
       --grad-text: #ffffff;
 
+      --logo-text-fill: #ffffff;
+      --logo-icon-fill: #00f2fe;
+
       --font-heading: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
       --font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
 
@@ -43,18 +46,21 @@
       --bg-primary: #ffffff;
       --bg-secondary: #f0f7f9;
       --card-bg: #f0f7f9;
-      --card-border: rgba(0, 43, 73, 0.25);
+      --card-border: rgba(0, 43, 73, 0.7);
       --card-hover-border: #008b94;
-      --card-glow: rgba(0, 194, 203, 0.15);
+      --card-glow: rgba(0, 43, 73, 0.7);
       
       --text-main: #001e36;
       --text-sub: #1a3e5c;
       --text-muted: #3a6080;
 
-      --accent-cyan: #008b94;
-      --accent-cyan-bright: #001e36;
-      --grad-primary: #008b94;
-      --grad-text: #001e36;
+      --accent-cyan: #28c2c2;
+      --accent-cyan-bright: #002a54;
+      --grad-primary: #28c2c2;
+      --grad-text: #002a54;
+
+      --logo-text-fill: #002a54;
+      --logo-icon-fill: #28c2c2;
     }
 
     /* Resets - Non-Scrolling Single Page */
@@ -178,11 +184,6 @@
     .logo-svg {
       width: 34px;
       height: 34px;
-      transition: transform var(--transition-smooth);
-    }
-
-    .brand-logo:hover .logo-svg {
-      transform: rotate(90deg) scale(1.05);
     }
 
     .brand-name {

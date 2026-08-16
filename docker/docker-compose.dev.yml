@@ -157,15 +157,18 @@ services:
       - /app/apps/api/node_modules
       - /app/apps/admin/node_modules
       - /app/packages/types/node_modules
+      - /app/packages/types/dist
       - /app/packages/ui/node_modules
       - /app/packages/utils/node_modules
+      - /app/packages/utils/dist
       - /app/packages/config/node_modules
       - /app/packages/database/node_modules
+      - /app/packages/database/dist
       - /app/packages/email/node_modules
+      - /app/packages/email/dist
     # tmpfs for build artifacts — avoids Windows file locking (EBUSY)
     tmpfs:
       - /app/apps/web/.next
-      - /app/apps/api/dist
       - /app/apps/admin/.next
       - /app/.turbo
     command: pnpm dev --filter=@excelrx/web
@@ -216,18 +219,26 @@ services:
       - /app/apps/api/node_modules
       - /app/apps/admin/node_modules
       - /app/packages/types/node_modules
+      - /app/packages/types/dist
       - /app/packages/ui/node_modules
       - /app/packages/utils/node_modules
+      - /app/packages/utils/dist
       - /app/packages/config/node_modules
       - /app/packages/database/node_modules
+      - /app/packages/database/dist
       - /app/packages/email/node_modules
+      - /app/packages/email/dist
     # tmpfs for build artifacts — avoids Windows file locking (EBUSY)
     tmpfs:
       - /app/apps/web/.next
-      - /app/apps/api/dist
       - /app/apps/admin/.next
       - /app/.turbo
-    command: pnpm dev --filter=@excelrx/api
+    command: >
+      sh -c "pnpm --filter @excelrx/database build &&
+             pnpm --filter @excelrx/types build &&
+             pnpm --filter @excelrx/utils build &&
+             pnpm --filter @excelrx/email build &&
+             pnpm dev --filter=@excelrx/api"
     networks:
       - excelrx-internal
     depends_on:
@@ -246,39 +257,44 @@ services:
   # ==========================================================
 
   # Admin Panel (apps/admin) — Next.js on port 3001
-  # admin:
-  #   build:
-  #     context: ..
-  #     dockerfile: docker/Dockerfile.dev
-  #   container_name: excelrx-dev-admin
-  #   restart: unless-stopped
-  #   ports:
-  #     - "3001:3001"
-  #   env_file:
-  #     - ../.env.local
-  #   environment:
-  #     # ─── Docker DNS ──────────────────────────────────
-  #     DATABASE_URL: "postgresql://postgres:postgres@postgres:5432/excelrx"
-  #     API_URL: "http://api:4000/api/v1"                # server→api
-  #     # ─── Browser-facing ──────────────────────────────
-  #     NEXT_PUBLIC_API_URL: "http://localhost:8080/api"    # browser→nginx→api
-  #   volumes:
-  #     - ..:/app
-  #     - /app/node_modules
-  #     - /app/apps/admin/node_modules
-  #   # tmpfs for build artifacts — avoids Windows file locking (EBUSY)
-  #   tmpfs:
-  #     - /app/apps/admin/.next
-  #     - /app/.turbo
-  #   command: pnpm dev --filter=@excelrx/admin
-  #   networks:
-  #     - excelrx-frontend
-  #     - excelrx-internal
-  #   depends_on:
-  #     postgres:
-  #       condition: service_healthy
-  #   stdin_open: true
-  #   tty: true
+  admin:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.dev
+    container_name: excelrx-dev-admin
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    env_file:
+      - ../.env.local
+    environment:
+      DATABASE_URL: "postgresql://postgres:postgres@postgres:5432/excelrx"
+      API_URL: "http://api:4000/api/v1"
+      NEXT_PUBLIC_API_URL: "http://localhost:8080/api"
+    volumes:
+      - ..:/app
+      - /app/node_modules
+      - /app/apps/admin/node_modules
+      - /app/packages/types/node_modules
+      - /app/packages/types/dist
+      - /app/packages/utils/node_modules
+      - /app/packages/utils/dist
+      - /app/packages/database/node_modules
+      - /app/packages/database/dist
+      - /app/packages/email/node_modules
+      - /app/packages/email/dist
+    tmpfs:
+      - /app/apps/admin/.next
+      - /app/.turbo
+    command: pnpm dev --filter=@excelrx/admin
+    networks:
+      - excelrx-frontend
+      - excelrx-internal
+    depends_on:
+      postgres:
+        condition: service_healthy
+    stdin_open: true
+    tty: true
 
   # ==========================================================
   # Nginx Reverse Proxy (dev) — optional, for testing proxy
