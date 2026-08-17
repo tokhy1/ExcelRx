@@ -870,11 +870,9 @@ flowchart LR
 - [ ] **P0** — Consultations page (history, doctor feedback)
 - [ ] **P0** — Addresses management
 - [ ] **P0** — Account security page (sessions list/revoke, MFA enable/disable, recovery codes)
-- [ ] **P1** — Subscriptions (manage, pause/cancel)
 - [ ] **P1** — Medical history (read-only)
 - [ ] **P1** — Saved payment methods (Stripe Elements)
 - [ ] **P2** — Notification preferences
-- [ ] **P2** — Secure messaging
 
 ---
 
