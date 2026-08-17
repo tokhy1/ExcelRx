@@ -95,6 +95,10 @@ export class AdminService {
         })
         .returning({ id: sessions.id });
 
+      if (!session) {
+        throw new Error("Failed to create session");
+      }
+
       const familyId = require("node:crypto").randomUUID();
       const refresh = await generateOpaqueToken();
       const refreshExpiresAt = new Date();
