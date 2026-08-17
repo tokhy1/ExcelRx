@@ -127,11 +127,11 @@ export default async function ProductDetailPage({
                       </div>
                       <div className="text-right">
                         <p className="text-xl font-bold text-primary">
-                          &pound;{parseFloat(variant.price).toFixed(2)}
+                          &pound;{(() => { const val = parseFloat(variant.price); return isNaN(val) ? "0.00" : val.toFixed(2); })()}
                         </p>
                         {variant.compareAtPrice && (
                           <p className="text-sm text-text-muted line-through">
-                            &pound;{parseFloat(variant.compareAtPrice).toFixed(2)}
+                            &pound;{(() => { const val = parseFloat(variant.compareAtPrice); return isNaN(val) ? "0.00" : val.toFixed(2); })()}
                           </p>
                         )}
                       </div>

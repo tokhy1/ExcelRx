@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
+import { formatDate } from "@/lib/format";
 
 interface DashboardStats {
   ordersToday: number;
@@ -26,11 +27,12 @@ interface DashboardStats {
 export default function DashboardPage() {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     apiFetch<DashboardStats>("/admin/stats/dashboard")
       .then(setStats)
-      .catch(console.error)
+      .catch((err: unknown) => setError((err as Error).message || "Failed to load dashboard data"))
       .finally(() => setLoading(false));
   }, []);
 
@@ -43,12 +45,21 @@ export default function DashboardPage() {
       delivered: "bg-green-100 text-green-800",
       cancelled: "bg-red-100 text-red-800",
       refunded: "bg-gray-200 text-gray-800",
+      partially_refunded: "bg-amber-100 text-amber-800",
       payment_failed: "bg-red-100 text-red-800",
     };
     return map[status] || "bg-gray-100 text-gray-800";
   };
 
   if (loading) return <div className="flex items-center justify-center h-64"><div className="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin" /></div>;
+
+  if (error) return (
+    <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-center">
+      <p className="text-red-800 font-semibold mb-2">Failed to Load Dashboard</p>
+      <p className="text-red-600 text-sm mb-4">{error}</p>
+      <button onClick={() => window.location.reload()} className="px-4 py-2 bg-primary text-white text-sm rounded-lg hover:bg-primary-light transition-colors">Retry</button>
+    </div>
+  );
 
   return (
     <div>

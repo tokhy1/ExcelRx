@@ -101,9 +101,9 @@ function CheckoutContent() {
       } else {
         setIntent(data);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Checkout error:", err);
-      setError(err.message || "Failed to load checkout. Please try again.");
+      setError((err as Error).message || "Failed to load checkout. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -212,8 +212,8 @@ function CheckoutForm({
           `/checkout/success?orderId=${intent.orderId}&orderNumber=${intent.orderNumber}`,
         );
       }
-    } catch (err: any) {
-      setError(err.message || "An error occurred during checkout.");
+    } catch (err: unknown) {
+      setError((err as Error).message || "An error occurred during checkout.");
       setProcessing(false);
     }
   };

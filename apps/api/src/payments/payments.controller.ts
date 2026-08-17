@@ -97,8 +97,11 @@ export class PaymentsController {
     if (!signature) {
       return { received: false, error: "Missing stripe-signature header" };
     }
-    const rawBody = req.rawBody ?? Buffer.from(JSON.stringify(req.body));
-    return this.paymentsService.processWebhook(rawBody, signature);
+    // Issue #7: Reject if rawBody is missing — fallback to JSON.stringify breaks signature verification
+    if (!req.rawBody) {
+      return { received: false, error: "Missing raw body. Ensure NestJS has rawBody: true configured." };
+    }
+    return this.paymentsService.processWebhook(req.rawBody, signature);
   }
 
   @UseGuards(JwtAuthGuard)

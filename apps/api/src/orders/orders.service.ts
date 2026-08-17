@@ -12,23 +12,7 @@ import {
 } from "@excelrx/database";
 import { eq, desc, and, sql } from "drizzle-orm";
 
-const VALID_TRANSITIONS: Record<string, string[]> = {
-  pending: ["awaiting_review", "cancelled"],
-  awaiting_review: ["approved", "rejected"],
-  approved: ["payment_pending"],
-  payment_pending: ["paid", "cancelled", "payment_failed"],
-  payment_failed: ["payment_pending", "cancelled"],
-  paid: ["processing", "refunded"],
-  processing: ["dispensed", "refunded"],
-  dispensed: ["shipped"],
-  shipped: ["delivered"],
-  delivered: ["completed"],
-  completed: [],
-  cancelled: [],
-  rejected: [],
-  refunded: [],
-};
-
+import { VALID_ORDER_TRANSITIONS } from "@excelrx/utils";
 @Injectable()
 export class OrdersService {
   async getOrders(userId: string, query?: { status?: string; limit?: number; offset?: number }) {
@@ -134,30 +118,63 @@ export class OrdersService {
 
     if (!order) throw new NotFoundException("Order not found");
 
-    const allowed = VALID_TRANSITIONS[order.status];
+    const allowed = VALID_ORDER_TRANSITIONS[order.status];
     if (!allowed || !allowed.includes(dto.status)) {
       throw new BadRequestException(
         `Cannot transition from "${order.status}" to "${dto.status}". Allowed: ${allowed?.join(", ") || "none"}`,
       );
     }
 
-    await db
-      .update(orders)
-      .set({ status: dto.status, updatedAt: new Date() })
-      .where(eq(orders.id, orderId));
+    // Issue #26: Wrap status update + history insert in db.transaction
+    return db.transaction(async (tx) => {
+      await tx
+        .update(orders)
+        .set({ status: dto.status, updatedAt: new Date() })
+        .where(eq(orders.id, orderId));
 
-    await db.insert(orderStatusHistory).values({
-      orderId,
-      fromStatus: order.status,
-      toStatus: dto.status,
-      changedBy: dto.changedBy || null,
-      note: dto.note || null,
+      await tx.insert(orderStatusHistory).values({
+        orderId,
+        fromStatus: order.status,
+        toStatus: dto.status,
+        changedBy: dto.changedBy || null,
+        note: dto.note || null,
+      });
+
+      return { message: `Order status updated to "${dto.status}"`, status: dto.status };
     });
-
-    return { message: `Order status updated to "${dto.status}"`, status: dto.status };
   }
 
   getValidTransitions(status: string): string[] {
-    return VALID_TRANSITIONS[status] || [];
+    return VALID_ORDER_TRANSITIONS[status] || [];
+  }
+
+  async updateOrder(orderId: string, dto: any) {
+    const [order] = await db
+      .select({ id: orders.id, metadata: orders.metadata })
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .limit(1);
+
+    if (!order) throw new NotFoundException("Order not found");
+
+    const updateData: any = { updatedAt: new Date() };
+    if (dto.shippingAddress !== undefined) updateData.shippingAddress = dto.shippingAddress;
+    
+    // Handle metadata merge for admin notes and tracking
+    if (dto.metadata !== undefined) {
+      let currentMetadata = {};
+      try {
+        if (order.metadata) currentMetadata = JSON.parse(order.metadata);
+      } catch (e) {}
+      updateData.metadata = JSON.stringify({ ...currentMetadata, ...dto.metadata });
+    }
+
+    const [updated] = await db
+      .update(orders)
+      .set(updateData)
+      .where(eq(orders.id, orderId))
+      .returning();
+
+    return updated;
   }
 }

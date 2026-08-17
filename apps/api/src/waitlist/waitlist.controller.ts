@@ -44,8 +44,8 @@ export class WaitlistController {
      try {
        await this.waitlistService.confirmEmail(email, token);
        return { success: true, message: "Email verified successfully." };
-     } catch (err: any) {
-       return { success: false, message: err.message || "Verification failed." };
-     }
+      } catch (err: unknown) {
+        return { success: false, message: (err as Error).message || "Verification failed." };
+      }
   }
 }

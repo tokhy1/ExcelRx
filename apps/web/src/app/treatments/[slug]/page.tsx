@@ -1,6 +1,7 @@
 import { getCatalogTreatment } from "@/lib/api";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { VariantSelector } from "./variant-selector";
 
 export default async function TreatmentDetailPage({
   params,
@@ -14,6 +15,8 @@ export default async function TreatmentDetailPage({
   } catch {
     notFound();
   }
+
+  const productSlugs = treatment.products?.map((tp: any) => tp.product?.slug).filter(Boolean) || [];
 
   return (
     <div className="bg-surface-warm min-h-screen">
@@ -54,15 +57,7 @@ export default async function TreatmentDetailPage({
             </div>
           </div>
 
-          <Link
-            href={`/treatments/${slug}/consult`}
-            className="btn-primary text-base px-8 py-3.5 mb-3 inline-flex"
-          >
-            Start Free Online Consultation
-          </Link>
-          <p className="text-sm text-text-muted">
-            Free, confidential, and no obligation. Reviewed by UK-registered doctors.
-          </p>
+          <VariantSelector productSlugs={productSlugs} slug={slug} />
 
           {treatment.products && treatment.products.length > 0 && (
             <div className="mt-12">

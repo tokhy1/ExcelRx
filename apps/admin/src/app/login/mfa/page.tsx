@@ -1,31 +1,48 @@
 "use client";
 
-import { useState, FormEvent } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useState, FormEvent, Suspense, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { getApiUrl, fetchCsrfToken } from "@/lib/api-client";
 import { authActions } from "@/lib/auth-store";
 
-export default function MfaLoginPage() {
+export default function MfaLoginPageWrapper() {
+  return (
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><div className="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin" /></div>}>
+      <MfaLoginPage />
+    </Suspense>
+  );
+}
+
+function MfaLoginPage() {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [recoveryCode, setRecoveryCode] = useState("");
   const [useRecovery, setUseRecovery] = useState(false);
+  const [mfaToken, setMfaToken] = useState("");
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const mfaToken = searchParams.get("token") || "";
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  // Issue #20: Read MFA token from sessionStorage instead of URL
+  useEffect(() => {
+    const token = sessionStorage.getItem("mfaToken");
+    if (!token) {
+      // No token found, redirect back to login
+      router.push("/login");
+      return;
+    }
+    setMfaToken(token);
+  }, [router]);
+
+  async function executeLogin(codeToUse: string, recoveryToUse: string, isRecovery: boolean) {
     setError("");
     setLoading(true);
 
     try {
       const csrfToken = await fetchCsrfToken();
-      const endpoint = useRecovery ? "/auth/mfa/recovery" : "/auth/mfa/login-verify";
-      const body = useRecovery
-        ? { mfaToken, recoveryCode }
-        : { mfaToken, code };
+      const endpoint = isRecovery ? "/auth/mfa/recovery" : "/auth/mfa/login-verify";
+      const body = isRecovery
+        ? { mfaToken, recoveryCode: recoveryToUse }
+        : { mfaToken, code: codeToUse };
 
       const res = await fetch(`${getApiUrl()}${endpoint}`, {
         method: "POST",
@@ -43,12 +60,26 @@ export default function MfaLoginPage() {
       }
 
       const data = await res.json();
+      // Issue #20: Clear MFA token from sessionStorage after successful login
+      sessionStorage.removeItem("mfaToken");
       authActions.setSession(data.user, data.accessToken, csrfToken ?? undefined);
       router.push("/");
-    } catch (err: any) {
-      setError(err.message || "Verification failed");
-    } finally {
-      setLoading(false);
+    } catch (err: unknown) {
+      setError((err as Error).message || "Verification failed");
+      setLoading(false); // Only set to false on error, if success we are redirecting
+    }
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    executeLogin(code, recoveryCode, useRecovery);
+  }
+
+  function handleCodeChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const newCode = e.target.value;
+    setCode(newCode);
+    if (newCode.length === 6) {
+      executeLogin(newCode, recoveryCode, useRecovery);
     }
   }
 
@@ -86,7 +117,7 @@ export default function MfaLoginPage() {
                 <input
                   type="text"
                   value={code}
-                  onChange={(e) => setCode(e.target.value)}
+                  onChange={handleCodeChange}
                   required
                   className="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors text-center text-2xl tracking-widest"
                   placeholder="000000"
@@ -104,13 +135,21 @@ export default function MfaLoginPage() {
             </button>
           </form>
 
-          <div className="mt-4 text-center">
+          <div className="mt-6 flex flex-col items-center gap-3">
             <button
               type="button"
-              onClick={() => { setUseRecovery(!useRecovery); setError(""); }}
+              onClick={() => { setUseRecovery(!useRecovery); setError(""); setCode(""); }}
               className="text-sm text-primary hover:underline"
             >
               {useRecovery ? "Use authentication code instead" : "Use a recovery code"}
+            </button>
+            
+            <button
+              type="button"
+              onClick={() => router.push("/login")}
+              className="text-sm text-text-muted hover:text-text-primary"
+            >
+              Back to login
             </button>
           </div>
         </div>

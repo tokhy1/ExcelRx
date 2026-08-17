@@ -94,7 +94,7 @@ export default async function ProductsPage({
                     </h3>
                     {product.minPrice && (
                       <p className="text-lg font-bold text-primary">
-                        From &pound;{parseFloat(product.minPrice).toFixed(2)}
+                        From &pound;{(() => { const val = parseFloat(product.minPrice); return isNaN(val) ? "0.00" : val.toFixed(2); })()}
                       </p>
                     )}
                   </div>

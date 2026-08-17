@@ -3,9 +3,16 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api-client";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { useAuth } from "@/lib/auth-store";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { formatCurrency } from "@/lib/order.util";
 
 const ALL_ROLES = ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support", "User"];
+
+interface OrderItem {
+  id: string; orderNumber: string; total: string; currency: string; status: string; createdAt: string;
+}
 
 export default function UserDetailPage() {
   const params = useParams<{ id: string }>();
@@ -13,20 +20,36 @@ export default function UserDetailPage() {
   const { user: currentUser } = useAuth();
   const [userData, setUserData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<{ text: string; type: "success" | "error" }>({ text: "", type: "success" });
   const [editing, setEditing] = useState(false);
   const [newStatus, setNewStatus] = useState("");
   const [newRoles, setNewRoles] = useState<string[]>([]);
+  const [notes, setNotes] = useState("");
+  const [confirmRoleChange, setConfirmRoleChange] = useState(false);
+  const [confirmMfaDisable, setConfirmMfaDisable] = useState(false);
+  const [orders, setOrders] = useState<OrderItem[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(true);
   const isSuperAdmin = currentUser?.roles?.includes("SuperAdmin") ?? false;
 
   const fetchUser = () => {
     apiFetch(`/admin/users/${params.id}`)
-      .then(setUserData)
-      .catch(console.error)
+      .then((data: any) => {
+        setUserData(data);
+        setNotes(data.metadata?.internalNotes || "");
+      })
+      .catch((err: unknown) => setMessage({ text: (err as Error).message || "Failed to load user", type: "error" }))
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { fetchUser(); }, [params.id]);
+  const fetchOrders = () => {
+    setOrdersLoading(true);
+    apiFetch<{ items: OrderItem[] }>(`/admin/orders?userId=${params.id}&limit=10`)
+      .then((d) => setOrders(d.items || []))
+      .catch(() => setOrders([]))
+      .finally(() => setOrdersLoading(false));
+  };
+
+  useEffect(() => { fetchUser(); fetchOrders(); }, [params.id]);
 
   useEffect(() => {
     if (userData) {
@@ -34,6 +57,24 @@ export default function UserDetailPage() {
       setNewRoles(userData.roles || []);
     }
   }, [userData]);
+
+  useEffect(() => {
+    const hasUnsavedChanges = editing && (
+      newStatus !== userData?.status ||
+      JSON.stringify(newRoles) !== JSON.stringify(userData?.roles || []) ||
+      notes !== (userData?.metadata?.internalNotes || "")
+    );
+
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (hasUnsavedChanges) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [editing, newStatus, newRoles, notes, userData]);
 
   const canEditRoles = () => {
     if (isSuperAdmin) return true;
@@ -43,18 +84,66 @@ export default function UserDetailPage() {
 
   const availableRoles = isSuperAdmin ? ALL_ROLES : ALL_ROLES.filter((r) => r !== "SuperAdmin");
 
-  async function saveUser() {
-    setMessage("");
+  function handleCancel() {
+    setEditing(false);
+    setNewStatus(userData.status);
+    setNewRoles(userData.roles || []);
+    setNotes(userData.metadata?.internalNotes || "");
+  }
+
+  function handleSaveClick() {
+    if (!editing) {
+      setEditing(true);
+      return;
+    }
+    const rolesChanged =
+      newRoles.length !== (userData.roles?.length || 0) ||
+      newRoles.some((r) => !userData.roles?.includes(r));
+    if (rolesChanged) {
+      setConfirmRoleChange(true);
+    } else {
+      executeSave();
+    }
+  }
+
+  async function executeSave() {
+    setConfirmRoleChange(false);
+    setMessage({ text: "", type: "success" });
     try {
+      const currentMetadata = userData.metadata || {};
+      const updatedMetadata = { ...currentMetadata, internalNotes: notes };
       const updated = await apiFetch(`/admin/users/${params.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ status: newStatus, roles: newRoles }),
+        body: JSON.stringify({ status: newStatus, roles: newRoles, metadata: updatedMetadata }),
       });
       setUserData(updated);
       setEditing(false);
-      setMessage("User updated successfully");
-    } catch (err: any) {
-      setMessage(err.message || "Failed to update user");
+      setMessage({ text: "User updated successfully", type: "success" });
+    } catch (err: unknown) {
+      setMessage({ text: (err as Error).message || "Failed to update user", type: "error" });
+    }
+  }
+
+  async function resetPassword() {
+    try {
+      await apiFetch(`/admin/users/${params.id}/reset-password`, { method: "POST" });
+      setMessage({ text: "Password reset email sent", type: "success" });
+    } catch (err: unknown) {
+      setMessage({ text: (err as Error).message || "Failed to reset password", type: "error" });
+    }
+  }
+
+  async function disableMfa() {
+    setConfirmMfaDisable(false);
+    try {
+      const updated = await apiFetch(`/admin/users/${params.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ mfaEnabled: false }),
+      });
+      setUserData(updated);
+      setMessage({ text: "MFA disabled for this user", type: "success" });
+    } catch (err: unknown) {
+      setMessage({ text: (err as Error).message || "Failed to disable MFA", type: "error" });
     }
   }
 
@@ -63,24 +152,44 @@ export default function UserDetailPage() {
 
   return (
     <div>
+      <ConfirmDialog
+        open={confirmRoleChange}
+        title="Confirm Role Change"
+        message="Are you sure you want to change this user's roles? This may grant or revoke significant access privileges."
+        variant="warning"
+        confirmLabel="Confirm Change"
+        onConfirm={executeSave}
+        onCancel={() => { setConfirmRoleChange(false); setEditing(false); setNewRoles(userData.roles || []); }}
+      />
+      <ConfirmDialog
+        open={confirmMfaDisable}
+        title="Disable MFA"
+        message="Are you sure you want to disable Multi-Factor Authentication for this user? This will reduce their account security."
+        variant="warning"
+        confirmLabel="Disable MFA"
+        onConfirm={disableMfa}
+        onCancel={() => setConfirmMfaDisable(false)}
+      />
       <button onClick={() => router.back()} className="text-sm text-primary hover:underline mb-4 inline-block">&larr; Back to Users</button>
       <h2 className="text-2xl font-bold text-text-primary mb-1">{userData.firstName} {userData.lastName}</h2>
       <p className="text-sm text-text-muted mb-6">{userData.email}</p>
 
-      {message && (
-        <div className={`px-4 py-3 rounded-lg text-sm mb-4 ${message.includes("Failed") ? "bg-red-50 text-error" : "bg-green-50 text-success"}`}>{message}</div>
+      {message.text && (
+        <div className={`px-4 py-3 rounded-lg text-sm mb-4 ${message.type === "error" ? "bg-red-50 text-error" : "bg-green-50 text-success"}`}>{message.text}</div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white rounded-xl shadow-card p-5">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-base font-semibold">Profile</h3>
-            <button
-              onClick={() => editing ? saveUser() : setEditing(true)}
-              className="px-3 py-1.5 text-sm border border-primary text-primary rounded-lg hover:bg-primary/5 transition-colors"
-            >
-              {editing ? "Save" : "Edit"}
-            </button>
+            <div className="flex gap-2">
+              {editing && (
+                <button onClick={handleCancel} className="px-3 py-1.5 text-sm border border-gray-200 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors">Cancel</button>
+              )}
+              <button onClick={handleSaveClick} className="px-3 py-1.5 text-sm border border-primary text-primary rounded-lg hover:bg-primary/5 transition-colors">
+                {editing ? "Save" : "Edit"}
+              </button>
+            </div>
           </div>
           <div className="space-y-3 text-sm">
             <div className="grid grid-cols-3 gap-2">
@@ -102,7 +211,7 @@ export default function UserDetailPage() {
               {editing ? (
                 <div className="col-span-2 space-y-1">
                   {!canEditRoles() && (
-                    <p className="text-xs text-warning mb-2">⚠ Only SuperAdmin can modify roles for SuperAdmin users</p>
+                    <p className="text-xs text-warning mb-2">Only SuperAdmin can modify roles for SuperAdmin users</p>
                   )}
                   {availableRoles.map((r) => (
                     <label key={r} className="flex items-center gap-2">
@@ -128,8 +237,19 @@ export default function UserDetailPage() {
             <div className="grid grid-cols-3 gap-2"><span className="text-text-muted">Phone</span><span>{userData.phone || "—"}</span></div>
             <div className="grid grid-cols-3 gap-2"><span className="text-text-muted">DOB</span><span>{userData.dateOfBirth ? new Date(userData.dateOfBirth).toLocaleDateString("en-GB") : "—"}</span></div>
             <div className="grid grid-cols-3 gap-2"><span className="text-text-muted">Email Verified</span><span>{userData.emailVerified ? <span className="text-success">Yes</span> : <span className="text-warning">No</span>}</span></div>
-            <div className="grid grid-cols-3 gap-2"><span className="text-text-muted">MFA</span><span>{userData.mfaEnabled ? <span className="text-success">Enabled</span> : "Disabled"}</span></div>
+            <div className="grid grid-cols-3 gap-2">
+              <span className="text-text-muted">MFA</span>
+              <span className="flex items-center gap-2">
+                {userData.mfaEnabled ? <span className="text-success">Enabled</span> : "Disabled"}
+                {userData.mfaEnabled && (
+                  <button onClick={() => setConfirmMfaDisable(true)} className="text-error text-xs hover:underline">Disable</button>
+                )}
+              </span>
+            </div>
             <div className="grid grid-cols-3 gap-2"><span className="text-text-muted">Joined</span><span>{userData.createdAt ? new Date(userData.createdAt).toLocaleDateString("en-GB") : "—"}</span></div>
+          </div>
+          <div className="mt-4 pt-4 border-t border-gray-100">
+            <button onClick={resetPassword} className="px-3 py-1.5 text-sm border border-warning text-warning rounded-lg hover:bg-warning/5 transition-colors">Reset Password</button>
           </div>
         </div>
 
@@ -150,6 +270,92 @@ export default function UserDetailPage() {
             </div>
           </div>
         )}
+
+        <div className="bg-white rounded-xl shadow-card p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-base font-semibold">Internal Notes</h3>
+          </div>
+          {editing ? (
+            <textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Add internal notes about this user..."
+              rows={4}
+              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
+            />
+          ) : (
+            <p className="text-sm text-text-secondary whitespace-pre-wrap">{notes || <span className="text-text-muted italic">No internal notes</span>}</p>
+          )}
+        </div>
+
+        <div className="bg-white rounded-xl shadow-card p-5 lg:col-span-2">
+          <h3 className="text-base font-semibold mb-3">Order History</h3>
+          {ordersLoading ? (
+            <p className="text-sm text-text-muted">Loading...</p>
+          ) : orders.length > 0 ? (
+            <div className="overflow-x-auto text-sm">
+              <table className="w-full">
+                <thead className="text-text-muted text-xs uppercase bg-gray-50">
+                  <tr>
+                    <th className="text-left py-2 px-3">Order #</th>
+                    <th className="text-left py-2 px-3">Total</th>
+                    <th className="text-left py-2 px-3">Status</th>
+                    <th className="text-left py-2 px-3">Date</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50">
+                  {orders.map((o) => (
+                    <tr key={o.id} className="hover:bg-gray-50">
+                      <td className="py-2 px-3"><a href={`/orders/${o.id}`} className="text-primary hover:underline font-mono text-xs">{o.orderNumber}</a></td>
+                      <td className="py-2 px-3 font-medium">{formatCurrency(o.total, o.currency)}</td>
+                      <td className="py-2 px-3"><span className="px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">{o.status}</span></td>
+                      <td className="py-2 px-3 text-text-muted text-xs">{new Date(o.createdAt).toLocaleDateString("en-GB")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-sm text-text-muted">No orders found</p>
+          )}
+        </div>
+
+        <div className="bg-white rounded-xl shadow-card p-5 lg:col-span-2">
+          <h3 className="text-base font-semibold mb-3">Consultation History</h3>
+          {userData.consultations?.length > 0 ? (
+            <div className="overflow-x-auto text-sm">
+              <table className="w-full">
+                <thead className="text-text-muted text-xs uppercase bg-gray-50">
+                  <tr>
+                    <th className="text-left py-2 px-3">Date</th>
+                    <th className="text-left py-2 px-3">Doctor</th>
+                    <th className="text-left py-2 px-3">Status</th>
+                    <th className="text-right py-2 px-3">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50">
+                  {userData.consultations.map((cons: any) => (
+                    <tr key={cons.id} className="hover:bg-gray-50">
+                      <td className="py-2 px-3 text-text-secondary">{new Date(cons.createdAt).toLocaleDateString("en-GB")}</td>
+                      <td className="py-2 px-3">{cons.doctorId ? "Assigned" : "Unassigned"}</td>
+                      <td className="py-2 px-3">
+                        <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                          cons.status === "completed" ? "bg-green-100 text-green-800" :
+                          cons.status === "rejected" ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-800"
+                        }`}>{cons.status}</span>
+                      </td>
+                      <td className="py-2 px-3 text-right">
+                        <a href={`/consultations/${cons.id}`} className="text-primary hover:underline text-xs">View</a>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-sm text-text-muted">No consultations found</p>
+          )}
+        </div>
 
         <div className="bg-white rounded-xl shadow-card p-5 lg:col-span-2">
           <h3 className="text-base font-semibold mb-3">Recent Audit Logs</h3>

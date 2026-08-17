@@ -46,3 +46,9 @@ docker/docker/data/
 session-*
 .pnpm-store
 PHASE3-FIX-PLAN.md
+
+# Phase 3
+Phase3-*
+
+# Test
+/.playwright-mcp

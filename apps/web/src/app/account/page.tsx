@@ -315,8 +315,8 @@ function MfaSection() {
       const match = url.match(/secret=([^&]+)/);
       setSecret(match?.[1] ? decodeURIComponent(match[1]) : "");
       setStatus("setup");
-    } catch (err: any) {
-      setError(err.message || "Failed to setup MFA.");
+    } catch (err: unknown) {
+      setError((err as Error).message || "Failed to setup MFA.");
     }
   };
 
@@ -337,8 +337,8 @@ function MfaSection() {
       setTotpCode("");
       await refreshUser();
       setRemainingCodes(10);
-    } catch (err: any) {
-      setError(err.message || "Invalid TOTP code.");
+    } catch (err: unknown) {
+      setError((err as Error).message || "Invalid TOTP code.");
     }
   };
 
@@ -356,8 +356,8 @@ function MfaSection() {
       setRecoveryCodes([]);
       setRemainingCodes(null);
       await refreshUser();
-    } catch (err: any) {
-      setError(err.message || "Failed to disable MFA.");
+    } catch (err: unknown) {
+      setError((err as Error).message || "Failed to disable MFA.");
     }
   };
 
@@ -376,8 +376,8 @@ function MfaSection() {
       setRegenerateCode("");
       setStatus("idle");
       setRemainingCodes(10);
-    } catch (err: any) {
-      setError(err.message || "Failed to regenerate recovery codes.");
+    } catch (err: unknown) {
+      setError((err as Error).message || "Failed to regenerate recovery codes.");
     }
   };
 

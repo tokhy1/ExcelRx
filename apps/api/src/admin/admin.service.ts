@@ -34,13 +34,114 @@ import {
   blogPostTags,
   questionnaireTemplates,
   questionnaireQuestions,
+  reviews,
+  supportTickets,
+  settings,
+  sessions,
+  refreshTokens,
 } from "@excelrx/database";
-import { eq, and, desc, asc, sql, ilike, or, inArray, count, isNull, gte } from "drizzle-orm";
+import { eq, and, desc, asc, sql, ilike, or, inArray, count, isNull, gte, ne } from "drizzle-orm";
 import * as argon2 from "argon2";
 import { JwtPayload } from "../common/decorators/current-user.decorator";
+import { generateOpaqueToken } from "@excelrx/utils";
+import { loadRoleNames } from "../auth/services/auth.utils";
+import { AUDIT_ACTIONS } from "@excelrx/database";
+import { AuditService } from "../audit/audit.module";
+import { JwtService } from "@nestjs/jwt";
 
 @Injectable()
 export class AdminService {
+  private readonly jwtService: JwtService;
+  private readonly auditService: AuditService;
+
+  constructor(jwtService?: JwtService, auditService?: AuditService) {
+    this.jwtService = jwtService || new JwtService();
+    this.auditService = auditService || { log: async () => {} } as any;
+  }
+
+  async impersonateUser(targetUserId: string, currentUser: JwtPayload) {
+    if (!currentUser.roles.includes("SuperAdmin")) {
+      throw new ForbiddenException("Only SuperAdmin can impersonate users");
+    }
+
+    const [targetUser] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, targetUserId))
+      .limit(1);
+
+    if (!targetUser) throw new NotFoundException("User not found");
+    if (targetUser.status !== "active") throw new BadRequestException("Cannot impersonate an inactive user");
+
+    await db.transaction(async (tx) => {
+      await tx
+        .update(refreshTokens)
+        .set({ revokedAt: new Date() })
+        .where(and(eq(refreshTokens.userId, currentUser.sub), isNull(refreshTokens.revokedAt)));
+      await tx
+        .delete(sessions)
+        .where(eq(sessions.userId, currentUser.sub));
+
+      const sessionExpiresAt = new Date();
+      sessionExpiresAt.setDate(sessionExpiresAt.getDate() + 7);
+
+      const [session] = await tx
+        .insert(sessions)
+        .values({
+          userId: targetUser.id,
+          expiresAt: sessionExpiresAt,
+          ipAddress: null,
+          userAgent: null,
+        })
+        .returning({ id: sessions.id });
+
+      const familyId = require("node:crypto").randomUUID();
+      const refresh = await generateOpaqueToken();
+      const refreshExpiresAt = new Date();
+      refreshExpiresAt.setDate(refreshExpiresAt.getDate() + 7);
+
+      await tx.insert(refreshTokens).values({
+        userId: targetUser.id,
+        sessionId: session.id,
+        tokenLookupHash: refresh.lookupHash,
+        tokenHash: refresh.argonHash,
+        familyId,
+        expiresAt: refreshExpiresAt,
+      });
+
+      const roleNames = await loadRoleNames(tx, targetUser.id);
+      const accessToken = this.jwtService.sign(
+        {
+          sub: targetUser.id,
+          email: targetUser.email,
+          roles: roleNames,
+          tokenVersion: targetUser.tokenVersion,
+          sessId: session.id,
+        },
+        { expiresIn: 900 },
+      );
+
+      await this.auditService.log({
+        actorId: currentUser.sub,
+        action: AUDIT_ACTIONS.USER_LOGGED_IN,
+        entityType: "auth",
+        entityId: targetUser.id,
+        newData: { impersonatedBy: currentUser.sub, impersonatedAs: targetUser.email },
+      });
+    });
+
+    return { accessToken: "" as string, refreshToken: "" as string };
+  }
+
+  async getBadges() {
+    const [waitlistCount] = await db.select({ count: count() }).from(waitlistEmails).where(eq(waitlistEmails.status, "pending"));
+    const [ticketsCount] = await db.select({ count: count() }).from(supportTickets).where(eq(supportTickets.status, "open"));
+    
+    return {
+      waitlist: Number(waitlistCount?.count || 0),
+      supportTickets: Number(ticketsCount?.count || 0),
+    };
+  }
   async getDashboardStats() {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -447,6 +548,17 @@ export class AdminService {
     }
 
     if (dto.status) {
+      // Issue #27: Prevent admin from suspending SuperAdmin
+      const targetRolesForStatus = await db
+        .select({ roleName: roles.name })
+        .from(userRoles)
+        .innerJoin(roles, eq(userRoles.roleId, roles.id))
+        .where(eq(userRoles.userId, userId));
+
+      if (targetRolesForStatus.some((r) => r.roleName === "SuperAdmin") && !currentUser.roles.includes("SuperAdmin")) {
+        throw new ForbiddenException("Only SuperAdmin can change a SuperAdmin user's status");
+      }
+
       await db
         .update(users)
         .set({ status: dto.status, updatedAt: new Date() })
@@ -738,6 +850,7 @@ export class AdminService {
     if (dto.isPrescriptionOnly !== undefined) updateData.isPrescriptionOnly = dto.isPrescriptionOnly;
     if (dto.categoryId !== undefined) updateData.categoryId = dto.categoryId;
     if (dto.status !== undefined) updateData.status = dto.status;
+    if (dto.metadata !== undefined) updateData.metadata = typeof dto.metadata === "object" ? JSON.stringify(dto.metadata) : dto.metadata;
 
     const [updated] = await db
       .update(products)
@@ -810,7 +923,22 @@ export class AdminService {
   }
 
   async listCategories() {
-    return db.select().from(categories).orderBy(asc(categories.orderIndex), asc(categories.name));
+    const cats = await db.select().from(categories).orderBy(asc(categories.orderIndex), asc(categories.name));
+    const counts = await db
+      .select({ categoryId: products.categoryId, count: count() })
+      .from(products)
+      .where(isNull(products.deletedAt))
+      .groupBy(products.categoryId);
+
+    const countMap = new Map<string, number>();
+    for (const c of counts) {
+      if (c.categoryId) countMap.set(c.categoryId, Number(c.count));
+    }
+
+    return cats.map((cat) => ({
+      ...cat,
+      productCount: countMap.get(cat.id) || 0,
+    }));
   }
 
   async createCategory(dto: { name: string; slug: string; parentId?: string; orderIndex?: number }) {
@@ -1063,8 +1191,79 @@ export class AdminService {
     return [header, ...rows].join("\n");
   }
 
-  async listSupportTickets(_params: { limit?: number; offset?: number; status?: string }) {
-    return { items: [], total: 0 };
+  async listSupportTickets(params: { limit?: number; offset?: number; status?: string; priority?: string }) {
+    const conditions: any[] = [];
+    if (params.status) conditions.push(eq(supportTickets.status, params.status));
+    if (params.priority) conditions.push(eq(supportTickets.priority, params.priority));
+
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+    const [countResult] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(supportTickets)
+      .where(whereClause);
+
+    const items = await db
+      .select({
+        id: supportTickets.id,
+        userId: supportTickets.userId,
+        subject: supportTickets.subject,
+        message: supportTickets.message,
+        status: supportTickets.status,
+        priority: supportTickets.priority,
+        createdAt: supportTickets.createdAt,
+        updatedAt: supportTickets.updatedAt,
+        userEmail: users.email,
+        userFirstName: users.firstName,
+        userLastName: users.lastName,
+      })
+      .from(supportTickets)
+      .leftJoin(users, eq(supportTickets.userId, users.id))
+      .where(whereClause)
+      .orderBy(desc(supportTickets.createdAt))
+      .limit(params.limit || 20)
+      .offset(params.offset || 0);
+
+    return { items, total: Number(countResult?.count ?? 0) };
+  }
+
+  async getSupportTicket(ticketId: string) {
+    const [ticket] = await db
+      .select({
+        id: supportTickets.id,
+        userId: supportTickets.userId,
+        subject: supportTickets.subject,
+        message: supportTickets.message,
+        status: supportTickets.status,
+        priority: supportTickets.priority,
+        createdAt: supportTickets.createdAt,
+        updatedAt: supportTickets.updatedAt,
+        userEmail: users.email,
+        userFirstName: users.firstName,
+        userLastName: users.lastName,
+      })
+      .from(supportTickets)
+      .leftJoin(users, eq(supportTickets.userId, users.id))
+      .where(eq(supportTickets.id, ticketId))
+      .limit(1);
+
+    if (!ticket) throw new NotFoundException("Support ticket not found");
+    return ticket;
+  }
+
+  async updateSupportTicket(ticketId: string, dto: { status?: string; priority?: string }) {
+    const updateData: Record<string, unknown> = { updatedAt: new Date() };
+    if (dto.status) updateData.status = dto.status;
+    if (dto.priority) updateData.priority = dto.priority;
+
+    const [updated] = await db
+      .update(supportTickets)
+      .set(updateData)
+      .where(eq(supportTickets.id, ticketId))
+      .returning();
+
+    if (!updated) throw new NotFoundException("Support ticket not found");
+    return updated;
   }
 
   async getHealth() {
@@ -1093,12 +1292,92 @@ export class AdminService {
     };
   }
 
-  async listReviews(_params: { limit?: number; offset?: number; status?: string }) {
-    return { items: [], total: 0 };
+  async listReviews(params: { limit?: number; offset?: number; status?: string }) {
+    const conditions: any[] = [];
+    if (params.status) conditions.push(eq(reviews.status, params.status));
+
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+    const [countResult] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(reviews)
+      .where(whereClause);
+
+    const items = await db
+      .select({
+        id: reviews.id,
+        userId: reviews.userId,
+        productId: reviews.productId,
+        rating: reviews.rating,
+        title: reviews.title,
+        body: reviews.body,
+        isVerified: reviews.isVerified,
+        status: reviews.status,
+        createdAt: reviews.createdAt,
+        updatedAt: reviews.updatedAt,
+        userEmail: users.email,
+        userFirstName: users.firstName,
+        userLastName: users.lastName,
+        productName: products.name,
+      })
+      .from(reviews)
+      .leftJoin(users, eq(reviews.userId, users.id))
+      .leftJoin(products, eq(reviews.productId, products.id))
+      .where(whereClause)
+      .orderBy(desc(reviews.createdAt))
+      .limit(params.limit || 20)
+      .offset(params.offset || 0);
+
+    return { items, total: Number(countResult?.count ?? 0) };
   }
 
-  async moderateReview(_reviewId: string, _dto: { status: string }) {
-    throw new NotFoundException("Reviews module not yet available");
+  async moderateReview(reviewId: string, dto: { status: string }) {
+    const [updated] = await db
+      .update(reviews)
+      .set({ status: dto.status, updatedAt: new Date() })
+      .where(eq(reviews.id, reviewId))
+      .returning();
+
+    if (!updated) throw new NotFoundException("Review not found");
+    return updated;
+  }
+
+  // Settings management for configurable values (e.g., VAT rate)
+  async getSettings() {
+    const items = await db.select().from(settings).orderBy(asc(settings.key));
+    return items;
+  }
+
+  async getSetting(key: string) {
+    const [item] = await db
+      .select()
+      .from(settings)
+      .where(eq(settings.key, key))
+      .limit(1);
+    return item || null;
+  }
+
+  async upsertSetting(key: string, value: any) {
+    const [existing] = await db
+      .select({ id: settings.id })
+      .from(settings)
+      .where(eq(settings.key, key))
+      .limit(1);
+
+    if (existing) {
+      const [updated] = await db
+        .update(settings)
+        .set({ value: JSON.stringify(value), updatedAt: new Date() })
+        .where(eq(settings.key, key))
+        .returning();
+      return updated;
+    } else {
+      const [inserted] = await db
+        .insert(settings)
+        .values({ key, value: JSON.stringify(value) })
+        .returning();
+      return inserted;
+    }
   }
 
   async listCmsPages(params: { limit?: number; offset?: number }) {
@@ -1262,7 +1541,24 @@ export class AdminService {
     if (dto.status === "published") updateData.publishedAt = new Date();
     const [updated] = await db.update(blogPosts).set(updateData).where(eq(blogPosts.id, postId)).returning();
     if (!updated) throw new NotFoundException("Blog post not found");
-    return updated;
+
+    if (Array.isArray(dto.tags)) {
+      await db.delete(blogPostTags).where(eq(blogPostTags.postId, postId));
+      for (const tagName of dto.tags) {
+        if (!tagName || typeof tagName !== "string") continue;
+        const slug = tagName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        const [tag] = await db
+          .insert(blogTags)
+          .values({ name: tagName, slug })
+          .onConflictDoUpdate({ target: blogTags.slug, set: { name: tagName } })
+          .returning();
+        if (tag) {
+          await db.insert(blogPostTags).values({ postId, tagId: tag.id }).onConflictDoNothing();
+        }
+      }
+    }
+
+    return this.getBlogPost(postId);
   }
 
   async deleteBlogPost(postId: string) {

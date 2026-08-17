@@ -85,8 +85,8 @@ function ConsultContent() {
         setError("No questionnaire template found for this treatment.");
         setStep("start");
       }
-    } catch (err: any) {
-      setError(err.message || "Failed to load questionnaire");
+    } catch (err: unknown) {
+      setError((err as Error).message || "Failed to load questionnaire");
       setStep("start");
     }
   };
@@ -106,8 +106,8 @@ function ConsultContent() {
       setConsultationId(cons.id);
       setStep("questionnaire");
       router.replace(`/treatments/${slug}/consult?consultationId=${cons.id}`, { scroll: false });
-    } catch (err: any) {
-      setError(err.message || "Failed to start consultation");
+    } catch (err: unknown) {
+      setError((err as Error).message || "Failed to start consultation");
     } finally {
       setSubmitting(false);
     }
@@ -140,8 +140,8 @@ function ConsultContent() {
       });
       setResult(data);
       setStep("complete");
-    } catch (err: any) {
-      setError(err.message || "Failed to submit answers");
+    } catch (err: unknown) {
+      setError((err as Error).message || "Failed to submit answers");
     } finally {
       setSubmitting(false);
     }

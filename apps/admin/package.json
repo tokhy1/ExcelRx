@@ -16,6 +16,7 @@
     "@excelrx/ui": "workspace:*",
     "@excelrx/utils": "workspace:*",
     "dotenv": "^16.4.5",
+    "html5-qrcode": "^2.3.8",
     "marked": "^18.0.9",
     "next": "^15.3.1",
     "react": "^19.0.0",

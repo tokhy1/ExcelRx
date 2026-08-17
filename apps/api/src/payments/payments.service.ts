@@ -24,7 +24,7 @@ import { StorageService } from "../storage/storage.service";
 import { EmailService } from "../email/email.service";
 
 const VAT_RATE_PRESCRIPTION = 0;
-const VAT_RATE_OTC = 20;
+const VAT_RATE_OTC = 5;
 
 @Injectable()
 export class PaymentsService {
@@ -321,12 +321,20 @@ export class PaymentsService {
       .where(and(eq(coupons.code, code.toUpperCase()), eq(coupons.isActive, 1)))
       .limit(1);
 
-    if (!coupon) return 0;
-    if (coupon.expiresAt && new Date(coupon.expiresAt) < new Date()) return 0;
-    if (coupon.maxUses != null && coupon.currentUses >= coupon.maxUses) return 0;
+    if (!coupon) {
+      throw new BadRequestException("Invalid coupon code");
+    }
+    if (coupon.expiresAt && new Date(coupon.expiresAt) < new Date()) {
+      throw new BadRequestException("Coupon has expired");
+    }
+    if (coupon.maxUses != null && coupon.currentUses >= coupon.maxUses) {
+      throw new BadRequestException("Coupon usage limit reached");
+    }
 
     const minOrder = Number(coupon.minOrder);
-    if (subtotal < minOrder) return 0;
+    if (subtotal < minOrder) {
+      throw new BadRequestException(`Minimum order amount of £${minOrder.toFixed(2)} required`);
+    }
 
     const [existing] = await db
       .select({ id: couponUsage.id })
@@ -334,10 +342,11 @@ export class PaymentsService {
       .where(and(eq(couponUsage.couponId, coupon.id), eq(couponUsage.userId, userId)))
       .limit(1);
 
-    if (existing) return 0;
+    if (existing) {
+      throw new BadRequestException("You have already used this coupon");
+    }
 
     if (coupon.type === "percentage") {
-      // Issue #2: Fix operator precedence — value is the percentage (e.g., 10 for 10%)
       return Math.round(subtotal * (Number(coupon.value) / 100) * 100) / 100;
     }
     if (coupon.type === "fixed_amount") {
@@ -396,9 +405,9 @@ export class PaymentsService {
     let event: Stripe.Event;
     try {
       event = this.stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
-    } catch (err: any) {
-      this.logger.error(`Webhook signature verification failed: ${err.message}`);
-      throw new BadRequestException(`Webhook Error: ${err.message}`);
+    } catch (err: unknown) {
+      this.logger.error(`Webhook signature verification failed: ${(err as Error).message}`);
+      throw new BadRequestException(`Webhook Error: ${(err as Error).message}`);
     }
 
     // Issue #3: Use INSERT ON CONFLICT for atomic idempotency (no race condition)
@@ -502,8 +511,8 @@ export class PaymentsService {
           this.logger.warn(`Insufficient stock for variant ${item.variantId}, requested ${item.quantity}`);
         }
       }
-    } catch (err: any) {
-      this.logger.error(`Failed to decrement inventory for order ${orderId}: ${err.message}`);
+    } catch (err: unknown) {
+      this.logger.error(`Failed to decrement inventory for order ${orderId}: ${(err as Error).message}`);
     }
   }
 
@@ -580,8 +589,8 @@ export class PaymentsService {
       );
 
       this.logger.log(`Order confirmation email sent for order ${orderId} to ${user.email}`);
-    } catch (err: any) {
-      this.logger.error(`Failed to send order confirmation email for order ${orderId}: ${err.message}`);
+    } catch (err: unknown) {
+      this.logger.error(`Failed to send order confirmation email for order ${orderId}: ${(err as Error).message}`);
     }
   }
 
@@ -717,8 +726,8 @@ export class PaymentsService {
       });
 
       this.logger.log(`Invoice generated for order ${orderId}: ${invoiceNumber}`);
-    } catch (err: any) {
-      this.logger.error(`Failed to auto-generate invoice for order ${orderId}: ${err.message}`);
+    } catch (err: unknown) {
+      this.logger.error(`Failed to auto-generate invoice for order ${orderId}: ${(err as Error).message}`);
     }
   }
 

@@ -13,6 +13,7 @@ import { ConsultationModule } from "./consultation/consultation.module";
 import { PaymentsModule } from "./payments/payments.module";
 import { OrdersModule } from "./orders/orders.module";
 import { AdminModule } from "./admin/admin.module";
+import { SettingsModule } from "./settings/settings.module";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { PermissionsGuard } from "./common/guards/permissions.guard";
 
@@ -36,6 +37,7 @@ import { PermissionsGuard } from "./common/guards/permissions.guard";
     PaymentsModule,
     OrdersModule,
     AdminModule,
+    SettingsModule,
   ],
   controllers: [AppController],
   providers: [

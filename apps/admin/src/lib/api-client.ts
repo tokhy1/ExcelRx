@@ -67,7 +67,7 @@ export async function fetchCsrfToken(): Promise<string | null> {
   }
 }
 
-export async function apiFetch<T = any>(
+export async function apiFetch<T = unknown>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
@@ -88,13 +88,27 @@ export async function apiFetch<T = any>(
     headers["X-CSRF-Token"] = store.csrfToken;
   }
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 30000);
+
   const fetchOpts: RequestInit = {
     ...options,
     headers,
     credentials: "include",
+    signal: controller.signal,
   };
 
-  let res = await fetch(url, fetchOpts);
+  let res;
+  try {
+    res = await fetch(url, fetchOpts);
+  } catch (err: unknown) {
+    if ((err as Error).name === "AbortError") {
+      throw new Error("Request timed out after 30 seconds");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+  }
 
   if (res.status === 401) {
     if (!refreshPromise) {

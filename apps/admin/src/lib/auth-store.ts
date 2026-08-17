@@ -21,6 +21,8 @@ interface AuthState {
   csrfToken: string | null;
   status: AuthStatus;
   mfaToken: string | null;
+  impersonatingUserId: string | null;
+  impersonatingUserName: string | null;
 }
 
 let state: AuthState = {
@@ -29,6 +31,8 @@ let state: AuthState = {
   csrfToken: null,
   status: "loading",
   mfaToken: null,
+  impersonatingUserId: null,
+  impersonatingUserName: null,
 };
 
 const listeners = new Set<() => void>();
@@ -62,7 +66,7 @@ export const authActions = {
   },
 
   clearAuth() {
-    setState({ user: null, accessToken: null, csrfToken: null, mfaToken: null, status: "guest" });
+    setState({ user: null, accessToken: null, csrfToken: null, mfaToken: null, status: "guest", impersonatingUserId: null, impersonatingUserName: null });
   },
 
   setStatus(status: AuthStatus) {
@@ -71,6 +75,14 @@ export const authActions = {
 
   setCsrfToken(token: string) {
     setState({ csrfToken: token });
+  },
+
+  startImpersonation(userId: string, userName: string) {
+    setState({ impersonatingUserId: userId, impersonatingUserName: userName });
+  },
+
+  stopImpersonation() {
+    setState({ impersonatingUserId: null, impersonatingUserName: null });
   },
 
   getState(): AuthState {

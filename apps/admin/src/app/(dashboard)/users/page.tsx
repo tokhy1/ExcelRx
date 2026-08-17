@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
+import { formatDate } from "@/lib/format";
 import { useAuth } from "@/lib/auth-store";
+import { Pagination } from "@/components/pagination";
+import { useDebounce } from "@/hooks/use-debounce";
 
 interface UserItem {
   id: string;
@@ -41,10 +44,12 @@ export default function UsersPage() {
     ? ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support", "User"]
     : ["Admin", "Doctor", "Pharmacist", "Support", "User"];
 
-  const fetchUsers = () => {
+  const debouncedSearch = useDebounce(search, 500);
+
+  const fetchUsers = useCallback(() => {
     setLoading(true);
     const params = new URLSearchParams();
-    if (search) params.set("search", search);
+    if (debouncedSearch) params.set("search", debouncedSearch);
     if (statusFilter) params.set("status", statusFilter);
     params.set("limit", limit.toString());
     params.set("offset", (page * limit).toString());
@@ -54,11 +59,11 @@ export default function UsersPage() {
         setUsers(data.items);
         setTotal(data.total);
       })
-      .catch(console.error)
+      .catch((err: unknown) => setCreateMessage((err as Error).message || "Failed to load users"))
       .finally(() => setLoading(false));
-  };
+  }, [debouncedSearch, statusFilter, page]);
 
-  useEffect(() => { fetchUsers(); }, [page, statusFilter]);
+  useEffect(() => { fetchUsers(); }, [fetchUsers]);
 
   async function createUser() {
     setCreateMessage("");
@@ -78,12 +83,26 @@ export default function UsersPage() {
       setShowCreate(false);
       setCreateForm({ email: "", password: "", firstName: "", lastName: "", roles: ["User"] });
       fetchUsers();
-    } catch (err: any) {
-      setCreateMessage(err.message || "Failed to create user");
+    } catch (err: unknown) {
+      setCreateMessage((err as Error).message || "Failed to create user");
     }
   }
 
   const statusColor = (s: string) => s === "active" ? "bg-green-100 text-green-800" : s === "suspended" ? "bg-red-100 text-red-800" : s === "locked" ? "bg-yellow-100 text-yellow-800" : "bg-gray-100 text-gray-800";
+
+  function getPasswordStrength(password: string) {
+    let score = 0;
+    if (password.length >= 8) score++;
+    if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score++;
+    if (/\d/.test(password)) score++;
+    if (/[^a-zA-Z0-9]/.test(password)) score++;
+    return score;
+  }
+
+  const passwordStrength = getPasswordStrength(createForm.password);
+  const strengthLabels = ["", "Weak", "Fair", "Good", "Strong"];
+  const strengthColors = ["", "bg-red-500", "bg-yellow-500", "bg-yellow-400", "bg-green-500"];
+  const strengthTextColors = ["", "text-red-600", "text-yellow-600", "text-yellow-700", "text-green-600"];
 
   return (
     <div>
@@ -112,13 +131,33 @@ export default function UsersPage() {
               onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
               className="px-3 py-2 border rounded-lg text-sm"
             />
-            <input
-              type="password"
-              placeholder="Password * (min 8 chars)"
-              value={createForm.password}
-              onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
-              className="px-3 py-2 border rounded-lg text-sm"
-            />
+            <div>
+              <input
+                type="password"
+                placeholder="Password * (min 8 chars)"
+                value={createForm.password}
+                onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
+                className="px-3 py-2 border rounded-lg text-sm"
+              />
+              {createForm.password && (
+                <div className="mt-2">
+                  <div className="flex gap-1 mb-1">
+                    {[1, 2, 3, 4].map((i) => (
+                      <div key={i} className={`h-1.5 flex-1 rounded-full transition-colors ${i <= passwordStrength ? strengthColors[passwordStrength] : "bg-gray-200"}`} />
+                    ))}
+                  </div>
+                  <p className={`text-xs font-medium ${strengthTextColors[passwordStrength]}`}>
+                    Password strength: {strengthLabels[passwordStrength]}
+                  </p>
+                  <ul className="text-xs text-text-muted mt-1 space-y-0.5">
+                    <li className={createForm.password.length >= 8 ? "text-green-600" : ""}>{createForm.password.length >= 8 ? "✓" : "○"} At least 8 characters</li>
+                    <li className={/[a-z]/.test(createForm.password) && /[A-Z]/.test(createForm.password) ? "text-green-600" : ""}>{/[a-z]/.test(createForm.password) && /[A-Z]/.test(createForm.password) ? "✓" : "○"} Uppercase and lowercase</li>
+                    <li className={/\d/.test(createForm.password) ? "text-green-600" : ""}>{/\d/.test(createForm.password) ? "✓" : "○"} Numbers</li>
+                    <li className={/[^a-zA-Z0-9]/.test(createForm.password) ? "text-green-600" : ""}>{/[^a-zA-Z0-9]/.test(createForm.password) ? "✓" : "○"} Special characters</li>
+                  </ul>
+                </div>
+              )}
+            </div>
             <input
               placeholder="First Name"
               value={createForm.firstName}
@@ -224,15 +263,7 @@ export default function UsersPage() {
             ))}
           </tbody>
         </table>
-        {total > limit && (
-          <div className="px-5 py-3 border-t border-gray-100 flex items-center justify-between text-sm">
-            <span className="text-text-muted">Showing {page * limit + 1}-{Math.min((page + 1) * limit, total)} of {total}</span>
-            <div className="flex gap-2">
-              <button disabled={page === 0} onClick={() => setPage(page - 1)} className="px-3 py-1.5 border border-gray-200 rounded-lg text-xs disabled:opacity-50">Previous</button>
-              <button disabled={(page + 1) * limit >= total} onClick={() => setPage(page + 1)} className="px-3 py-1.5 border border-gray-200 rounded-lg text-xs disabled:opacity-50">Next</button>
-            </div>
-          </div>
-        )}
+        <Pagination page={page} limit={limit} total={total} onPageChange={setPage} />
       </div>
     </div>
   );

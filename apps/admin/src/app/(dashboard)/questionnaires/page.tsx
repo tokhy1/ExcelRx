@@ -53,7 +53,7 @@ export default function QuestionnairesPage() {
         setItems(q);
         setTreatments(t);
       })
-      .catch(console.error)
+      .catch((err: unknown) => setMessage((err as Error).message || "Failed to load"))
       .finally(() => setLoading(false));
   };
 
@@ -73,8 +73,8 @@ export default function QuestionnairesPage() {
       setShowForm(false);
       setForm({ treatmentId: "", title: "" });
       fetch();
-    } catch (err: any) {
-      setMessage(err.message);
+    } catch (err: unknown) {
+      setMessage((err as Error).message || "Failed to create questionnaire");
     }
   }
 
@@ -141,8 +141,8 @@ export default function QuestionnairesPage() {
       setShowQuestionForm(false);
       setQuestionForm({ questionText: "", type: "single_choice", options: "", isRequired: true, flagRules: "" });
       setMessage("");
-    } catch (err: any) {
-      setMessage(err.message);
+    } catch (err: unknown) {
+      setMessage((err as Error).message || "Failed to add question");
     }
   }
 
@@ -181,8 +181,8 @@ export default function QuestionnairesPage() {
       setShowQuestionForm(false);
       setQuestionForm({ questionText: "", type: "single_choice", options: "", isRequired: true, flagRules: "" });
       setMessage("");
-    } catch (err: any) {
-      setMessage(err.message);
+    } catch (err: unknown) {
+      setMessage((err as Error).message || "Failed to update question");
     }
   }
 

@@ -33,6 +33,7 @@ export const orders = pgTable(
     currency: varchar("currency", { length: 3 }).default("GBP").notNull(),
     shippingAddress: text("shipping_address"),
     billingAddress: text("billing_address"),
+    couponCode: varchar("coupon_code", { length: 50 }),
     metadata: text("metadata"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -14,9 +14,10 @@ interface MarkdownEditorProps {
 
 export function MarkdownEditor({ value, onChange, placeholder, label, rows = 12 }: MarkdownEditorProps) {
   const [preview, setPreview] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const insertFormatting = (before: string, after: string, defaultText: string) => {
-    const textarea = document.getElementById("markdown-textarea") as HTMLTextAreaElement;
+    const textarea = textareaRef.current;
     if (!textarea) return;
 
     const start = textarea.selectionStart;
@@ -60,6 +61,7 @@ export function MarkdownEditor({ value, onChange, placeholder, label, rows = 12 
             type="button"
             onClick={btn.action}
             title={btn.title}
+            aria-label={btn.title}
             className="px-2 py-1 text-xs border border-gray-300 rounded hover:bg-gray-100 transition-colors min-w-[28px]"
           >
             {btn.label}
@@ -87,12 +89,12 @@ export function MarkdownEditor({ value, onChange, placeholder, label, rows = 12 
         </div>
       ) : (
         <textarea
-          id="markdown-textarea"
+          ref={textareaRef}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder || "Write your content in Markdown format..."}
           rows={rows}
-          className="w-full px-4 py-3 text-sm font-mono border-0 focus:outline-none focus:ring-0 resize-y bg-white"
+          className="w-full px-4 py-3 text-sm font-mono border-0 focus:outline-none focus:ring-2 focus:ring-primary/20 resize-y bg-white"
         />
       )}
 

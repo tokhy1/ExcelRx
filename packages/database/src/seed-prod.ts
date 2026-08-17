@@ -22,7 +22,7 @@ import { roles, permissions, rolePermissions, type Role } from "./schema";
 // ─── Types ────────────────────────────────────────────────────────────────
 
 type RoleName = "SuperAdmin" | "Admin" | "Doctor" | "Pharmacist" | "Support" | "User";
-type Resource = "system" | "users" | "orders" | "prescriptions" | "cms" | "audit" | "feature_flags" | "medical";
+type Resource = "system" | "users" | "orders" | "prescriptions" | "cms" | "audit" | "feature_flags" | "medical" | "settings";
 
 // ─── Role definitions ────────────────────────────────────────────────────
 
@@ -88,6 +88,9 @@ const permissionMatrix: {
   // Feature flags
   { resource: "feature_flags", action: "read",   description: "View feature flags",                      roles: ["SuperAdmin"] },
   { resource: "feature_flags", action: "manage", description: "Create/update/delete feature flags",       roles: ["SuperAdmin"] },
+  // Settings
+  { resource: "settings", action: "read",        description: "View system settings",                     roles: ["SuperAdmin", "Admin"] },
+  { resource: "settings", action: "update",      description: "Update system settings",                   roles: ["SuperAdmin"] },
 ];
 
 // ─── Seed functions ──────────────────────────────────────────────────────

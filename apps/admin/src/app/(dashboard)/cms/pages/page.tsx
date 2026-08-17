@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
+import { formatDate } from "@/lib/format";
 
 interface Page { id: string; title: string; slug: string; status: string; publishedAt: string | null; updatedAt: string; }
 
@@ -31,7 +32,7 @@ export default function CmsPagesPage() {
       setShowForm(false);
       setForm({ title: "", slug: "", status: "draft" });
       fetch();
-    } catch (err: any) { setMessage(err.message); }
+    } catch (err: unknown) { setMessage((err as Error).message || "Failed to create page"); }
   }
 
   async function remove(id: string) {

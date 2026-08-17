@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { authActions } from "@/lib/auth-store";
 import { useRouter } from "next/navigation";
+import { getApiUrl } from "@/lib/api-client";
 
 export default function UnauthorizedPage() {
   const router = useRouter();
 
   async function handleLogout() {
     try {
-      await fetch(`${process.env.NEXT_PUBLIC_API_URL || "/api/v1"}/auth/logout`, {
+      await fetch(`${getApiUrl()}/auth/logout`, {
         method: "POST",
         credentials: "include",
       });
@@ -20,18 +21,29 @@ export default function UnauthorizedPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-surface-cool">
-      <div className="text-center">
-        <h1 className="text-4xl font-bold text-error mb-4">403</h1>
-        <p className="text-lg text-text-secondary mb-2">You do not have permission to access this page.</p>
-        <p className="text-sm text-text-muted mb-6">
-          Admin access is restricted to SuperAdmin, Admin, Doctor, and Pharmacist roles.
+      <div className="text-center bg-white p-8 rounded-xl shadow-card max-w-md">
+        <h1 className="text-5xl font-bold text-error mb-4">403</h1>
+        <p className="text-xl font-semibold mb-2">Access Denied</p>
+        <p className="text-sm text-text-secondary mb-6">
+          You do not have permission to access this page. Admin access is restricted to SuperAdmin, Admin, Doctor, and Pharmacist roles.
         </p>
-        <button
-          onClick={handleLogout}
-          className="inline-block px-6 py-2 bg-primary text-white rounded-lg hover:bg-primary-light transition-colors"
-        >
-          Sign Out
-        </button>
+        <div className="flex flex-col gap-3">
+          <Link
+            href="/login"
+            className="w-full px-6 py-2 border border-gray-200 text-text rounded-lg hover:bg-gray-50 transition-colors inline-block text-center"
+          >
+            Go Back
+          </Link>
+          <button
+            onClick={handleLogout}
+            className="w-full px-6 py-2 bg-primary text-white rounded-lg hover:bg-primary-light transition-colors"
+          >
+            Sign Out
+          </button>
+        </div>
+        <p className="text-xs text-text-muted mt-6">
+          Believe this is a mistake? <Link href="mailto:admin@excelrx.com" className="text-primary hover:underline">Contact Admin</Link>
+        </p>
       </div>
     </div>
   );

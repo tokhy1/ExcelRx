@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
+import { formatDate } from "@/lib/format";
 import { MarkdownEditor } from "@/components/markdown-editor";
 
 interface Post { id: string; title: string; slug: string; excerpt: string | null; status: string; publishedAt: string | null; createdAt: string; authorEmail: string | null; categoryName: string | null; }
@@ -39,7 +40,7 @@ export default function BlogPostsPage() {
       setShowForm(false);
       setForm({ title: "", slug: "", excerpt: "", content: "", categoryId: "", status: "draft" });
       fetch();
-    } catch (err: any) { setMessage(err.message); }
+    } catch (err: unknown) { setMessage((err as Error).message || "Failed to create post"); }
   }
 
   async function remove(id: string) {

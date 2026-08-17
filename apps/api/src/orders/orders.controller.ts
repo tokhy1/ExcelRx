@@ -113,4 +113,16 @@ export class OrdersController {
     
     return this.invoiceService.getInvoiceByOrderId(id);
   }
+
+  @Patch(":id")
+  @Roles("SuperAdmin", "Admin", "Pharmacist", "Doctor")
+  @HttpCode(HttpStatus.OK)
+  async updateOrder(
+    @CurrentUser() user: JwtPayload,
+    @Param("id") id: string,
+    @Body() body: any,
+  ) {
+    return this.ordersService.updateOrder(id, body);
+  }
 }
+

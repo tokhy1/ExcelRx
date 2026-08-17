@@ -18,10 +18,17 @@ import { Roles } from "../common/decorators/permissions.decorator";
 import { CurrentUser, JwtPayload } from "../common/decorators/current-user.decorator";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
 import * as adminDto from "./dto/admin.dto";
+import { SkipThrottle } from "@nestjs/throttler";
 
 @Controller("admin")
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}
+
+  @Get("badges")
+  @Roles("SuperAdmin", "Admin")
+  async getBadges() {
+    return this.adminService.getBadges();
+  }
 
   @Get("stats/dashboard")
   @Roles("SuperAdmin", "Admin")
@@ -51,6 +58,24 @@ export class AdminController {
   @Roles("SuperAdmin", "Admin")
   getUserById(@Param("id") id: string) {
     return this.adminService.getUserById(id);
+  }
+
+  @Post("users/:id/impersonate")
+  @Roles("SuperAdmin")
+  @SkipThrottle()
+  async impersonateUser(
+    @Param("id") id: string,
+    @CurrentUser() currentUser: JwtPayload,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.adminService.impersonateUser(id, currentUser);
+    res.cookie("refresh_token", result.refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+      path: "/",
+    });
+    return { accessToken: result.accessToken };
   }
 
   @Patch("users/:id")
@@ -331,12 +356,41 @@ export class AdminController {
     @Query("limit") limit?: string,
     @Query("offset") offset?: string,
     @Query("status") status?: string,
+    @Query("priority") priority?: string,
   ) {
     return this.adminService.listSupportTickets({
       limit: limit ? parseInt(limit) : undefined,
       offset: offset ? parseInt(offset) : undefined,
       status,
+      priority,
     });
+  }
+
+  @Get("support-tickets/:id")
+  @Roles("SuperAdmin", "Admin", "Support")
+  getSupportTicket(@Param("id") id: string) {
+    return this.adminService.getSupportTicket(id);
+  }
+
+  @Patch("support-tickets/:id")
+  @Roles("SuperAdmin", "Admin", "Support")
+  updateSupportTicket(
+    @Param("id") id: string,
+    @Body() dto: { status?: string; priority?: string },
+  ) {
+    return this.adminService.updateSupportTicket(id, dto);
+  }
+
+  @Get("settings")
+  @Roles("SuperAdmin", "Admin")
+  getSettings() {
+    return this.adminService.getSettings();
+  }
+
+  @Patch("settings/:key")
+  @Roles("SuperAdmin")
+  updateSetting(@Param("key") key: string, @Body() dto: { value: any }) {
+    return this.adminService.upsertSetting(key, dto.value);
   }
 
   @Get("reviews")
