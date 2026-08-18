@@ -51,7 +51,7 @@ function ConsultContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const slug = params?.slug as string;
-  const existingConsultationId = searchParams.get("consultationId");
+  const existingConsultationId = searchParams?.get("consultationId");
 
   const { user } = useAuth();
   const [step, setStep] = useState<"loading" | "start" | "questionnaire" | "complete">("loading");

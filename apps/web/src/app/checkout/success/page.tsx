@@ -14,8 +14,8 @@ interface OrderData {
 
 function SuccessContent() {
   const params = useSearchParams();
-  const orderNumber = params.get("orderNumber") || "";
-  const orderId = params.get("orderId") || "";
+  const orderNumber = params?.get("orderNumber") || "";
+  const orderId = params?.get("orderId") || "";
   const [verifiedOrder, setVerifiedOrder] = useState<OrderData | null>(null);
   const [loading, setLoading] = useState(true);
 

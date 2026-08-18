@@ -1,6 +1,8 @@
 import { getCatalogTreatments } from "@/lib/api";
 import Link from "next/link";
 
+export const dynamic = "force-dynamic";
+
 export default async function TreatmentsPage() {
   const treatments = await getCatalogTreatments();
 

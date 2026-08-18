@@ -12,8 +12,8 @@ type VerifyStatus = "loading" | "success" | "error";
 
 function WaitlistVerifyForm() {
   const params = useSearchParams();
-  const token = params.get("token") || "";
-  const email = params.get("email") || "";
+  const token = params?.get("token") || "";
+  const email = params?.get("email") || "";
 
   const [status, setStatus] = useState<VerifyStatus>("loading");
   const [errorMessage, setErrorMessage] = useState("");

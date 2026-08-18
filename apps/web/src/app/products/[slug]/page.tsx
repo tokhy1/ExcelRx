@@ -1,6 +1,12 @@
-import { getCatalogProduct } from "@/lib/api";
+import {
+  getCatalogProduct,
+  getCatalogProductReviews,
+  type ProductReviewsResponse,
+} from "@/lib/api";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+
+export const dynamic = "force-dynamic";
 
 export default async function ProductDetailPage({
   params,
@@ -13,6 +19,13 @@ export default async function ProductDetailPage({
     product = await getCatalogProduct(slug);
   } catch {
     notFound();
+  }
+
+  let reviews: ProductReviewsResponse = { items: [], total: 0, averageRating: 0 };
+  try {
+    reviews = await getCatalogProductReviews(product.id);
+  } catch {
+    reviews = { items: [], total: 0, averageRating: 0 };
   }
 
   const totalStock = product.variants.reduce((sum: number, v: any) => sum + (v.inv?.quantity || 0), 0);
@@ -68,6 +81,16 @@ export default async function ProductDetailPage({
               </h1>
               {product.isPrescriptionOnly && <span className="badge-pom mt-1">POM</span>}
             </div>
+
+            {reviews.total > 0 && (
+              <div className="flex flex-wrap items-center gap-2 text-sm text-text-secondary mb-4">
+                <RatingStars rating={reviews.averageRating} />
+                <span className="font-medium text-text-primary">{reviews.averageRating.toFixed(1)}</span>
+                <span>
+                  ({reviews.total} {reviews.total === 1 ? "review" : "reviews"})
+                </span>
+              </div>
+            )}
 
             {stockStatus === "in-stock" && (
               <div className="flex items-center gap-1.5 text-success text-sm font-medium mb-4">
@@ -186,7 +209,91 @@ export default async function ProductDetailPage({
             </div>
           </div>
         </div>
+
+        <section className="mt-12 lg:mt-16 pt-8 border-t border-gray-100">
+          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
+            <div>
+              <h2 className="font-display text-2xl font-bold text-text-primary">Customer reviews</h2>
+              <p className="text-sm text-text-secondary mt-1">
+                {reviews.total > 0
+                  ? `Based on ${reviews.total} ${reviews.total === 1 ? "approved review" : "approved reviews"}`
+                  : "No reviews yet"}
+              </p>
+            </div>
+            {reviews.total > 0 && (
+              <div className="flex items-center gap-3">
+                <RatingStars rating={reviews.averageRating} sizeClassName="w-5 h-5" />
+                <span className="font-display text-2xl font-bold text-text-primary">
+                  {reviews.averageRating.toFixed(1)}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {reviews.items.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {reviews.items.map((review) => (
+                <article key={review.id} className="rounded-xl border border-gray-100 bg-white p-5 shadow-soft">
+                  <div className="flex items-center justify-between gap-3 mb-3">
+                    <RatingStars rating={review.rating} />
+                    <time className="text-xs text-text-muted" dateTime={review.createdAt}>
+                      {formatReviewDate(review.createdAt)}
+                    </time>
+                  </div>
+                  {review.title && (
+                    <h3 className="font-display text-base font-semibold text-text-primary mb-2">
+                      {review.title}
+                    </h3>
+                  )}
+                  {review.body && (
+                    <p className="text-sm leading-6 text-text-secondary mb-4">{review.body}</p>
+                  )}
+                  <p className="text-xs font-medium text-text-muted">
+                    Reviewed by {review.userFirstName || "Customer"}
+                  </p>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
     </div>
   );
+}
+
+function RatingStars({
+  rating,
+  sizeClassName = "w-4 h-4",
+}: {
+  rating: number;
+  sizeClassName?: string;
+}) {
+  const filledStars = Math.max(0, Math.min(5, Math.round(rating)));
+
+  return (
+    <div className="flex items-center gap-0.5 text-warning" aria-label={`${rating.toFixed(1)} out of 5 stars`}>
+      {Array.from({ length: 5 }, (_, index) => (
+        <svg
+          key={index}
+          className={`${sizeClassName} ${index < filledStars ? "fill-current" : "fill-none text-text-muted"}`}
+          viewBox="0 0 20 20"
+          aria-hidden="true"
+        >
+          <path
+            stroke="currentColor"
+            strokeWidth="1.5"
+            d="m10 2.5 2.14 4.34 4.79.7-3.47 3.38.82 4.77L10 13.44l-4.28 2.25.82-4.77-3.47-3.38 4.79-.7L10 2.5Z"
+          />
+        </svg>
+      ))}
+    </div>
+  );
+}
+
+function formatReviewDate(value: string) {
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(value));
 }

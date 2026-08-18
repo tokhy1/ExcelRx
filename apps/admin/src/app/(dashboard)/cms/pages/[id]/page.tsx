@@ -57,7 +57,7 @@ export default function CmsPageEdit() {
   const [status, setStatus] = useState("");
 
   const fetch = () => {
-    apiFetch(`/admin/cms/pages/${params.id}`)
+    apiFetch<Page>(`/admin/cms/pages/${params.id}`)
       .then(setPage)
       .catch((err: unknown) => setMessage({ text: (err as Error).message || "Failed to load", type: "error" }))
       .finally(() => setLoading(false));
@@ -170,15 +170,19 @@ export default function CmsPageEdit() {
     const swapIdx = direction === "up" ? idx - 1 : idx + 1;
     if (swapIdx < 0 || swapIdx >= sorted.length) return;
 
-    const currentOrder = sorted[idx].orderIndex;
-    const swapOrder = sorted[swapIdx].orderIndex;
+    const currentBlock = sorted[idx];
+    const swapBlock = sorted[swapIdx];
+    if (!currentBlock || !swapBlock) return;
+
+    const currentOrder = currentBlock.orderIndex;
+    const swapOrder = swapBlock.orderIndex;
 
     try {
-      await apiFetch(`/admin/cms/blocks/${sorted[idx].id}`, {
+      await apiFetch(`/admin/cms/blocks/${currentBlock.id}`, {
         method: "PATCH",
         body: JSON.stringify({ orderIndex: swapOrder }),
       });
-      await apiFetch(`/admin/cms/blocks/${sorted[swapIdx].id}`, {
+      await apiFetch(`/admin/cms/blocks/${swapBlock.id}`, {
         method: "PATCH",
         body: JSON.stringify({ orderIndex: currentOrder }),
       });

@@ -7,11 +7,32 @@ import { apiFetch } from "@/lib/api-client";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 
+interface BlogTag {
+  id: string;
+  name: string;
+}
+
+interface BlogPost {
+  id: string;
+  title: string;
+  slug: string;
+  excerpt: string | null;
+  content: string | { format?: string; body?: string } | Record<string, unknown> | null;
+  categoryId: string | null;
+  status: string;
+  tags?: BlogTag[];
+}
+
+interface BlogCategory {
+  id: string;
+  name: string;
+}
+
 export default function BlogPostEdit() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const [p, setP] = useState<any>(null);
-  const [categories, setCategories] = useState<any[]>([]);
+  const [p, setP] = useState<BlogPost | null>(null);
+  const [categories, setCategories] = useState<BlogCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<{ text: string; type: "success" | "error" }>({ text: "", type: "success" });
   const [content, setContent] = useState("");
@@ -20,16 +41,16 @@ export default function BlogPostEdit() {
 
   const fetchData = () => {
     Promise.all([
-      apiFetch(`/admin/blog/posts/${params.id}`),
-      apiFetch(`/admin/blog/categories`).catch(() => [])
+      apiFetch<BlogPost>(`/admin/blog/posts/${params.id}`),
+      apiFetch<BlogCategory[] | { items: BlogCategory[] }>(`/admin/blog/categories`).catch(() => [])
     ]).then(([data, cats]) => {
       setP(data);
       if (Array.isArray(cats)) setCategories(cats);
-      else if (cats && Array.isArray((cats as any).items)) setCategories((cats as any).items);
+      else if (cats && Array.isArray(cats.items)) setCategories(cats.items);
       
       if (data.content) {
         if (typeof data.content === "string") setContent(data.content);
-        else if (data.content.format === "markdown") setContent(data.content.body || "");
+        else if ("format" in data.content && data.content.format === "markdown" && typeof data.content.body === "string") setContent(data.content.body);
         else setContent(JSON.stringify(data.content, null, 2));
       }
     }).catch((err: unknown) => setMessage({ text: (err as Error).message || "Failed to load", type: "error" })).finally(() => setLoading(false));
@@ -45,7 +66,7 @@ export default function BlogPostEdit() {
       } else {
         body[key] = val;
       }
-      const updated = await apiFetch(`/admin/blog/posts/${params.id}`, { method: "PATCH", body: JSON.stringify(body) });
+      const updated = await apiFetch<BlogPost>(`/admin/blog/posts/${params.id}`, { method: "PATCH", body: JSON.stringify(body) });
       setP({ ...p, ...updated });
       setMessage({ text: "Saved", type: "success" });
     } catch (err: unknown) { setMessage({ text: (err as Error).message || "Failed to save", type: "error" }); }
@@ -54,7 +75,7 @@ export default function BlogPostEdit() {
   async function saveTags(tags: string[]) {
     setMessage({ text: "", type: "success" });
     try {
-      const updated = await apiFetch(`/admin/blog/posts/${params.id}`, {
+      const updated = await apiFetch<BlogPost>(`/admin/blog/posts/${params.id}`, {
         method: "PATCH",
         body: JSON.stringify({ tags }),
       });
@@ -66,8 +87,9 @@ export default function BlogPostEdit() {
   function addTag() {
     const name = tagInput.trim();
     if (!name) return;
+    if (!p) return;
     const existingTags = p.tags || [];
-    const alreadyExists = existingTags.some((t: any) => t.name.toLowerCase() === name.toLowerCase());
+    const alreadyExists = existingTags.some((t) => t.name.toLowerCase() === name.toLowerCase());
     if (alreadyExists) {
       setTagInput("");
       return;
@@ -75,13 +97,14 @@ export default function BlogPostEdit() {
     const newTags = [...existingTags, { id: `temp-${Date.now()}`, name }];
     setP({ ...p, tags: newTags });
     setTagInput("");
-    saveTags(newTags.map((t: any) => t.name));
+    saveTags(newTags.map((t) => t.name));
   }
 
   function removeTag(tagId: string) {
-    const newTags = (p.tags || []).filter((t: any) => t.id !== tagId);
+    if (!p) return;
+    const newTags = (p.tags || []).filter((t) => t.id !== tagId);
     setP({ ...p, tags: newTags });
-    saveTags(newTags.map((t: any) => t.name));
+    saveTags(newTags.map((t) => t.name));
   }
 
   function handleTagKeyDown(e: React.KeyboardEvent) {
@@ -92,9 +115,10 @@ export default function BlogPostEdit() {
   }
 
   async function handleTitleChange(val: string) {
+    if (!p) return;
     setP({ ...p, title: val });
     const slug = val.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-    setP((prev: any) => ({ ...prev, slug }));
+    setP((prev) => prev ? { ...prev, slug } : prev);
     try {
       await apiFetch(`/admin/blog/posts/${params.id}`, { 
         method: "PATCH", 
@@ -155,7 +179,7 @@ export default function BlogPostEdit() {
         <div>
           <label className="text-xs text-text-muted uppercase font-semibold">Tags</label>
           <div className="mt-2 flex flex-wrap gap-2">
-            {(p.tags || []).map((t: any) => (
+            {(p.tags || []).map((t) => (
               <span key={t.id} className="inline-flex items-center gap-1 px-2 py-1 text-xs bg-primary/10 text-primary rounded-full">
                 {t.name}
                 <button onClick={() => removeTag(t.id)} className="ml-1 hover:text-error font-bold">&times;</button>

@@ -79,10 +79,13 @@ export const sessions = pgTable(
     expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
     ipAddress: text("ip_address"),
     userAgent: text("user_agent"),
+    isImpersonated: boolean("is_impersonated").default(false).notNull(),
+    impersonatedBy: uuid("impersonated_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
   (table) => ({
     userIdx: index("idx_sessions_user_id").on(table.userId),
+    impersonatedByIdx: index("idx_sessions_impersonated_by").on(table.impersonatedBy),
   }),
 );
 

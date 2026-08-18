@@ -7,9 +7,9 @@ import { formatDate } from "@/lib/format";
 import { Pagination } from "@/components/pagination";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useDebounce } from "@/hooks/use-debounce";
-import { ORDER_STATUS_COLORS, formatCurrency } from "@/lib/order.util";
+import { ORDER_STATUS_COLORS, formatCurrency } from "@excelrx/utils/client";
 import { authActions } from "@/lib/auth-store";
-import { getApiUrl } from "@/lib/api-url";
+import { getApiUrl } from "@/lib/api-client";
 
 interface OrderItem {
   id: string;

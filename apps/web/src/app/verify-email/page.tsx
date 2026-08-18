@@ -6,7 +6,7 @@ import Link from "next/link";
 
 function VerifyEmailForm() {
   const params = useSearchParams();
-  const token = params.get("token") || "";
+  const token = params?.get("token") || "";
   const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
   const [message, setMessage] = useState("");
 

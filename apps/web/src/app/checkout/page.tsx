@@ -63,9 +63,9 @@ function CheckoutContent() {
   const searchParams = useSearchParams();
   const { user } = useAuth();
 
-  const variantId = searchParams.get("variantId") || "";
-  const quantity = parseInt(searchParams.get("quantity") || "1");
-  const consultationId = searchParams.get("consultationId") || "";
+  const variantId = searchParams?.get("variantId") || "";
+  const quantity = parseInt(searchParams?.get("quantity") || "1");
+  const consultationId = searchParams?.get("consultationId") || "";
 
   const [intent, setIntent] = useState<IntentResponse | null>(null);
   const [loading, setLoading] = useState(true);

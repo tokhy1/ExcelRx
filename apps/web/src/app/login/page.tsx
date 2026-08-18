@@ -11,7 +11,7 @@ const isDev = process.env.NODE_ENV === "development";
 function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
-  const redirect = params.get("redirect") || "/account";
+  const redirect = params?.get("redirect") || "/account";
   const apiUrl = getApiUrl();
 
   const [email, setEmail] = useState("");

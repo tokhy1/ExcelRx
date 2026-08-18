@@ -186,6 +186,7 @@ export const couponUsage = pgTable(
   },
   (table) => ({
     couponOrderIdx: uniqueIndex("idx_coupon_usage").on(table.couponId, table.orderId),
+    couponUserIdx: uniqueIndex("idx_coupon_usage_coupon_user").on(table.couponId, table.userId),
     userIdx: index("idx_coupon_usage_user").on(table.userId),
   }),
 );

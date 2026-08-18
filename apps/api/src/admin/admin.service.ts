@@ -25,6 +25,7 @@ import {
   waitlistEmails,
   cmsPages,
   cmsBlocks,
+  cmsVersions,
   cmsMenus,
   cmsMenuItems,
   cmsMedia,
@@ -32,15 +33,17 @@ import {
   blogCategories,
   blogTags,
   blogPostTags,
+  seoMetadata,
   questionnaireTemplates,
   questionnaireQuestions,
   reviews,
   supportTickets,
+  supportTicketReplies,
   settings,
   sessions,
   refreshTokens,
 } from "@excelrx/database";
-import { eq, and, desc, asc, sql, ilike, or, inArray, count, isNull, gte, ne } from "drizzle-orm";
+import { eq, and, desc, asc, sql, ilike, or, inArray, count, isNull, gte, ne, type SQL } from "drizzle-orm";
 import * as argon2 from "argon2";
 import { JwtPayload } from "../common/decorators/current-user.decorator";
 import { generateOpaqueToken } from "@excelrx/utils";
@@ -48,6 +51,9 @@ import { loadRoleNames } from "../auth/services/auth.utils";
 import { AUDIT_ACTIONS } from "@excelrx/database";
 import { AuditService } from "../audit/audit.module";
 import { JwtService } from "@nestjs/jwt";
+import { assertAssignableRoles, validateUserUpdateSecurity } from "./admin-security.util";
+import { randomUUID } from "node:crypto";
+import type * as adminDto from "./dto/admin.dto";
 
 @Injectable()
 export class AdminService {
@@ -56,7 +62,7 @@ export class AdminService {
 
   constructor(jwtService?: JwtService, auditService?: AuditService) {
     this.jwtService = jwtService || new JwtService();
-    this.auditService = auditService || { log: async () => {} } as any;
+    this.auditService = auditService || ({ log: async () => {} } as AuditService);
   }
 
   async impersonateUser(targetUserId: string, currentUser: JwtPayload) {
@@ -73,7 +79,7 @@ export class AdminService {
     if (!targetUser) throw new NotFoundException("User not found");
     if (targetUser.status !== "active") throw new BadRequestException("Cannot impersonate an inactive user");
 
-    await db.transaction(async (tx) => {
+    return db.transaction(async (tx) => {
       await tx
         .update(refreshTokens)
         .set({ revokedAt: new Date() })
@@ -92,6 +98,8 @@ export class AdminService {
           expiresAt: sessionExpiresAt,
           ipAddress: null,
           userAgent: null,
+          isImpersonated: true,
+          impersonatedBy: currentUser.sub,
         })
         .returning({ id: sessions.id });
 
@@ -99,7 +107,7 @@ export class AdminService {
         throw new Error("Failed to create session");
       }
 
-      const familyId = require("node:crypto").randomUUID();
+      const familyId = randomUUID();
       const refresh = await generateOpaqueToken();
       const refreshExpiresAt = new Date();
       refreshExpiresAt.setDate(refreshExpiresAt.getDate() + 7);
@@ -121,20 +129,125 @@ export class AdminService {
           roles: roleNames,
           tokenVersion: targetUser.tokenVersion,
           sessId: session.id,
+          isImpersonated: true,
+          impersonatedBy: currentUser.sub,
         },
         { expiresIn: 900 },
       );
 
       await this.auditService.log({
         actorId: currentUser.sub,
-        action: AUDIT_ACTIONS.USER_LOGGED_IN,
-        entityType: "auth",
+        action: AUDIT_ACTIONS.USER_IMPERSONATED,
+        entityType: "user",
         entityId: targetUser.id,
-        newData: { impersonatedBy: currentUser.sub, impersonatedAs: targetUser.email },
+        newData: {
+          sessionId: session.id,
+          impersonatedBy: currentUser.sub,
+          impersonatedAs: targetUser.email,
+          targetUserId: targetUser.id,
+        },
       });
-    });
 
-    return { accessToken: "" as string, refreshToken: "" as string };
+      return { accessToken, refreshToken: refresh.raw };
+    });
+  }
+
+  async stopImpersonation(targetUserId: string, currentUser: JwtPayload) {
+    if (!currentUser.sessId || !currentUser.isImpersonated || !currentUser.impersonatedBy) {
+      throw new BadRequestException("Current session is not an impersonated session");
+    }
+    if (currentUser.sub !== targetUserId) {
+      throw new BadRequestException("Impersonated user does not match the requested target user");
+    }
+    const impersonatedSessionId = currentUser.sessId;
+    const impersonatedBy = currentUser.impersonatedBy;
+
+    const [session] = await db
+      .select({
+        id: sessions.id,
+        userId: sessions.userId,
+        isImpersonated: sessions.isImpersonated,
+        impersonatedBy: sessions.impersonatedBy,
+      })
+      .from(sessions)
+      .where(eq(sessions.id, impersonatedSessionId))
+      .limit(1);
+
+    if (!session?.isImpersonated || session.impersonatedBy !== impersonatedBy) {
+      throw new BadRequestException("Current session is not an impersonated session");
+    }
+
+    const [adminUser] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, impersonatedBy))
+      .limit(1);
+
+    if (!adminUser) throw new NotFoundException("Original administrator not found");
+    if (adminUser.status !== "active") throw new BadRequestException("Original administrator is not active");
+
+    return db.transaction(async (tx) => {
+      await tx.delete(sessions).where(eq(sessions.id, impersonatedSessionId));
+
+      const sessionExpiresAt = new Date();
+      sessionExpiresAt.setDate(sessionExpiresAt.getDate() + 7);
+
+      const [restoredSession] = await tx
+        .insert(sessions)
+        .values({
+          userId: adminUser.id,
+          expiresAt: sessionExpiresAt,
+          ipAddress: null,
+          userAgent: null,
+          isImpersonated: false,
+          impersonatedBy: null,
+        })
+        .returning({ id: sessions.id });
+
+      if (!restoredSession) {
+        throw new Error("Failed to create restored administrator session");
+      }
+
+      const refresh = await generateOpaqueToken();
+      const refreshExpiresAt = new Date();
+      refreshExpiresAt.setDate(refreshExpiresAt.getDate() + 7);
+
+      await tx.insert(refreshTokens).values({
+        userId: adminUser.id,
+        sessionId: restoredSession.id,
+        tokenLookupHash: refresh.lookupHash,
+        tokenHash: refresh.argonHash,
+        familyId: randomUUID(),
+        expiresAt: refreshExpiresAt,
+      });
+
+      const roleNames = await loadRoleNames(tx, adminUser.id);
+      const accessToken = this.jwtService.sign(
+        {
+          sub: adminUser.id,
+          email: adminUser.email,
+          roles: roleNames,
+          tokenVersion: adminUser.tokenVersion,
+          sessId: restoredSession.id,
+          isImpersonated: false,
+        },
+        { expiresIn: 900 },
+      );
+
+      await this.auditService.log({
+        actorId: adminUser.id,
+        action: AUDIT_ACTIONS.USER_IMPERSONATION_STOPPED,
+        entityType: "user",
+        entityId: targetUserId,
+        newData: {
+          restoredSessionId: restoredSession.id,
+          endedSessionId: impersonatedSessionId,
+          targetUserId,
+        },
+      });
+
+      return { accessToken, refreshToken: refresh.raw };
+    });
   }
 
   async getBadges() {
@@ -219,7 +332,7 @@ export class AdminService {
   }
 
   async listInventory(params: { search?: string; stockStatus?: string; limit?: number; offset?: number }) {
-    const conditions: any[] = [];
+    const conditions: (SQL | undefined)[] = [];
     if (params.search) {
       conditions.push(
         or(
@@ -228,7 +341,7 @@ export class AdminService {
           ilike(productVariants.sku, `%${params.search}%`),
           ilike(productVariants.strength, `%${params.search}%`),
           ilike(productVariants.packSize, `%${params.search}%`),
-        ) as any,
+        ),
       );
     }
     if (params.stockStatus === "low_stock") {
@@ -279,7 +392,7 @@ export class AdminService {
 
   async updateInventory(
     variantId: string,
-    dto: { quantity?: number; lowStockThreshold?: number },
+    dto: adminDto.UpdateInventoryDto,
     currentUser: JwtPayload,
   ) {
     const [variant] = await db
@@ -329,7 +442,7 @@ export class AdminService {
     limit?: number;
     offset?: number;
   }) {
-    const conditions: any[] = [isNull(users.deletedAt)];
+    const conditions: (SQL | undefined)[] = [isNull(users.deletedAt)];
 
     if (params.status) {
       conditions.push(eq(users.status, params.status));
@@ -341,7 +454,7 @@ export class AdminService {
           ilike(users.email, `%${params.search}%`),
           ilike(users.firstName, `%${params.search}%`),
           ilike(users.lastName, `%${params.search}%`),
-        ) as any,
+        ),
       );
     }
 
@@ -464,11 +577,8 @@ export class AdminService {
       throw new ForbiddenException("Only SuperAdmin can assign the SuperAdmin role");
     }
 
-    const allowedRoles = ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support", "User"];
     if (dto.roles) {
-      for (const r of dto.roles) {
-        if (!allowedRoles.includes(r)) throw new BadRequestException(`Invalid role: ${r}`);
-      }
+      assertAssignableRoles(dto.roles);
     }
 
     if (dto.password.length < 8) throw new BadRequestException("Password must be at least 8 characters");
@@ -526,47 +636,35 @@ export class AdminService {
 
     if (!user) throw new NotFoundException("User not found");
 
-    if (dto.roles) {
-      const allowedRoles = ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support", "User"];
-      for (const r of dto.roles) {
-        if (!allowedRoles.includes(r)) throw new BadRequestException(`Invalid role: ${r}`);
-      }
+    const targetRoleRows = await db
+      .select({ roleName: roles.name })
+      .from(userRoles)
+      .innerJoin(roles, eq(userRoles.roleId, roles.id))
+      .where(eq(userRoles.userId, userId));
+    const targetRoleNames = targetRoleRows.map((r) => r.roleName);
 
-      if (dto.roles.includes("SuperAdmin") && !currentUser.roles.includes("SuperAdmin")) {
-        throw new ForbiddenException("Only SuperAdmin can assign the SuperAdmin role");
-      }
-
-      const targetRoles = await db
-        .select({ roleName: roles.name })
-        .from(userRoles)
-        .innerJoin(roles, eq(userRoles.roleId, roles.id))
-        .where(eq(userRoles.userId, userId));
-
-      if (targetRoles.some((r) => r.roleName === "SuperAdmin") && !currentUser.roles.includes("SuperAdmin")) {
-        throw new ForbiddenException("Only SuperAdmin can modify a SuperAdmin user");
-      }
-
-      if (userId === currentUser.sub && !dto.roles.includes("SuperAdmin") && currentUser.roles.includes("SuperAdmin")) {
-        throw new BadRequestException("You cannot remove your own SuperAdmin role");
-      }
-    }
+    validateUserUpdateSecurity({
+      targetUserId: userId,
+      targetRoles: targetRoleNames,
+      requestedRoles: dto.roles,
+      requestedStatus: dto.status,
+      currentUser,
+    });
 
     if (dto.status) {
-      // Issue #27: Prevent admin from suspending SuperAdmin
-      const targetRolesForStatus = await db
-        .select({ roleName: roles.name })
-        .from(userRoles)
-        .innerJoin(roles, eq(userRoles.roleId, roles.id))
-        .where(eq(userRoles.userId, userId));
-
-      if (targetRolesForStatus.some((r) => r.roleName === "SuperAdmin") && !currentUser.roles.includes("SuperAdmin")) {
-        throw new ForbiddenException("Only SuperAdmin can change a SuperAdmin user's status");
-      }
-
       await db
         .update(users)
         .set({ status: dto.status, updatedAt: new Date() })
         .where(eq(users.id, userId));
+
+      await db.insert(auditLogs).values({
+        actorId: currentUser.sub,
+        action: "user.status_changed",
+        entityType: "user",
+        entityId: userId,
+        oldData: { status: user.status },
+        newData: { status: dto.status },
+      });
     }
 
     if (dto.roles) {
@@ -603,7 +701,7 @@ export class AdminService {
     limit?: number;
     offset?: number;
   }) {
-    const conditions: any[] = [];
+    const conditions: (SQL | undefined)[] = [];
     if (params.status) {
       conditions.push(eq(orders.status, params.status));
     }
@@ -611,7 +709,7 @@ export class AdminService {
       conditions.push(
         or(
           ilike(orders.orderNumber, `%${params.search}%`),
-        ) as any,
+        ),
       );
     }
 
@@ -710,13 +808,13 @@ export class AdminService {
     limit?: number;
     offset?: number;
   }) {
-    const conditions: any[] = [];
+    const conditions: (SQL | undefined)[] = [];
     if (params.status) {
       conditions.push(eq(consultations.status, params.status));
     }
     if (params.search) {
       conditions.push(
-        or(ilike(consultations.clinicalNotes, `%${params.search}%`)) as any,
+        or(ilike(consultations.clinicalNotes, `%${params.search}%`)),
       );
     }
 
@@ -752,11 +850,11 @@ export class AdminService {
   }
 
   async listProducts(params: { search?: string; status?: string; limit?: number; offset?: number }) {
-    const conditions: any[] = [];
+    const conditions: (SQL | undefined)[] = [];
     if (params.status) conditions.push(eq(products.status, params.status));
     if (params.search) {
       conditions.push(
-        or(ilike(products.name, `%${params.search}%`), ilike(products.slug, `%${params.search}%`)) as any,
+        or(ilike(products.name, `%${params.search}%`), ilike(products.slug, `%${params.search}%`)),
       );
     }
 
@@ -809,14 +907,7 @@ export class AdminService {
     return { ...product, variants };
   }
 
-  async createProduct(dto: {
-    name: string;
-    slug: string;
-    description?: string;
-    isPrescriptionOnly?: boolean;
-    categoryId?: string;
-    status?: string;
-  }) {
+  async createProduct(dto: adminDto.CreateProductDto, currentUser: JwtPayload) {
     const [existing] = await db
       .select({ id: products.id })
       .from(products)
@@ -836,10 +927,18 @@ export class AdminService {
       })
       .returning();
 
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_PRODUCT_CREATED,
+      entityType: "product",
+      entityId: product!.id,
+      newData: product! as unknown as Record<string, unknown>,
+    });
+
     return product;
   }
 
-  async updateProduct(productId: string, dto: any) {
+  async updateProduct(productId: string, dto: adminDto.UpdateProductDto, currentUser: JwtPayload) {
     const [product] = await db
       .select()
       .from(products)
@@ -847,7 +946,7 @@ export class AdminService {
       .limit(1);
     if (!product) throw new NotFoundException("Product not found");
 
-    const updateData: any = { updatedAt: new Date() };
+    const updateData: Record<string, unknown> = { updatedAt: new Date() };
     if (dto.name !== undefined) updateData.name = dto.name;
     if (dto.slug !== undefined) updateData.slug = dto.slug;
     if (dto.description !== undefined) updateData.description = dto.description;
@@ -862,18 +961,34 @@ export class AdminService {
       .where(eq(products.id, productId))
       .returning();
 
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_PRODUCT_UPDATED,
+      entityType: "product",
+      entityId: updated!.id,
+      newData: updated! as unknown as Record<string, unknown>,
+    });
+
     return updated;
   }
 
-  async deleteProduct(productId: string) {
+  async deleteProduct(productId: string, currentUser: JwtPayload) {
     await db
       .update(products)
       .set({ status: "archived", deletedAt: new Date(), updatedAt: new Date() })
       .where(eq(products.id, productId));
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_PRODUCT_DELETED,
+      entityType: "product",
+      entityId: productId,
+    });
+
     return { message: "Product archived" };
   }
 
-  async createVariant(productId: string, dto: { sku: string; strength?: string; packSize?: string; price: number; status?: string }) {
+  async createVariant(productId: string, dto: adminDto.CreateVariantDto, currentUser: JwtPayload) {
     const [existing] = await db
       .select({ id: productVariants.id })
       .from(productVariants)
@@ -893,10 +1008,18 @@ export class AdminService {
       })
       .returning();
 
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_VARIANT_CREATED,
+      entityType: "variant",
+      entityId: variant!.id,
+      newData: variant! as unknown as Record<string, unknown>,
+    });
+
     return variant;
   }
 
-  async updateVariant(variantId: string, dto: any) {
+  async updateVariant(variantId: string, dto: adminDto.UpdateVariantDto, currentUser: JwtPayload) {
     const [variant] = await db
       .select()
       .from(productVariants)
@@ -904,7 +1027,7 @@ export class AdminService {
       .limit(1);
     if (!variant) throw new NotFoundException("Variant not found");
 
-    const updateData: any = { updatedAt: new Date() };
+    const updateData: Record<string, unknown> = { updatedAt: new Date() };
     if (dto.sku !== undefined) updateData.sku = dto.sku;
     if (dto.strength !== undefined) updateData.strength = dto.strength;
     if (dto.packSize !== undefined) updateData.packSize = dto.packSize;
@@ -916,13 +1039,39 @@ export class AdminService {
       .set(updateData)
       .where(eq(productVariants.id, variantId))
       .returning();
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_VARIANT_UPDATED,
+      entityType: "variant",
+      entityId: updated!.id,
+      newData: updated! as unknown as Record<string, unknown>,
+    });
+
     return updated;
   }
 
-  async deleteVariant(variantId: string) {
+  async deleteVariant(variantId: string, currentUser: JwtPayload) {
+    const [orderItem] = await db
+      .select({ id: orderItems.id })
+      .from(orderItems)
+      .where(eq(orderItems.variantId, variantId))
+      .limit(1);
+    if (orderItem) {
+      throw new BadRequestException("Cannot delete variant because it is referenced by existing orders");
+    }
+
     const [inv] = await db.select().from(inventory).where(eq(inventory.variantId, variantId)).limit(1);
     if (inv) await db.delete(inventory).where(eq(inventory.variantId, variantId));
     await db.delete(productVariants).where(eq(productVariants.id, variantId));
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_VARIANT_DELETED,
+      entityType: "variant",
+      entityId: variantId,
+    });
+
     return { message: "Variant deleted" };
   }
 
@@ -945,7 +1094,7 @@ export class AdminService {
     }));
   }
 
-  async createCategory(dto: { name: string; slug: string; parentId?: string; orderIndex?: number }) {
+  async createCategory(dto: adminDto.CreateCategoryDto, currentUser: JwtPayload) {
     const [category] = await db
       .insert(categories)
       .values({
@@ -955,11 +1104,20 @@ export class AdminService {
         orderIndex: dto.orderIndex ?? 0,
       })
       .returning();
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_CATEGORY_CREATED,
+      entityType: "category",
+      entityId: category!.id,
+      newData: category! as unknown as Record<string, unknown>,
+    });
+
     return category;
   }
 
-  async updateCategory(categoryId: string, dto: any) {
-    const updateData: any = { updatedAt: new Date() };
+  async updateCategory(categoryId: string, dto: adminDto.UpdateCategoryDto, currentUser: JwtPayload) {
+    const updateData: Record<string, unknown> = { updatedAt: new Date() };
     if (dto.name !== undefined) updateData.name = dto.name;
     if (dto.slug !== undefined) updateData.slug = dto.slug;
     if (dto.parentId !== undefined) updateData.parentId = dto.parentId;
@@ -971,11 +1129,55 @@ export class AdminService {
       .where(eq(categories.id, categoryId))
       .returning();
     if (!updated) throw new NotFoundException("Category not found");
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_CATEGORY_UPDATED,
+      entityType: "category",
+      entityId: updated!.id,
+      newData: updated! as unknown as Record<string, unknown>,
+    });
+
     return updated;
   }
 
-  async deleteCategory(categoryId: string) {
+  async deleteCategory(categoryId: string, currentUser: JwtPayload) {
+    const [linkedProduct] = await db
+      .select({ id: products.id })
+      .from(products)
+      .where(and(eq(products.categoryId, categoryId), isNull(products.deletedAt)))
+      .limit(1);
+    if (linkedProduct) {
+      throw new BadRequestException("Cannot delete category while it still has products");
+    }
+
+    const [childCategory] = await db
+      .select({ id: categories.id })
+      .from(categories)
+      .where(eq(categories.parentId, categoryId))
+      .limit(1);
+    if (childCategory) {
+      throw new BadRequestException("Cannot delete category while it still has child categories");
+    }
+
+    const [linkedTreatment] = await db
+      .select({ id: treatments.id })
+      .from(treatments)
+      .where(eq(treatments.categoryId, categoryId))
+      .limit(1);
+    if (linkedTreatment) {
+      throw new BadRequestException("Cannot delete category while it still has treatments");
+    }
+
     await db.delete(categories).where(eq(categories.id, categoryId));
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_CATEGORY_DELETED,
+      entityType: "category",
+      entityId: categoryId,
+    });
+
     return { message: "Category deleted" };
   }
 
@@ -983,7 +1185,7 @@ export class AdminService {
     return db.select().from(treatments).orderBy(asc(treatments.name));
   }
 
-  async createTreatment(dto: { name: string; slug: string; description?: string; categoryId?: string; status?: string }) {
+  async createTreatment(dto: adminDto.CreateTreatmentDto, currentUser: JwtPayload) {
     const [treatment] = await db
       .insert(treatments)
       .values({
@@ -994,11 +1196,20 @@ export class AdminService {
         status: dto.status || "active",
       })
       .returning();
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_TREATMENT_CREATED,
+      entityType: "treatment",
+      entityId: treatment!.id,
+      newData: treatment! as unknown as Record<string, unknown>,
+    });
+
     return treatment;
   }
 
-  async updateTreatment(treatmentId: string, dto: any) {
-    const updateData: any = { updatedAt: new Date() };
+  async updateTreatment(treatmentId: string, dto: adminDto.UpdateTreatmentDto, currentUser: JwtPayload) {
+    const updateData: Record<string, unknown> = { updatedAt: new Date() };
     if (dto.name !== undefined) updateData.name = dto.name;
     if (dto.slug !== undefined) updateData.slug = dto.slug;
     if (dto.description !== undefined) updateData.description = dto.description;
@@ -1011,11 +1222,28 @@ export class AdminService {
       .where(eq(treatments.id, treatmentId))
       .returning();
     if (!updated) throw new NotFoundException("Treatment not found");
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_TREATMENT_UPDATED,
+      entityType: "treatment",
+      entityId: updated!.id,
+      newData: updated! as unknown as Record<string, unknown>,
+    });
+
     return updated;
   }
 
-  async deleteTreatment(treatmentId: string) {
+  async deleteTreatment(treatmentId: string, currentUser: JwtPayload) {
     await db.update(treatments).set({ status: "archived", updatedAt: new Date() }).where(eq(treatments.id, treatmentId));
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_TREATMENT_DELETED,
+      entityType: "treatment",
+      entityId: treatmentId,
+    });
+
     return { message: "Treatment archived" };
   }
 
@@ -1032,14 +1260,7 @@ export class AdminService {
     return { items, total: Number(countResult?.count ?? 0) };
   }
 
-  async createCoupon(dto: {
-    code: string;
-    type: "percentage" | "fixed_amount";
-    value: number;
-    minOrder?: number;
-    maxUses?: number;
-    expiresAt?: string;
-  }) {
+  async createCoupon(dto: adminDto.CreateCouponDto, currentUser: JwtPayload) {
     const [existing] = await db
       .select({ id: coupons.id })
       .from(coupons)
@@ -1059,10 +1280,19 @@ export class AdminService {
         isActive: 1,
       })
       .returning();
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_COUPON_CREATED,
+      entityType: "coupon",
+      entityId: coupon!.id,
+      newData: coupon! as unknown as Record<string, unknown>,
+    });
+
     return coupon;
   }
 
-  async updateCoupon(couponId: string, dto: any) {
+  async updateCoupon(couponId: string, dto: adminDto.UpdateCouponDto, currentUser: JwtPayload) {
     const [coupon] = await db
       .select()
       .from(coupons)
@@ -1070,7 +1300,7 @@ export class AdminService {
       .limit(1);
     if (!coupon) throw new NotFoundException("Coupon not found");
 
-    const updateData: any = { updatedAt: new Date() };
+    const updateData: Record<string, unknown> = { updatedAt: new Date() };
     if (dto.code !== undefined) updateData.code = dto.code.toUpperCase();
     if (dto.type !== undefined) updateData.type = dto.type;
     if (dto.value !== undefined) updateData.value = dto.value.toFixed(2);
@@ -1084,23 +1314,40 @@ export class AdminService {
       .set(updateData)
       .where(eq(coupons.id, couponId))
       .returning();
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_COUPON_UPDATED,
+      entityType: "coupon",
+      entityId: updated!.id,
+      newData: updated! as unknown as Record<string, unknown>,
+    });
+
     return updated;
   }
 
-  async deleteCoupon(couponId: string) {
+  async deleteCoupon(couponId: string, currentUser: JwtPayload) {
     await db.delete(couponUsage).where(eq(couponUsage.couponId, couponId));
     await db.delete(coupons).where(eq(coupons.id, couponId));
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_COUPON_DELETED,
+      entityType: "coupon",
+      entityId: couponId,
+    });
+
     return { message: "Coupon deleted" };
   }
 
   async listAuditLogs(params: { limit?: number; offset?: number; search?: string }) {
-    const conditions: any[] = [];
+    const conditions: (SQL | undefined)[] = [];
     if (params.search) {
       conditions.push(
         or(
           ilike(auditLogs.action, `%${params.search}%`),
           ilike(auditLogs.entityType, `%${params.search}%`),
-        ) as any,
+        ),
       );
     }
 
@@ -1135,7 +1382,7 @@ export class AdminService {
     return db.select().from(featureFlags).orderBy(asc(featureFlags.key));
   }
 
-  async updateFeatureFlag(flagId: string, dto: { enabled?: boolean; description?: string }) {
+  async updateFeatureFlag(flagId: string, dto: adminDto.UpdateFeatureFlagDto, currentUser: JwtPayload) {
     const [flag] = await db
       .select()
       .from(featureFlags)
@@ -1143,7 +1390,7 @@ export class AdminService {
       .limit(1);
     if (!flag) throw new NotFoundException("Feature flag not found");
 
-    const updateData: any = { updatedAt: new Date() };
+    const updateData: Record<string, unknown> = { updatedAt: new Date() };
     if (dto.enabled !== undefined) updateData.enabled = dto.enabled;
     if (dto.description !== undefined) updateData.description = dto.description;
 
@@ -1152,11 +1399,20 @@ export class AdminService {
       .set(updateData)
       .where(eq(featureFlags.id, flagId))
       .returning();
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_FEATURE_FLAG_UPDATED,
+      entityType: "feature_flag",
+      entityId: updated!.id,
+      newData: updated! as unknown as Record<string, unknown>,
+    });
+
     return updated;
   }
 
   async listWaitlist(params: { limit?: number; offset?: number; status?: string }) {
-    const conditions: any[] = [];
+    const conditions: (SQL | undefined)[] = [];
     if (params.status) conditions.push(eq(waitlistEmails.status, params.status));
 
     const [countResult] = await db
@@ -1196,7 +1452,7 @@ export class AdminService {
   }
 
   async listSupportTickets(params: { limit?: number; offset?: number; status?: string; priority?: string }) {
-    const conditions: any[] = [];
+    const conditions: (SQL | undefined)[] = [];
     if (params.status) conditions.push(eq(supportTickets.status, params.status));
     if (params.priority) conditions.push(eq(supportTickets.priority, params.priority));
 
@@ -1252,10 +1508,17 @@ export class AdminService {
       .limit(1);
 
     if (!ticket) throw new NotFoundException("Support ticket not found");
-    return ticket;
+
+    const replies = await db
+      .select()
+      .from(supportTicketReplies)
+      .where(eq(supportTicketReplies.ticketId, ticketId))
+      .orderBy(desc(supportTicketReplies.createdAt));
+
+    return { ...ticket, replies };
   }
 
-  async updateSupportTicket(ticketId: string, dto: { status?: string; priority?: string }) {
+  async updateSupportTicket(ticketId: string, dto: adminDto.UpdateSupportTicketDto, currentUser: JwtPayload) {
     const updateData: Record<string, unknown> = { updatedAt: new Date() };
     if (dto.status) updateData.status = dto.status;
     if (dto.priority) updateData.priority = dto.priority;
@@ -1267,7 +1530,33 @@ export class AdminService {
       .returning();
 
     if (!updated) throw new NotFoundException("Support ticket not found");
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_SUPPORT_TICKET_UPDATED,
+      entityType: "support_ticket",
+      entityId: ticketId,
+      newData: updateData,
+    });
+
     return updated;
+  }
+
+  async addTicketReply(ticketId: string, adminUserId: string, message: string) {
+    const [ticket] = await db
+      .select({ id: supportTickets.id, userId: supportTickets.userId })
+      .from(supportTickets)
+      .where(eq(supportTickets.id, ticketId))
+      .limit(1);
+
+    if (!ticket) throw new NotFoundException("Support ticket not found");
+
+    const [reply] = await db
+      .insert(supportTicketReplies)
+      .values({ ticketId, userId: adminUserId, message, isAdmin: true })
+      .returning();
+
+    return reply;
   }
 
   async getHealth() {
@@ -1297,7 +1586,7 @@ export class AdminService {
   }
 
   async listReviews(params: { limit?: number; offset?: number; status?: string }) {
-    const conditions: any[] = [];
+    const conditions: (SQL | undefined)[] = [];
     if (params.status) conditions.push(eq(reviews.status, params.status));
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -1335,7 +1624,7 @@ export class AdminService {
     return { items, total: Number(countResult?.count ?? 0) };
   }
 
-  async moderateReview(reviewId: string, dto: { status: string }) {
+  async moderateReview(reviewId: string, dto: adminDto.ModerateReviewDto, currentUser: JwtPayload) {
     const [updated] = await db
       .update(reviews)
       .set({ status: dto.status, updatedAt: new Date() })
@@ -1343,6 +1632,15 @@ export class AdminService {
       .returning();
 
     if (!updated) throw new NotFoundException("Review not found");
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_REVIEW_MODERATED,
+      entityType: "review",
+      entityId: updated!.id,
+      newData: updated! as unknown as Record<string, unknown>,
+    });
+
     return updated;
   }
 
@@ -1361,27 +1659,38 @@ export class AdminService {
     return item || null;
   }
 
-  async upsertSetting(key: string, value: any) {
+  async upsertSetting(key: string, value: unknown, currentUser: JwtPayload) {
     const [existing] = await db
       .select({ id: settings.id })
       .from(settings)
       .where(eq(settings.key, key))
       .limit(1);
 
+    let result;
     if (existing) {
       const [updated] = await db
         .update(settings)
         .set({ value: JSON.stringify(value), updatedAt: new Date() })
         .where(eq(settings.key, key))
         .returning();
-      return updated;
+      result = updated;
     } else {
       const [inserted] = await db
         .insert(settings)
         .values({ key, value: JSON.stringify(value) })
         .returning();
-      return inserted;
+      result = inserted;
     }
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_SETTING_UPDATED,
+      entityType: "setting",
+      entityId: result!.id,
+      newData: result! as unknown as Record<string, unknown>,
+    });
+
+    return result;
   }
 
   async listCmsPages(params: { limit?: number; offset?: number }) {
@@ -1406,18 +1715,27 @@ export class AdminService {
     return { ...page, blocks };
   }
 
-  async createCmsPage(dto: { title: string; slug: string; content?: any; status?: string }) {
+  async createCmsPage(dto: adminDto.CreateCmsPageDto, currentUser: JwtPayload) {
     const [existing] = await db.select({ id: cmsPages.id }).from(cmsPages).where(eq(cmsPages.slug, dto.slug)).limit(1);
     if (existing) throw new BadRequestException("Page slug already exists");
     const [page] = await db
       .insert(cmsPages)
       .values({ title: dto.title, slug: dto.slug, content: dto.content || {}, status: dto.status || "draft" })
       .returning();
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_CMS_PAGE_CREATED,
+      entityType: "cms_page",
+      entityId: page!.id,
+      newData: page! as unknown as Record<string, unknown>,
+    });
+
     return page;
   }
 
-  async updateCmsPage(pageId: string, dto: any) {
-    const updateData: any = { updatedAt: new Date() };
+  async updateCmsPage(pageId: string, dto: adminDto.UpdateCmsPageDto, currentUser: JwtPayload) {
+    const updateData: Record<string, unknown> = { updatedAt: new Date() };
     if (dto.title !== undefined) updateData.title = dto.title;
     if (dto.slug !== undefined) updateData.slug = dto.slug;
     if (dto.content !== undefined) updateData.content = dto.content;
@@ -1425,11 +1743,31 @@ export class AdminService {
     if (dto.status === "published") updateData.publishedAt = new Date();
     const [updated] = await db.update(cmsPages).set(updateData).where(eq(cmsPages.id, pageId)).returning();
     if (!updated) throw new NotFoundException("Page not found");
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_CMS_PAGE_UPDATED,
+      entityType: "cms_page",
+      entityId: updated!.id,
+      newData: updated! as unknown as Record<string, unknown>,
+    });
+
     return updated;
   }
 
-  async deleteCmsPage(pageId: string) {
+  async deleteCmsPage(pageId: string, currentUser: JwtPayload) {
+    await db.delete(seoMetadata).where(and(eq(seoMetadata.entityType, "cms_page"), eq(seoMetadata.entityId, pageId)));
+    await db.delete(cmsVersions).where(eq(cmsVersions.pageId, pageId));
+    await db.delete(cmsBlocks).where(eq(cmsBlocks.pageId, pageId));
     await db.delete(cmsPages).where(eq(cmsPages.id, pageId));
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_CMS_PAGE_DELETED,
+      entityType: "cms_page",
+      entityId: pageId,
+    });
+
     return { message: "Page deleted" };
   }
 
@@ -1442,7 +1780,7 @@ export class AdminService {
       .from(cmsMenuItems)
       .where(inArray(cmsMenuItems.menuId, menuIds))
       .orderBy(asc(cmsMenuItems.orderIndex));
-    const itemsByMenu: Record<string, any[]> = {};
+    const itemsByMenu: Record<string, unknown[]> = {};
     for (const item of items) {
       if (!itemsByMenu[item.menuId]) itemsByMenu[item.menuId] = [];
       itemsByMenu[item.menuId]!.push(item);
@@ -1450,39 +1788,91 @@ export class AdminService {
     return menus.map((m) => ({ ...m, items: itemsByMenu[m.id] || [] }));
   }
 
-  async createMenu(dto: { identifier: string; name: string }) {
+  async createMenu(dto: adminDto.CreateMenuDto, currentUser: JwtPayload) {
     const [menu] = await db.insert(cmsMenus).values(dto).returning();
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_CMS_MENU_CREATED,
+      entityType: "cms_menu",
+      entityId: menu!.id,
+      newData: menu! as unknown as Record<string, unknown>,
+    });
+
     return menu;
   }
 
-  async updateMenu(menuId: string, dto: any) {
+  async updateMenu(menuId: string, dto: adminDto.UpdateMenuDto, currentUser: JwtPayload) {
     const [updated] = await db.update(cmsMenus).set({ ...dto, updatedAt: new Date() }).where(eq(cmsMenus.id, menuId)).returning();
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_CMS_MENU_UPDATED,
+      entityType: "cms_menu",
+      entityId: updated!.id,
+      newData: updated! as unknown as Record<string, unknown>,
+    });
+
     return updated;
   }
 
-  async deleteMenu(menuId: string) {
+  async deleteMenu(menuId: string, currentUser: JwtPayload) {
     await db.delete(cmsMenuItems).where(eq(cmsMenuItems.menuId, menuId));
     await db.delete(cmsMenus).where(eq(cmsMenus.id, menuId));
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_CMS_MENU_DELETED,
+      entityType: "cms_menu",
+      entityId: menuId,
+    });
+
     return { message: "Menu deleted" };
   }
 
-  async createMenuItem(menuId: string, dto: { label: string; url: string; parentId?: string; orderIndex?: number }) {
+  async createMenuItem(menuId: string, dto: adminDto.CreateMenuItemDto, currentUser: JwtPayload) {
     const [item] = await db.insert(cmsMenuItems).values({ menuId, ...dto, orderIndex: dto.orderIndex ?? 0 }).returning();
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_CMS_MENU_ITEM_CREATED,
+      entityType: "cms_menu_item",
+      entityId: item!.id,
+      newData: item! as unknown as Record<string, unknown>,
+    });
+
     return item;
   }
 
-  async updateMenuItem(itemId: string, dto: any) {
+  async updateMenuItem(itemId: string, dto: adminDto.UpdateMenuItemDto, currentUser: JwtPayload) {
     const [updated] = await db.update(cmsMenuItems).set({ ...dto, updatedAt: new Date() }).where(eq(cmsMenuItems.id, itemId)).returning();
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_CMS_MENU_ITEM_UPDATED,
+      entityType: "cms_menu_item",
+      entityId: updated!.id,
+      newData: updated! as unknown as Record<string, unknown>,
+    });
+
     return updated;
   }
 
-  async deleteMenuItem(itemId: string) {
+  async deleteMenuItem(itemId: string, currentUser: JwtPayload) {
     await db.delete(cmsMenuItems).where(eq(cmsMenuItems.id, itemId));
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_CMS_MENU_ITEM_DELETED,
+      entityType: "cms_menu_item",
+      entityId: itemId,
+    });
+
     return { message: "Menu item deleted" };
   }
 
   async listBlogPosts(params: { limit?: number; offset?: number; status?: string }) {
-    const conditions: any[] = [];
+    const conditions: (SQL | undefined)[] = [];
     if (params.status) conditions.push(eq(blogPosts.status, params.status));
     const [countResult] = await db.select({ count: sql<number>`count(*)` }).from(blogPosts).where(and(...conditions));
     const items = await db
@@ -1519,7 +1909,7 @@ export class AdminService {
     return { ...post, tags };
   }
 
-  async createBlogPost(dto: { title: string; slug: string; content?: any; excerpt?: string; categoryId?: string; status?: string }) {
+  async createBlogPost(dto: adminDto.CreateBlogPostDto, currentUser: JwtPayload) {
     const [post] = await db
       .insert(blogPosts)
       .values({
@@ -1531,11 +1921,20 @@ export class AdminService {
         status: dto.status || "draft",
       })
       .returning();
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_BLOG_POST_CREATED,
+      entityType: "blog_post",
+      entityId: post!.id,
+      newData: post! as unknown as Record<string, unknown>,
+    });
+
     return post;
   }
 
-  async updateBlogPost(postId: string, dto: any) {
-    const updateData: any = { updatedAt: new Date() };
+  async updateBlogPost(postId: string, dto: adminDto.UpdateBlogPostDto, currentUser: JwtPayload) {
+    const updateData: Record<string, unknown> = { updatedAt: new Date() };
     if (dto.title !== undefined) updateData.title = dto.title;
     if (dto.slug !== undefined) updateData.slug = dto.slug;
     if (dto.content !== undefined) updateData.content = dto.content;
@@ -1562,12 +1961,29 @@ export class AdminService {
       }
     }
 
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_BLOG_POST_UPDATED,
+      entityType: "blog_post",
+      entityId: postId,
+      newData: updated as unknown as Record<string, unknown>,
+    });
+
     return this.getBlogPost(postId);
   }
 
-  async deleteBlogPost(postId: string) {
+  async deleteBlogPost(postId: string, currentUser: JwtPayload) {
+    await db.delete(seoMetadata).where(and(eq(seoMetadata.entityType, "blog_post"), eq(seoMetadata.entityId, postId)));
     await db.delete(blogPostTags).where(eq(blogPostTags.postId, postId));
     await db.delete(blogPosts).where(eq(blogPosts.id, postId));
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_BLOG_POST_DELETED,
+      entityType: "blog_post",
+      entityId: postId,
+    });
+
     return { message: "Blog post deleted" };
   }
 
@@ -1575,12 +1991,21 @@ export class AdminService {
     return db.select().from(blogCategories).orderBy(asc(blogCategories.name));
   }
 
-  async createBlogCategory(dto: { name: string; slug: string }) {
+  async createBlogCategory(dto: { name: string; slug: string }, currentUser: JwtPayload) {
     const [cat] = await db.insert(blogCategories).values(dto).returning();
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_BLOG_POST_CREATED,
+      entityType: "blog_category",
+      entityId: cat!.id,
+      newData: cat! as unknown as Record<string, unknown>,
+    });
+
     return cat;
   }
 
-  async createBlock(pageId: string, dto: { type: string; data: any; orderIndex?: number }) {
+  async createBlock(pageId: string, dto: adminDto.CreateBlockDto, currentUser: JwtPayload) {
     const [maxOrder] = await db
       .select({ maxIndex: sql<number>`COALESCE(MAX(${cmsBlocks.orderIndex}), -1)` })
       .from(cmsBlocks)
@@ -1596,11 +2021,19 @@ export class AdminService {
       })
       .returning();
 
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_CMS_BLOCK_CREATED,
+      entityType: "cms_block",
+      entityId: block!.id,
+      newData: block! as unknown as Record<string, unknown>,
+    });
+
     return block;
   }
 
-  async updateBlock(blockId: string, dto: any) {
-    const updateData: any = {};
+  async updateBlock(blockId: string, dto: adminDto.UpdateBlockDto, currentUser: JwtPayload) {
+    const updateData: Record<string, unknown> = {};
     if (dto.type !== undefined) updateData.type = dto.type;
     if (dto.data !== undefined) updateData.data = dto.data;
     if (dto.orderIndex !== undefined) updateData.orderIndex = dto.orderIndex;
@@ -1612,11 +2045,28 @@ export class AdminService {
       .returning();
 
     if (!updated) throw new NotFoundException("Block not found");
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_CMS_BLOCK_UPDATED,
+      entityType: "cms_block",
+      entityId: updated!.id,
+      newData: updated! as unknown as Record<string, unknown>,
+    });
+
     return updated;
   }
 
-  async deleteBlock(blockId: string) {
+  async deleteBlock(blockId: string, currentUser: JwtPayload) {
     await db.delete(cmsBlocks).where(eq(cmsBlocks.id, blockId));
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_CMS_BLOCK_DELETED,
+      entityType: "cms_block",
+      entityId: blockId,
+    });
+
     return { message: "Block deleted" };
   }
 
@@ -1694,7 +2144,7 @@ export class AdminService {
     return { ...template, questions };
   }
 
-  async createQuestionnaire(dto: { treatmentId: string; title: string; isActive?: boolean }) {
+  async createQuestionnaire(dto: adminDto.CreateQuestionnaireDto, currentUser: JwtPayload) {
     const [existing] = await db
       .select({ id: questionnaireTemplates.id, version: questionnaireTemplates.version })
       .from(questionnaireTemplates)
@@ -1721,11 +2171,19 @@ export class AdminService {
       })
       .returning();
 
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_QUESTIONNAIRE_CREATED,
+      entityType: "questionnaire",
+      entityId: template!.id,
+      newData: template! as unknown as Record<string, unknown>,
+    });
+
     return template;
   }
 
-  async updateQuestionnaire(templateId: string, dto: any) {
-    const updateData: any = { updatedAt: new Date() };
+  async updateQuestionnaire(templateId: string, dto: adminDto.UpdateQuestionnaireDto, currentUser: JwtPayload) {
+    const updateData: Record<string, unknown> = { updatedAt: new Date() };
     if (dto.title !== undefined) updateData.title = dto.title;
     if (dto.isActive !== undefined) updateData.isActive = dto.isActive;
 
@@ -1736,23 +2194,33 @@ export class AdminService {
       .returning();
 
     if (!updated) throw new NotFoundException("Questionnaire not found");
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_QUESTIONNAIRE_UPDATED,
+      entityType: "questionnaire",
+      entityId: updated!.id,
+      newData: updated! as unknown as Record<string, unknown>,
+    });
+
     return updated;
   }
 
-  async deleteQuestionnaire(templateId: string) {
+  async deleteQuestionnaire(templateId: string, currentUser: JwtPayload) {
     await db.delete(questionnaireQuestions).where(eq(questionnaireQuestions.templateId, templateId));
     await db.delete(questionnaireTemplates).where(eq(questionnaireTemplates.id, templateId));
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_QUESTIONNAIRE_DELETED,
+      entityType: "questionnaire",
+      entityId: templateId,
+    });
+
     return { message: "Questionnaire deleted" };
   }
 
-  async createQuestion(templateId: string, dto: {
-    questionText: string;
-    type: string;
-    options?: any[];
-    isRequired?: boolean;
-    orderIndex?: number;
-    flagRules?: any;
-  }) {
+  async createQuestion(templateId: string, dto: adminDto.CreateQuestionDto, currentUser: JwtPayload) {
     const [maxOrder] = await db
       .select({ maxIndex: sql<number>`COALESCE(MAX(${questionnaireQuestions.orderIndex}), -1)` })
       .from(questionnaireQuestions)
@@ -1771,11 +2239,19 @@ export class AdminService {
       })
       .returning();
 
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_QUESTION_CREATED,
+      entityType: "question",
+      entityId: question!.id,
+      newData: question! as unknown as Record<string, unknown>,
+    });
+
     return question;
   }
 
-  async updateQuestion(questionId: string, dto: any) {
-    const updateData: any = {};
+  async updateQuestion(questionId: string, dto: adminDto.UpdateQuestionDto, currentUser: JwtPayload) {
+    const updateData: Record<string, unknown> = {};
     if (dto.questionText !== undefined) updateData.questionText = dto.questionText;
     if (dto.type !== undefined) updateData.type = dto.type;
     if (dto.options !== undefined) updateData.options = dto.options;
@@ -1790,11 +2266,28 @@ export class AdminService {
       .returning();
 
     if (!updated) throw new NotFoundException("Question not found");
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_QUESTION_UPDATED,
+      entityType: "question",
+      entityId: updated!.id,
+      newData: updated! as unknown as Record<string, unknown>,
+    });
+
     return updated;
   }
 
-  async deleteQuestion(questionId: string) {
+  async deleteQuestion(questionId: string, currentUser: JwtPayload) {
     await db.delete(questionnaireQuestions).where(eq(questionnaireQuestions.id, questionId));
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_QUESTION_DELETED,
+      entityType: "question",
+      entityId: questionId,
+    });
+
     return { message: "Question deleted" };
   }
 }

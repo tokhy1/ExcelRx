@@ -181,7 +181,7 @@ function ConsultationsContent() {
                           href={`/checkout?consultationId=${cons.id}`}
                           className="btn-primary text-sm"
                         >
-                          Proceed to Checkout →
+                          Proceed to Payment →
                         </Link>
                       </div>
                     )}

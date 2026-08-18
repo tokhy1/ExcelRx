@@ -7,13 +7,19 @@ import type { NextConfig } from "next";
 // We load from the monorepo root so all apps share a single .env.local.
 // Precedence: .env → .env.local (later calls override earlier ones).
 const repoRoot = path.resolve(__dirname, "../..");
+const runtimeNodeEnv = process.env.NODE_ENV;
 dotenv.config({ path: path.resolve(repoRoot, ".env") });
 dotenv.config({ path: path.resolve(repoRoot, ".env.local"), override: true });
 dotenv.config({ path: path.resolve(repoRoot, ".env.production"), override: true });
+if (runtimeNodeEnv) {
+  process.env.NODE_ENV = runtimeNodeEnv;
+} else {
+  delete process.env.NODE_ENV;
+}
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  output: "standalone",
+  output: process.platform === "win32" && process.env.CI !== "true" ? undefined : "standalone",
   eslint: {
     ignoreDuringBuilds: true,
   },
@@ -27,4 +33,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default nextConfig;

@@ -46,7 +46,7 @@ export class InvoiceService {
 
     const pdfPromise = new Promise<Buffer>((resolve, reject) => {
       doc.on("end", () => resolve(Buffer.concat(chunks)));
-      doc.on("error", (err) => reject(err));
+      doc.on("error", (err: Error) => reject(err));
     });
 
     doc.fontSize(20).font("Helvetica-Bold").text("INVOICE", { align: "right" });

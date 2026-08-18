@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from "@nestjs/common";
 import { db } from "@excelrx/database";
-import { consultations, doctors, questionnaireResponses } from "@excelrx/database";
+import { consultations, doctors, prescriptions, questionnaireResponses, medicalHistory } from "@excelrx/database";
 import { eq, desc } from "@excelrx/database";
 
 @Injectable()
@@ -61,7 +61,23 @@ export class ConsultationService {
       .from(questionnaireResponses)
       .where(eq(questionnaireResponses.consultationId, consultationId));
 
-    return { ...consultation, responses };
+    const [patientHistory] = await db
+      .select()
+      .from(medicalHistory)
+      .where(eq(medicalHistory.userId, consultation.patientId))
+      .limit(1);
+
+    return {
+      ...consultation,
+      responses,
+      medicalHistory: patientHistory
+        ? {
+            conditions: patientHistory.conditions || [],
+            allergies: patientHistory.allergies || [],
+            currentMedications: patientHistory.currentMedications || [],
+          }
+        : null,
+    };
   }
 
   /** Doctor review: approve, reject, or request more info */
@@ -95,21 +111,46 @@ export class ConsultationService {
       request_info: "info_required",
     };
 
-    await db
-      .update(consultations)
-      .set({
-        doctorId: doctor.id,
-        status: statusMap[decision.action],
-        clinicalNotes: decision.notes ?? null,
-        rejectionReason: decision.action === "reject" ? decision.reason ?? null : null,
-        reviewedAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(consultations.id, consultationId));
+    const prescription = await db.transaction(async (tx) => {
+      const reviewedAt = new Date();
+      await tx
+        .update(consultations)
+        .set({
+          doctorId: doctor.id,
+          status: statusMap[decision.action],
+          clinicalNotes: decision.notes ?? null,
+          rejectionReason: decision.action === "reject" ? decision.reason ?? null : null,
+          reviewedAt,
+          updatedAt: reviewedAt,
+        })
+        .where(eq(consultations.id, consultationId));
+
+      if (decision.action !== "approve") {
+        return null;
+      }
+
+      const validUntil = new Date(reviewedAt);
+      validUntil.setMonth(validUntil.getMonth() + 6);
+
+      const [created] = await tx
+        .insert(prescriptions)
+        .values({
+          consultationId,
+          doctorId: doctor.id,
+          status: "issued",
+          validUntil,
+          issuedAt: reviewedAt,
+        })
+        .onConflictDoNothing({ target: prescriptions.consultationId })
+        .returning({ id: prescriptions.id });
+
+      return created || null;
+    });
 
     return {
       message: `Consultation ${decision.action === "approve" ? "approved" : decision.action === "reject" ? "rejected" : "marked for more information"}`,
       status: statusMap[decision.action],
+      ...(prescription ? { prescriptionId: prescription.id } : {}),
     };
   }
 

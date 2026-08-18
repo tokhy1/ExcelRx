@@ -82,7 +82,7 @@ function InventoryContent() {
   function openEdit(item: InventoryItem) {
     setEditing(item);
     setForm({ quantity: String(item.quantity), lowStockThreshold: String(item.lowStockThreshold), reason: "" });
-    setMessage("");
+    setMessage({ text: "", type: "success" });
   }
 
   async function save() {

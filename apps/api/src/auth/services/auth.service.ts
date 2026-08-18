@@ -15,8 +15,10 @@ import {
   userRoles,
   userDevices,
   roles,
+  userAddresses,
+  medicalHistory,
 } from "@excelrx/database";
-import { and, eq } from "@excelrx/database";
+import { and, eq, ne } from "@excelrx/database";
 import { EmailService } from "../../email/email.service";
 import { AuditService } from "../../audit/audit.module";
 import { AUDIT_ACTIONS } from "@excelrx/database";
@@ -314,5 +316,175 @@ export class AuthService {
       ...user,
       roles: roleNames,
     };
+  }
+
+  // ─── Address Management ─────────────────────────────────────
+
+  async listAddresses(userId: string) {
+    return db.select().from(userAddresses).where(eq(userAddresses.userId, userId)).orderBy(eq(userAddresses.isDefault, false));
+  }
+
+  async createAddress(
+    userId: string,
+    data: {
+      type: "shipping" | "billing";
+      addressLine1: string;
+      addressLine2?: string;
+      city: string;
+      county?: string;
+      postcode: string;
+      country?: string;
+      isDefault?: boolean;
+    },
+  ) {
+    if (data.isDefault) {
+      await db
+        .update(userAddresses)
+        .set({ isDefault: false })
+        .where(and(eq(userAddresses.userId, userId), eq(userAddresses.type, data.type)));
+    }
+
+    const [address] = await db
+      .insert(userAddresses)
+      .values({
+        userId,
+        type: data.type,
+        addressLine1: data.addressLine1,
+        addressLine2: data.addressLine2 ?? null,
+        city: data.city,
+        county: data.county ?? null,
+        postcode: data.postcode,
+        country: data.country ?? "UK",
+        isDefault: data.isDefault ?? false,
+      })
+      .returning();
+
+    return address;
+  }
+
+  async updateAddress(
+    userId: string,
+    addressId: string,
+    data: {
+      type?: "shipping" | "billing";
+      addressLine1?: string;
+      addressLine2?: string;
+      city?: string;
+      county?: string;
+      postcode?: string;
+      country?: string;
+      isDefault?: boolean;
+    },
+  ) {
+    const [existing] = await db
+      .select()
+      .from(userAddresses)
+      .where(and(eq(userAddresses.id, addressId), eq(userAddresses.userId, userId)))
+      .limit(1);
+
+    if (!existing) {
+      throw new NotFoundException("Address not found");
+    }
+
+    const updateData: Record<string, unknown> = { updatedAt: new Date() };
+    if (data.type !== undefined) updateData.type = data.type;
+    if (data.addressLine1 !== undefined) updateData.addressLine1 = data.addressLine1;
+    if (data.addressLine2 !== undefined) updateData.addressLine2 = data.addressLine2;
+    if (data.city !== undefined) updateData.city = data.city;
+    if (data.county !== undefined) updateData.county = data.county;
+    if (data.postcode !== undefined) updateData.postcode = data.postcode;
+    if (data.country !== undefined) updateData.country = data.country;
+
+    if (data.isDefault === true) {
+      updateData.isDefault = true;
+      await db
+        .update(userAddresses)
+        .set({ isDefault: false })
+        .where(
+          and(
+            eq(userAddresses.userId, userId),
+            eq(userAddresses.type, existing.type),
+            ne(userAddresses.id, addressId),
+          ),
+        );
+    } else if (data.isDefault === false) {
+      updateData.isDefault = false;
+    }
+
+    const [updated] = await db
+      .update(userAddresses)
+      .set(updateData)
+      .where(eq(userAddresses.id, addressId))
+      .returning();
+
+    return updated;
+  }
+
+  async deleteAddress(userId: string, addressId: string) {
+    const [deleted] = await db
+      .delete(userAddresses)
+      .where(and(eq(userAddresses.id, addressId), eq(userAddresses.userId, userId)))
+      .returning({ id: userAddresses.id });
+
+    if (!deleted) {
+      throw new NotFoundException("Address not found");
+    }
+
+    return { success: true };
+  }
+
+  // ─── Medical History ─────────────────────────────────────
+
+  async getMedicalHistory(userId: string) {
+    const [record] = await db
+      .select()
+      .from(medicalHistory)
+      .where(eq(medicalHistory.userId, userId))
+      .limit(1);
+
+    if (!record) {
+      return { conditions: [], allergies: [], currentMedications: [] };
+    }
+
+    return {
+      conditions: record.conditions || [],
+      allergies: record.allergies || [],
+      currentMedications: record.currentMedications || [],
+    };
+  }
+
+  async updateMedicalHistory(
+    userId: string,
+    data: {
+      conditions?: string[];
+      allergies?: string[];
+      currentMedications?: string[];
+    },
+  ) {
+    const [existing] = await db
+      .select()
+      .from(medicalHistory)
+      .where(eq(medicalHistory.userId, userId))
+      .limit(1);
+
+    const updateData: Record<string, unknown> = { updatedAt: new Date() };
+    if (data.conditions !== undefined) updateData.conditions = data.conditions;
+    if (data.allergies !== undefined) updateData.allergies = data.allergies;
+    if (data.currentMedications !== undefined) updateData.currentMedications = data.currentMedications;
+
+    if (existing) {
+      const [updated] = await db
+        .update(medicalHistory)
+        .set(updateData)
+        .where(eq(medicalHistory.id, existing.id))
+        .returning();
+      return updated;
+    } else {
+      const [created] = await db
+        .insert(medicalHistory)
+        .values({ userId, ...updateData })
+        .returning();
+      return created;
+    }
   }
 }

@@ -3,6 +3,8 @@ import { sanitizeHtml } from "@/lib/sanitize-html";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 
+export const dynamic = "force-dynamic";
+
 function renderBlock(block: { type: string; data: any; id: string }) {
   switch (block.type) {
     case "hero":

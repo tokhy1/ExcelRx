@@ -1,6 +1,8 @@
 import { getBlogPosts, getBlogCategories } from "@/lib/api";
 import Link from "next/link";
 
+export const dynamic = "force-dynamic";
+
 export default async function BlogPage({
   searchParams,
 }: {

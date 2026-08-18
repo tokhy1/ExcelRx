@@ -6,7 +6,7 @@ import { apiFetch } from "@/lib/api-client";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { useAuth } from "@/lib/auth-store";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { formatCurrency } from "@/lib/order.util";
+import { formatCurrency } from "@excelrx/utils/client";
 
 const ALL_ROLES = ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support", "User"];
 

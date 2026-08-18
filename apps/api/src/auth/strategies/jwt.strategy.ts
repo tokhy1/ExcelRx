@@ -11,6 +11,8 @@ interface ExtendedJwtPayload extends JwtPayload {
   tokenVersion?: number;
   sessId?: string;
   mfaChallenge?: boolean;
+  isImpersonated?: boolean;
+  impersonatedBy?: string;
 }
 
 /**
@@ -84,6 +86,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       email: payload.email,
       roles: payload.roles || [],
       ...(payload.sessId ? { sessId: payload.sessId } : {}),
+      ...(payload.isImpersonated ? { isImpersonated: true } : {}),
+      ...(payload.impersonatedBy ? { impersonatedBy: payload.impersonatedBy } : {}),
     };
   }
 }

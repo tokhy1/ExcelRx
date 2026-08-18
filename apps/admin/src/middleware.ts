@@ -4,9 +4,6 @@ import type { NextRequest } from "next/server";
 // Routes that don't require authentication
 const publicRoutes = ["/login", "/login/mfa", "/unauthorized"];
 
-// Routes that require admin access
-const adminRoutes = ["/"];
-
 // Dashboard routes that require authentication
 const dashboardRoutes = [
   "/",
@@ -63,8 +60,9 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Check for authentication cookie (set by the API: refresh_token)
-  const hasSession = request.cookies.has("refresh_token") || request.cookies.has("session");
+  // Check for the API-managed HttpOnly refresh cookie. Role enforcement happens
+  // through the API and AuthGuard after the opaque refresh token is exchanged.
+  const hasSession = request.cookies.has("refresh_token");
 
   // If not authenticated, redirect to login
   if (!hasSession) {

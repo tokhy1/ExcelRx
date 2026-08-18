@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { Injectable, NotFoundException, BadRequestException } from "@nestjs/common";
 import { db } from "@excelrx/database";
 import {
   categories,
@@ -8,6 +8,8 @@ import {
   treatments,
   treatmentProducts,
   inventory,
+  reviews,
+  users,
 } from "@excelrx/database";
 import { eq, and, like, ilike, sql, desc, asc, count, inArray, or } from "drizzle-orm";
 import type { CatalogSearchDto } from "@excelrx/types";
@@ -190,6 +192,68 @@ export class CatalogService {
       : null;
 
     return { ...product, variants, images, category };
+  }
+
+  async getProductReviews(productId: string) {
+    const items = await db
+      .select({
+        id: reviews.id,
+        rating: reviews.rating,
+        title: reviews.title,
+        body: reviews.body,
+        createdAt: reviews.createdAt,
+        userFirstName: users.firstName,
+      })
+      .from(reviews)
+      .leftJoin(users, eq(reviews.userId, users.id))
+      .where(and(eq(reviews.productId, productId), eq(reviews.status, "approved")))
+      .orderBy(desc(reviews.createdAt));
+
+    const total = items.length;
+    const averageRating =
+      total === 0
+        ? 0
+        : Math.round((items.reduce((sum, review) => sum + Number(review.rating), 0) / total) * 10) / 10;
+
+    return { items, total, averageRating };
+  }
+
+  async createProductReview(
+    productId: string,
+    userId: string,
+    dto: { rating: number; title?: string | null; body?: string | null },
+  ) {
+    if (!Number.isInteger(dto.rating) || dto.rating < 1 || dto.rating > 5) {
+      throw new BadRequestException("Rating must be an integer from 1 to 5");
+    }
+
+    const [product] = await db
+      .select({ id: products.id })
+      .from(products)
+      .where(and(eq(products.id, productId), eq(products.status, "active")))
+      .limit(1);
+    if (!product) throw new NotFoundException("Product not found");
+
+    const [existing] = await db
+      .select({ id: reviews.id })
+      .from(reviews)
+      .where(and(eq(reviews.productId, productId), eq(reviews.userId, userId)))
+      .limit(1);
+    if (existing) throw new BadRequestException("You have already reviewed this product");
+
+    const [review] = await db
+      .insert(reviews)
+      .values({
+        productId,
+        userId,
+        rating: dto.rating,
+        title: dto.title?.trim() || null,
+        body: dto.body?.trim() || null,
+        status: "pending",
+      })
+      .returning();
+
+    return review;
   }
 
   async getFeaturedProducts(limit: number = 8) {

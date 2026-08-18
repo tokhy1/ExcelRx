@@ -8,6 +8,8 @@ import { createParamDecorator, ExecutionContext } from "@nestjs/common";
  *   - `roles`:     role names (snapshot — may be stale up to access TTL)
  *   - `sessId`:    session id — used by per-session logout and refresh
  *                  (audit B13)
+ *   - `isImpersonated` / `impersonatedBy`: administrator impersonation marker
+ *                  used to stop impersonation server-side.
  *   - `tokenVersion`: included but NOT used after the JwtStrategy.revalidate
  *                  step — the strategy re-reads from DB on every request so
  *                  the JWT's value is only an assertion, never trusted as
@@ -19,6 +21,8 @@ export interface JwtPayload {
   roles: string[];
   sessId?: string;
   tokenVersion?: number;
+  isImpersonated?: boolean;
+  impersonatedBy?: string;
 }
 
 export const CurrentUser = createParamDecorator(

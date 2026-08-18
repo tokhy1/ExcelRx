@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { VariantSelector } from "./variant-selector";
 
+export const dynamic = "force-dynamic";
+
 export default async function TreatmentDetailPage({
   params,
 }: {

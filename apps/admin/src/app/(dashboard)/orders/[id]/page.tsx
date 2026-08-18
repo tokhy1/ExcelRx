@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { VALID_ORDER_TRANSITIONS, ORDER_STATUS_COLORS, formatCurrency } from "@/lib/order.util";
+import { VALID_ORDER_TRANSITIONS, ORDER_STATUS_COLORS, formatCurrency } from "@excelrx/utils/client";
 
 interface OrderDetail {
   id: string;

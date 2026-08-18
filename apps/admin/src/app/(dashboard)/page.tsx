@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
 import { formatDate } from "@/lib/format";
+import { ORDER_STATUS_COLORS, formatCurrency } from "@excelrx/utils/client";
 
 interface DashboardStats {
   ordersToday: number;
@@ -36,20 +37,7 @@ export default function DashboardPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const statusColor = (status: string) => {
-    const map: Record<string, string> = {
-      paid: "bg-green-100 text-green-800",
-      payment_pending: "bg-yellow-100 text-yellow-800",
-      processing: "bg-blue-100 text-blue-800",
-      shipped: "bg-purple-100 text-purple-800",
-      delivered: "bg-green-100 text-green-800",
-      cancelled: "bg-red-100 text-red-800",
-      refunded: "bg-gray-200 text-gray-800",
-      partially_refunded: "bg-amber-100 text-amber-800",
-      payment_failed: "bg-red-100 text-red-800",
-    };
-    return map[status] || "bg-gray-100 text-gray-800";
-  };
+  const statusColor = (status: string) => ORDER_STATUS_COLORS[status] || ORDER_STATUS_COLORS.default;
 
   if (loading) return <div className="flex items-center justify-center h-64"><div className="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin" /></div>;
 
@@ -82,11 +70,11 @@ export default function DashboardPage() {
         </div>
         <div className="bg-white rounded-xl p-5 shadow-card">
           <p className="text-sm text-text-muted">Revenue Today</p>
-          <p className="text-3xl font-bold text-primary mt-1">£{(stats?.revenueToday ?? 0).toFixed(2)}</p>
+          <p className="text-3xl font-bold text-primary mt-1">{formatCurrency(stats?.revenueToday ?? 0)}</p>
         </div>
         <div className="bg-white rounded-xl p-5 shadow-card">
           <p className="text-sm text-text-muted">Revenue This Month</p>
-          <p className="text-3xl font-bold text-primary mt-1">£{(stats?.revenueThisMonth ?? 0).toFixed(2)}</p>
+          <p className="text-3xl font-bold text-primary mt-1">{formatCurrency(stats?.revenueThisMonth ?? 0)}</p>
         </div>
         <div className="bg-white rounded-xl p-5 shadow-card">
           <p className="text-sm text-text-muted">Pending Consultations</p>
@@ -133,7 +121,7 @@ export default function DashboardPage() {
                     </Link>
                   </td>
                   <td className="px-5 py-3 text-text-secondary">{order.userEmail}</td>
-                  <td className="px-5 py-3 font-medium">£{parseFloat(order.total).toFixed(2)}</td>
+                  <td className="px-5 py-3 font-medium">{formatCurrency(order.total)}</td>
                   <td className="px-5 py-3">
                     <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColor(order.status)}`}>
                       {order.status}

@@ -5,7 +5,9 @@ import {
   boolean,
   text,
   pgTable,
+  jsonb,
 } from "drizzle-orm/pg-core";
+import { users } from "./auth";
 
 export const featureFlags = pgTable("feature_flags", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -31,6 +33,41 @@ export const settings = pgTable("settings", {
   key: varchar("key", { length: 100 }).unique().notNull(),
   value: text("value"),
   description: text("description"),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+});
+
+/**
+ * In-app notifications for users (order updates, consultation approvals, etc.)
+ */
+export const notifications = pgTable("notifications", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  type: varchar("type", { length: 50 }).notNull(), // e.g., order_status, consultation_approved
+  title: varchar("title", { length: 255 }).notNull(),
+  message: text("message").notNull(),
+  data: jsonb("data"), // optional metadata (orderId, consultationId, etc.)
+  isRead: boolean("is_read").default(false).notNull(),
+  readAt: timestamp("read_at", { withTimezone: true, mode: "date" }),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+});
+
+/**
+ * User notification preferences — control which notification types they receive
+ */
+export const notificationPreferences = pgTable("notification_preferences", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .unique()
+    .references(() => users.id, { onDelete: "cascade" }),
+  emailNotifications: boolean("email_notifications").default(true).notNull(),
+  smsNotifications: boolean("sms_notifications").default(false).notNull(),
+  orderUpdates: boolean("order_updates").default(true).notNull(),
+  consultationUpdates: boolean("consultation_updates").default(true).notNull(),
+  marketingEmails: boolean("marketing_emails").default(false).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
 });

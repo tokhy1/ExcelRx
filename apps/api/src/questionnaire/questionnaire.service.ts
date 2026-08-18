@@ -112,68 +112,72 @@ export class QuestionnaireService {
       throw new BadRequestException(`Consultation is already ${consultation.status}`);
     }
 
-    const flaggedAnswers: Array<{ questionId: string; action: string; message?: string }> = [];
+    const { flaggedAnswers, newStatus, responseMessage } = await db.transaction(async (tx) => {
+      const flaggedAnswers: Array<{ questionId: string; action: string; message?: string }> = [];
 
-    for (const answer of answers) {
-      const [question] = await db
-        .select({ flagRules: questionnaireQuestions.flagRules })
-        .from(questionnaireQuestions)
-        .where(eq(questionnaireQuestions.id, answer.questionId))
-        .limit(1);
+      for (const answer of answers) {
+        const [question] = await tx
+          .select({ flagRules: questionnaireQuestions.flagRules })
+          .from(questionnaireQuestions)
+          .where(eq(questionnaireQuestions.id, answer.questionId))
+          .limit(1);
 
-      if (!question) continue;
+        if (!question) continue;
 
-      const result = this.evaluateAnswer(
-        answer.value,
-        (question.flagRules ?? []) as unknown as FlagRule[],
-      );
+        const result = this.evaluateAnswer(
+          answer.value,
+          (question.flagRules ?? []) as unknown as FlagRule[],
+        );
 
-      const [response] = await db
-        .insert(questionnaireResponses)
-        .values({
-          consultationId,
-          questionId: answer.questionId,
-          answerValue: answer.value,
-          isFlagged: result.isFlagged,
-        })
-        .returning({ id: questionnaireResponses.id });
+        const [response] = await tx
+          .insert(questionnaireResponses)
+          .values({
+            consultationId,
+            questionId: answer.questionId,
+            answerValue: answer.value,
+            isFlagged: result.isFlagged,
+          })
+          .returning({ id: questionnaireResponses.id });
 
-      if (response) {
-        await db.insert(questionnaireAnswerAudit).values({
-          responseId: response.id,
-          newValue: { value: answer.value },
-          changedBy: userId,
-          actionType: "INITIAL_SUBMIT",
-        });
+        if (response) {
+          await tx.insert(questionnaireAnswerAudit).values({
+            responseId: response.id,
+            newValue: { value: answer.value },
+            changedBy: userId,
+            actionType: "INITIAL_SUBMIT",
+          });
+        }
+
+        if (result.isFlagged && result.action) {
+          flaggedAnswers.push({
+            questionId: answer.questionId,
+            action: result.action,
+            message: result.message,
+          });
+        }
       }
 
-      if (result.isFlagged && result.action) {
-        flaggedAnswers.push({
-          questionId: answer.questionId,
-          action: result.action,
-          message: result.message,
-        });
+      const hasReject = flaggedAnswers.some((f) => f.action === "reject");
+      const hasRefer = flaggedAnswers.some((f) => f.action === "refer");
+
+      let newStatus = "reviewing";
+      let responseMessage = "Answers submitted. Waiting for doctor review.";
+
+      if (hasReject) {
+        newStatus = "rejected";
+        responseMessage = "Consultation automatically rejected due to flagged answers.";
+      } else if (hasRefer) {
+        newStatus = "info_required";
+        responseMessage = "Additional information requested. Please review your answers.";
       }
-    }
 
-    const hasReject = flaggedAnswers.some((f) => f.action === "reject");
-    const hasRefer = flaggedAnswers.some((f) => f.action === "refer");
+      await tx
+        .update(consultations)
+        .set({ status: newStatus, updatedAt: new Date() })
+        .where(eq(consultations.id, consultationId));
 
-    let newStatus = "reviewing";
-    let responseMessage = "Answers submitted. Waiting for doctor review.";
-
-    if (hasReject) {
-      newStatus = "rejected";
-      responseMessage = "Consultation automatically rejected due to flagged answers.";
-    } else if (hasRefer) {
-      newStatus = "info_required";
-      responseMessage = "Additional information requested. Please review your answers.";
-    }
-
-    await db
-      .update(consultations)
-      .set({ status: newStatus, updatedAt: new Date() })
-      .where(eq(consultations.id, consultationId));
+      return { flaggedAnswers, newStatus, responseMessage };
+    });
 
     return {
       message: responseMessage,

@@ -3,6 +3,7 @@ import {
   Post,
   Get,
   Delete,
+  Patch,
   Body,
   Param,
   Req,
@@ -376,6 +377,86 @@ export class AuthController {
   @SkipThrottle()
   async getProfile(@CurrentUser() user: JwtPayload) {
     return this.authService.getProfile(user.sub);
+  }
+
+  // ─── User Addresses ─────────────────────────────────────
+
+  @UseGuards(JwtAuthGuard)
+  @RequireAuthOnly()
+  @Get("me/addresses")
+  async listAddresses(@CurrentUser() user: JwtPayload) {
+    return this.authService.listAddresses(user.sub);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @RequireAuthOnly()
+  @Post("me/addresses")
+  @HttpCode(HttpStatus.CREATED)
+  async createAddress(
+    @CurrentUser() user: JwtPayload,
+    @Body() body: {
+      type: "shipping" | "billing";
+      addressLine1: string;
+      addressLine2?: string;
+      city: string;
+      county?: string;
+      postcode: string;
+      country?: string;
+      isDefault?: boolean;
+    },
+  ) {
+    return this.authService.createAddress(user.sub, body);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @RequireAuthOnly()
+  @Patch("me/addresses/:id")
+  async updateAddress(
+    @CurrentUser() user: JwtPayload,
+    @Param("id") id: string,
+    @Body() body: {
+      type?: "shipping" | "billing";
+      addressLine1?: string;
+      addressLine2?: string;
+      city?: string;
+      county?: string;
+      postcode?: string;
+      country?: string;
+      isDefault?: boolean;
+    },
+  ) {
+    return this.authService.updateAddress(user.sub, id, body);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @RequireAuthOnly()
+  @Delete("me/addresses/:id")
+  @HttpCode(HttpStatus.OK)
+  async deleteAddress(@CurrentUser() user: JwtPayload, @Param("id") id: string) {
+    return this.authService.deleteAddress(user.sub, id);
+  }
+
+  // ─── Medical History ─────────────────────────────────────
+
+  @UseGuards(JwtAuthGuard)
+  @RequireAuthOnly()
+  @Get("me/medical-history")
+  async getMedicalHistory(@CurrentUser() user: JwtPayload) {
+    return this.authService.getMedicalHistory(user.sub);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @RequireAuthOnly()
+  @Patch("me/medical-history")
+  async updateMedicalHistory(
+    @CurrentUser() user: JwtPayload,
+    @Body() body: {
+      conditions?: string[];
+      allergies?: string[];
+      currentMedications?: string[];
+    },
+  ) {
+    return this.authService.updateMedicalHistory(user.sub, body);
   }
 }
 

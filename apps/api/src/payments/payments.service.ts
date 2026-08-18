@@ -17,14 +17,21 @@ import {
   invoices,
   inventory,
   users,
+  settings,
+  auditLogs,
+  AUDIT_ACTIONS,
 } from "@excelrx/database";
-import { eq, and, gte, inArray, sql, desc } from "drizzle-orm";
+import { eq, and, or, gt, gte, inArray, isNull, sql, desc } from "drizzle-orm";
 import PDFDocument from "pdfkit";
 import { StorageService } from "../storage/storage.service";
 import { EmailService } from "../email/email.service";
 
 const VAT_RATE_PRESCRIPTION = 0;
-const VAT_RATE_OTC = 5;
+const VAT_RATE_OTC = 20;
+const VAT_SETTING_KEYS = {
+  otc: "vat_rate_otc",
+  prescription: "vat_rate_prescription",
+} as const;
 
 @Injectable()
 export class PaymentsService {
@@ -175,11 +182,13 @@ export class PaymentsService {
       }
     }
 
+    const vatRates = await this.getVatRates();
+
     const lineItems = dto.items.map((item) => {
       const variant = variantRecords.find((v) => v.id === item.variantId)!;
       const unitPrice = Number(variant.price);
       const totalPrice = unitPrice * item.quantity;
-      const vatRate = variant.isPrescriptionOnly ? VAT_RATE_PRESCRIPTION : VAT_RATE_OTC;
+      const vatRate = variant.isPrescriptionOnly ? vatRates.prescription : vatRates.otc;
       return {
         variantId: variant.id,
         productName: variant.productName!,
@@ -197,8 +206,11 @@ export class PaymentsService {
     const subtotal = lineItems.reduce((sum, li) => sum + li.totalPrice, 0);
 
     let discountTotal = 0;
+    let appliedCoupon: { id: string } | null = null;
     if (dto.couponCode) {
-      discountTotal = await this.calculateDiscount(dto.couponCode, subtotal, dto.userId);
+      const couponDiscount = await this.calculateDiscount(dto.couponCode, subtotal, dto.userId);
+      discountTotal = couponDiscount.discountTotal;
+      appliedCoupon = { id: couponDiscount.couponId };
     }
 
     const shippingFee = subtotal >= 40 ? 0 : 4.99;
@@ -238,6 +250,10 @@ export class PaymentsService {
         .returning();
 
       if (!order) throw new Error("Failed to create order");
+
+      if (appliedCoupon) {
+        await this.reserveCouponUsage(tx, appliedCoupon, dto.userId, order.id);
+      }
 
       await tx.insert(orderItems).values(
         lineItems.map((li) => ({
@@ -314,7 +330,11 @@ export class PaymentsService {
     return result;
   }
 
-  private async calculateDiscount(code: string, subtotal: number, userId: string): Promise<number> {
+  private async calculateDiscount(
+    code: string,
+    subtotal: number,
+    userId: string,
+  ): Promise<{ couponId: string; discountTotal: number }> {
     const [coupon] = await db
       .select()
       .from(coupons)
@@ -347,13 +367,94 @@ export class PaymentsService {
     }
 
     if (coupon.type === "percentage") {
-      return Math.round(subtotal * (Number(coupon.value) / 100) * 100) / 100;
+      return {
+        couponId: coupon.id,
+        discountTotal: Math.round(subtotal * (Number(coupon.value) / 100) * 100) / 100,
+      };
     }
     if (coupon.type === "fixed_amount") {
-      return Math.min(Number(coupon.value), subtotal);
+      return {
+        couponId: coupon.id,
+        discountTotal: Math.min(Number(coupon.value), subtotal),
+      };
     }
 
-    return 0;
+    return { couponId: coupon.id, discountTotal: 0 };
+  }
+
+  private async reserveCouponUsage(
+    tx: Pick<typeof db, "select" | "update" | "insert">,
+    coupon: { id: string },
+    userId: string,
+    orderId: string,
+  ) {
+    const [existing] = await tx
+      .select({ id: couponUsage.id })
+      .from(couponUsage)
+      .where(and(eq(couponUsage.couponId, coupon.id), eq(couponUsage.userId, userId)))
+      .limit(1);
+
+    if (existing) {
+      throw new BadRequestException("You have already used this coupon");
+    }
+
+    const [reserved] = await tx
+      .update(coupons)
+      .set({ currentUses: sql`${coupons.currentUses} + 1`, updatedAt: new Date() })
+      .where(
+        and(
+          eq(coupons.id, coupon.id),
+          eq(coupons.isActive, 1),
+          or(isNull(coupons.expiresAt), gt(coupons.expiresAt, new Date())),
+          or(isNull(coupons.maxUses), gt(coupons.maxUses, coupons.currentUses)),
+        ),
+      )
+      .returning({ id: coupons.id });
+
+    if (!reserved) {
+      throw new BadRequestException("Coupon usage limit reached");
+    }
+
+    const [usage] = await tx
+      .insert(couponUsage)
+      .values({ couponId: coupon.id, orderId, userId })
+      .onConflictDoNothing({ target: [couponUsage.couponId, couponUsage.userId] })
+      .returning({ id: couponUsage.id });
+
+    if (!usage) {
+      throw new BadRequestException("You have already used this coupon");
+    }
+  }
+
+  private async getVatRates(): Promise<{ otc: number; prescription: number }> {
+    const rows = await db.select().from(settings);
+    const valueByKey = new Map(rows.map((row) => [row.key, row.value]));
+
+    return {
+      otc: this.parseVatRate(valueByKey.get(VAT_SETTING_KEYS.otc), VAT_RATE_OTC),
+      prescription: this.parseVatRate(
+        valueByKey.get(VAT_SETTING_KEYS.prescription),
+        VAT_RATE_PRESCRIPTION,
+      ),
+    };
+  }
+
+  private parseVatRate(value: string | null | undefined, fallback: number): number {
+    if (value == null || value === "") return fallback;
+
+    let parsedValue: unknown = value;
+    try {
+      parsedValue = JSON.parse(value);
+    } catch {
+      parsedValue = value;
+    }
+
+    const numericValue = typeof parsedValue === "number" ? parsedValue : Number(parsedValue);
+    if (!Number.isFinite(numericValue) || numericValue < 0 || numericValue > 100) {
+      return fallback;
+    }
+
+    return numericValue;
   }
 
   private async resolveVariantFromConsultation(consultationId: string) {
@@ -492,27 +593,36 @@ export class PaymentsService {
         .from(orderItems)
         .where(eq(orderItems.orderId, orderId));
 
-      for (const item of items) {
-        const result = await db
-          .update(inventory)
-          .set({
-            quantity: sql`${inventory.quantity} - ${item.quantity}`,
-            updatedAt: new Date(),
-          })
-          .where(
-            and(
-              eq(inventory.variantId, item.variantId),
-              gte(inventory.quantity, item.quantity),
-            ),
-          )
-          .returning({ id: inventory.id });
+      if (items.length === 0) return;
 
-        if (result.length === 0) {
-          this.logger.warn(`Insufficient stock for variant ${item.variantId}, requested ${item.quantity}`);
+      await db.transaction(async (tx) => {
+        for (const item of items) {
+          const result = await tx
+            .update(inventory)
+            .set({
+              quantity: sql`${inventory.quantity} - ${item.quantity}`,
+              updatedAt: new Date(),
+            })
+            .where(
+              and(
+                eq(inventory.variantId, item.variantId),
+                gte(inventory.quantity, item.quantity),
+              ),
+            )
+            .returning({ id: inventory.id, quantity: inventory.quantity, lowStockThreshold: inventory.lowStockThreshold });
+
+          if (result.length === 0) {
+            throw new Error(`Insufficient stock for variant ${item.variantId}, requested ${item.quantity}`);
+          }
+
+          const updated = result[0]!;
+          if (updated.quantity <= updated.lowStockThreshold) {
+            this.logger.warn(`LOW STOCK: variant ${item.variantId} quantity=${updated.quantity} threshold=${updated.lowStockThreshold}`);
+          }
         }
-      }
+      });
     } catch (err: unknown) {
-      this.logger.error(`Failed to decrement inventory for order ${orderId}: ${(err as Error).message}`);
+      this.logger.error(`Failed to decrement inventory for order ${orderId}: ${(err as Error).message}. Inventory NOT decremented — manual review required.`);
     }
   }
 
@@ -885,6 +995,22 @@ export class PaymentsService {
       changedBy: dto.changedBy || null,
       note: dto.reason || (isFullRefund ? "Full refund processed" : `Partial refund of £${(stripeRefund.amount / 100).toFixed(2)}`),
     });
+
+    const [refundRecord] = await db
+      .select()
+      .from(refunds)
+      .where(eq(refunds.stripeRefundId, stripeRefund.id))
+      .limit(1);
+
+    if (refundRecord) {
+      await db.insert(auditLogs).values({
+        actorId: dto.changedBy || null,
+        action: AUDIT_ACTIONS.ADMIN_REFUND_CREATED,
+        entityType: "refund",
+        entityId: refundRecord.id,
+        newData: refundRecord as unknown as Record<string, unknown>,
+      });
+    }
 
     return {
       refunded: true,

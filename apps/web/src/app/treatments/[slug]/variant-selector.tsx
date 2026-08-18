@@ -53,8 +53,9 @@ export function VariantSelector({ productSlugs, slug }: { productSlugs: string[]
         return (isNaN(priceA) ? 0 : priceA) - (isNaN(priceB) ? 0 : priceB);
       });
       setVariants(sorted);
-      if (sorted.length > 0) {
-        setSelectedVariantId(sorted[0].id);
+      const firstVariant = sorted[0];
+      if (firstVariant) {
+        setSelectedVariantId(firstVariant.id);
       }
     } finally {
       setLoading(false);

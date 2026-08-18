@@ -14,6 +14,9 @@ import { PaymentsModule } from "./payments/payments.module";
 import { OrdersModule } from "./orders/orders.module";
 import { AdminModule } from "./admin/admin.module";
 import { SettingsModule } from "./settings/settings.module";
+import { PrescriptionsModule } from "./prescriptions/prescriptions.module";
+import { NotificationModule } from "./notifications/notification.module";
+import { SupportModule } from "./support/support.module";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { PermissionsGuard } from "./common/guards/permissions.guard";
 
@@ -36,8 +39,11 @@ import { PermissionsGuard } from "./common/guards/permissions.guard";
     ConsultationModule,
     PaymentsModule,
     OrdersModule,
+    PrescriptionsModule,
     AdminModule,
     SettingsModule,
+    NotificationModule,
+    SupportModule,
   ],
   controllers: [AppController],
   providers: [

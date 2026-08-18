@@ -126,7 +126,7 @@ export default function QuestionnairesPage() {
     }
 
     try {
-      const newQuestion = await apiFetch(`/admin/questionnaires/${editingId}/questions`, {
+      const newQuestion = await apiFetch<Question>(`/admin/questionnaires/${editingId}/questions`, {
         method: "POST",
         body: JSON.stringify({
           questionText: questionForm.questionText,
@@ -165,7 +165,7 @@ export default function QuestionnairesPage() {
     }
 
     try {
-      const updated = await apiFetch(`/admin/questions/${editingQuestionId}`, {
+      const updated = await apiFetch<Question>(`/admin/questions/${editingQuestionId}`, {
         method: "PATCH",
         body: JSON.stringify({
           questionText: questionForm.questionText,
