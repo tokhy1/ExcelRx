@@ -17,19 +17,6 @@ export const CmsBlockSchema = z.object({
   orderIndex: z.number().int().min(0).default(0),
 });
 
-export const CmsMenuSchema = z.object({
-  identifier: z.string().min(1).max(100),
-  name: z.string().min(1).max(255),
-});
-
-export const CmsMenuItemSchema = z.object({
-  menuId: z.string().uuid(),
-  label: z.string().min(1).max(255),
-  url: z.string().min(1).max(2048),
-  parentId: z.string().uuid().nullable().optional(),
-  orderIndex: z.number().int().min(0).default(0),
-});
-
 export const CmsMediaSchema = z.object({
   filename: z.string().min(1).max(255),
   url: z.string().min(1).max(2048),
@@ -74,8 +61,6 @@ export const BlogTagSchema = z.object({
 
 export type CmsPageDto = z.infer<typeof CmsPageSchema>;
 export type CmsBlockDto = z.infer<typeof CmsBlockSchema>;
-export type CmsMenuDto = z.infer<typeof CmsMenuSchema>;
-export type CmsMenuItemDto = z.infer<typeof CmsMenuItemSchema>;
 export type CmsMediaDto = z.infer<typeof CmsMediaSchema>;
 export type SeoMetadataDto = z.infer<typeof SeoMetadataSchema>;
 export type BlogPostDto = z.infer<typeof BlogPostSchema>;

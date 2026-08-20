@@ -10,7 +10,6 @@ export * from "./schema/cms";
 export * from "./schema/questionnaire";
 export * from "./schema/medical";
 export * from "./schema/commerce";
-export * from "./schema/reviews";
 export * from "./schema/support";
 export { AUDIT_ACTIONS } from "./schema/audit";
 export type { AuditAction } from "./schema/audit";

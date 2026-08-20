@@ -455,7 +455,7 @@ export class AdminService {
       date: log.createdAt,
       reason: log.action,
       user: log.actorEmail || log.actorId || "System",
-      quantityAfter: log.newData?.quantity ?? null,
+      quantityAfter: (log.newData as { quantity?: number })?.quantity ?? null,
     }));
   }
 
@@ -1341,8 +1341,8 @@ export class AdminService {
 
     const productsByTreatment: Record<string, { id: string; name: string | null }[]> = {};
     for (const link of productLinks) {
-      if (!productsByTreatment[link.treatmentId]) productsByTreatment[link.treatmentId] = [];
-      productsByTreatment[link.treatmentId].push({ id: link.productId, name: link.productName });
+      const arr = (productsByTreatment[link.treatmentId] ??= []);
+      arr.push({ id: link.productId, name: link.productName });
     }
 
     const activeQuestionnaires = treatmentIds.length > 0

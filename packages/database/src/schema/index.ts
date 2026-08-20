@@ -7,5 +7,4 @@ export * from "./cms";
 export * from "./questionnaire";
 export * from "./medical";
 export * from "./commerce";
-export * from "./reviews";
 export * from "./support";

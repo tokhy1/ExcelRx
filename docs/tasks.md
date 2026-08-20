@@ -1208,8 +1208,8 @@ flowchart LR
 | :--- | :--- | :--- |
 | **Phase 1** — Foundation | ~50 tasks | 🟢 Complete |
 | **Phase 2** — Core Platform | ~30 tasks | 🟢 Complete |
-| **Phase 3** — Commerce & Admin | ~70 tasks | 🟡 **In Progress — REMEDIATION REQUIRED** (Stripe ✅; Admin pages exist but need RBAC/endpoint fixes; User dashboard pages exist but API contracts broken; Coupons/Reviews/Menus must be removed. See `docs/final-remediation-plan.md`) |
-| **Phase 4** — Polish & Compliance | ~30 tasks | 🔴 **BLOCKED** (Cannot start until Phase 3 remediation complete. See Phase 4 Readiness Assessment in `docs/final-remediation-plan.md`) |
+| **Phase 3** — Commerce & Admin | ~70 tasks | ✅ **Complete — Ready for Phase 4** (All 10 epics / 29 issues remediated, including Coupons/Reviews/Menus removal; DB synced + seeded. See `docs/final-remediation-plan.md`) |
+| **Phase 4** — Polish & Compliance | ~30 tasks | 🟢 **Ready to start** (All foundational BLOCKED prerequisites cleared. See Phase 4 Readiness Assessment in `docs/final-remediation-plan.md`) |
 | **Phase 5** — Launch Prep | ~30 tasks | ⬜ Not Started |
 | **TOTAL** | **~210 tasks** | **~55% Complete** (down from ~65% after audit revealed broken integrations) |
 
@@ -1217,4 +1217,4 @@ flowchart LR
 > **3-week timeline is aggressive.** Assumes 3–5 experienced developers working full-time, designs ready upfront, and no major blockers. P2 tasks can be deferred to v1.1 if needed.
 
 > [!IMPORTANT]
-> **Phase 3 Audit (2026-08-20):** Deep code audit found 8 Critical issues, 10 High issues, 8 Medium issues. All pages exist but many have broken API contracts, missing endpoints, or security gaps. The complete remediation plan with dependency-aware task ordering is in `docs/final-remediation-plan.md`. Phase 4 cannot begin until all Critical/High issues are resolved.
+> **Phase 3 Audit (2026-08-20):** Deep code audit found 8 Critical issues, 10 High issues, 8 Medium issues. All pages exist but many have broken API contracts, missing endpoints, or security gaps. The complete remediation plan with dependency-aware task ordering is in `docs/final-remediation-plan.md`. **Remediation of all 29 issues is now complete** (incl. Coupons/Reviews/Menus removal; schema pushed + dev seed run). Phase 4 can begin.

@@ -1,8 +1,6 @@
-import { Controller, Get, Post, Param, Query, Body } from "@nestjs/common";
+import { Controller, Get, Param, Query } from "@nestjs/common";
 import { CatalogService } from "./catalog.service";
 import { Public } from "../common/decorators/public.decorator";
-import { CurrentUser, JwtPayload } from "../common/decorators/current-user.decorator";
-import { RequireAuthOnly } from "../common/decorators/permissions.decorator";
 
 @Controller("catalog")
 export class CatalogController {
@@ -67,22 +65,6 @@ export class CatalogController {
   async getFeaturedProducts(@Query("limit") limit?: string) {
     const lim = limit ? parseInt(limit, 10) : 8;
     return this.catalogService.getFeaturedProducts(Math.min(lim, 50));
-  }
-
-  @Public()
-  @Get("products/:id/reviews")
-  async getProductReviews(@Param("id") id: string) {
-    return this.catalogService.getProductReviews(id);
-  }
-
-  @Post("products/:id/reviews")
-  @RequireAuthOnly()
-  async createProductReview(
-    @Param("id") id: string,
-    @Body() dto: { rating: number; title?: string; body?: string },
-    @CurrentUser() currentUser: JwtPayload,
-  ) {
-    return this.catalogService.createProductReview(id, currentUser.sub, dto);
   }
 
   @Public()

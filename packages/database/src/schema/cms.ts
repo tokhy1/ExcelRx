@@ -55,40 +55,6 @@ export const cmsBlocks = pgTable(
   }),
 );
 
-export const cmsMenus = pgTable(
-  "cms_menus",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    identifier: varchar("identifier", { length: 100 }).notNull().unique(),
-    name: varchar("name", { length: 255 }).notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
-  },
-  (table) => ({
-    identifierIdx: uniqueIndex("idx_cms_menus_identifier").on(table.identifier),
-  }),
-);
-
-export const cmsMenuItems = pgTable(
-  "cms_menu_items",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    menuId: uuid("menu_id")
-      .notNull()
-      .references(() => cmsMenus.id, { onDelete: "cascade" }),
-    label: varchar("label", { length: 255 }).notNull(),
-    url: varchar("url", { length: 2048 }).notNull(),
-    parentId: uuid("parent_id").references((): any => cmsMenuItems.id, { onDelete: "cascade" }),
-    orderIndex: integer("order_index").default(0).notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
-  },
-  (table) => ({
-    menuIdx: index("idx_cms_menu_items_menu_id").on(table.menuId),
-    menuUrlIdx: uniqueIndex("idx_cms_menu_items_menu_url").on(table.menuId, table.url),
-  }),
-);
-
 export const cmsMedia = pgTable(
   "cms_media",
   {

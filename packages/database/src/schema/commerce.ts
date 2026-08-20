@@ -33,7 +33,6 @@ export const orders = pgTable(
     currency: varchar("currency", { length: 3 }).default("GBP").notNull(),
     shippingAddress: text("shipping_address"),
     billingAddress: text("billing_address"),
-    couponCode: varchar("coupon_code", { length: 50 }),
     metadata: text("metadata"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
@@ -146,48 +145,6 @@ export const invoices = pgTable(
   (table) => ({
     invoiceNumberIdx: uniqueIndex("idx_invoices_number").on(table.invoiceNumber),
     orderIdx: uniqueIndex("idx_invoices_order").on(table.orderId),
-  }),
-);
-
-export const coupons = pgTable(
-  "coupons",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    code: varchar("code", { length: 50 }).notNull().unique(),
-    type: varchar("type", { length: 20 }).notNull(),
-    value: decimal("value", { precision: 10, scale: 2 }).notNull(),
-    minOrder: decimal("min_order", { precision: 10, scale: 2 }).default("0.00"),
-    maxUses: integer("max_uses"),
-    currentUses: integer("current_uses").default(0).notNull(),
-    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }),
-    isActive: integer("is_active").default(1).notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
-  },
-  (table) => ({
-    codeIdx: uniqueIndex("idx_coupons_code").on(table.code),
-  }),
-);
-
-export const couponUsage = pgTable(
-  "coupon_usage",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    couponId: uuid("coupon_id")
-      .notNull()
-      .references(() => coupons.id, { onDelete: "cascade" }),
-    orderId: uuid("order_id")
-      .notNull()
-      .references(() => orders.id, { onDelete: "cascade" }),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
-  },
-  (table) => ({
-    couponOrderIdx: uniqueIndex("idx_coupon_usage").on(table.couponId, table.orderId),
-    couponUserIdx: uniqueIndex("idx_coupon_usage_coupon_user").on(table.couponId, table.userId),
-    userIdx: index("idx_coupon_usage_user").on(table.userId),
   }),
 );
 

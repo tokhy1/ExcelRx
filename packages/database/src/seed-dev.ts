@@ -4,7 +4,7 @@
  * Seeds ALL data needed for local development and testing:
  *   1. Roles + Permissions (reuses production seed logic)
  *   2. Catalog: categories, products, variants, inventory, treatments
- *   3. CMS: pages, blocks, menus, blog posts
+ *   3. CMS: pages, blocks, blog posts
  *   4. Questionnaires: templates + questions
  *
  * All operations are idempotent. Safe to run on container restart.
@@ -21,13 +21,12 @@ import {
   users, userAddresses, userRoles,
   categories, products, productVariants, productImages,
   treatments, treatmentProducts, inventory,
-  cmsPages, cmsBlocks, cmsMenus, cmsMenuItems, seoMetadata,
+  cmsPages, cmsBlocks, seoMetadata,
   blogCategories, blogPosts, blogTags, blogPostTags,
   questionnaireTemplates, questionnaireQuestions,
   orders, orderItems, orderStatusHistory,
   consultations,
   doctors,
-  coupons, couponUsage,
 } from "./schema";
 
 // ═══════════════════════════════════════════════════════════════
@@ -188,7 +187,7 @@ async function seedCatalog() {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// Part 3 — CMS (pages, blocks, menus, blog)
+// Part 3 — CMS (pages, blocks, blog)
 // ═══════════════════════════════════════════════════════════════
 
 async function seedCms() {
@@ -205,14 +204,6 @@ async function seedCms() {
   await db.insert(cmsPages).values({ title: "About Us", slug: "about", content: { html: "<h2>About ExcelRx</h2><p>We are a UK-regulated online pharmacy providing safe, convenient access to prescription treatments.</p>" }, status: "published", publishedAt: new Date() }).onConflictDoUpdate({ target: cmsPages.slug, set: { title: "About Us" } }).returning();
   await db.insert(cmsPages).values({ title: "Privacy Policy", slug: "privacy-policy", content: { html: "<h2>Privacy Policy</h2><p>We take your privacy seriously. This policy explains how we collect, use, and protect your personal data.</p>" }, status: "published", publishedAt: new Date() }).onConflictDoUpdate({ target: cmsPages.slug, set: { title: "Privacy Policy" } }).returning();
   await db.insert(cmsPages).values({ title: "Terms & Conditions", slug: "terms", content: { html: "<h2>Terms & Conditions</h2><p>Please read these terms carefully before using our service.</p>" }, status: "published", publishedAt: new Date() }).onConflictDoUpdate({ target: cmsPages.slug, set: { title: "Terms & Conditions" } }).returning();
-
-  console.info("→ Seeding menus...");
-  const mainMenu = await db.insert(cmsMenus).values({ identifier: "main_nav", name: "Main Navigation" }).onConflictDoUpdate({ target: cmsMenus.identifier, set: { name: "Main Navigation" } }).returning().then(r => r[0]);
-  if (mainMenu) {
-    for (const item of [{ label: "Treatments", url: "/treatments", orderIndex: 0 }, { label: "Products", url: "/products", orderIndex: 1 }, { label: "Blog", url: "/blog", orderIndex: 2 }, { label: "About", url: "/about", orderIndex: 3 }]) {
-      await db.insert(cmsMenuItems).values({ menuId: mainMenu.id, ...item }).onConflictDoNothing();
-    }
-  }
 
   console.info("→ Seeding blog content...");
   const [catHealth] = await db.insert(blogCategories).values({ name: "Health Guides", slug: "health-guides" }).onConflictDoUpdate({ target: blogCategories.slug, set: { name: "Health Guides" } }).returning();
@@ -509,38 +500,6 @@ async function seedTestConsultations() {
 
   console.info(`  ✅ Seeded ${consultationSeeds.length} test consultations`);
 }
-
-// ════════════════════════════════════════════════════════════
-// Part 8 — Test Coupons
-// ════════════════════════════════════════════════════════════
-
-async function seedTestCoupons() {
-  console.info("→ Seeding test coupons...");
-
-  const couponSeeds = [
-    { code: "WELCOME10", type: "percentage" as const, value: 10, minOrder: 30, maxUses: 100, expiresAt: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000), isActive: 1 },
-    { code: "FIRST5", type: "fixed_amount" as const, value: 5, minOrder: 20, maxUses: 50, expiresAt: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000), isActive: 1 },
-    { code: "SUMMER20", type: "percentage" as const, value: 20, minOrder: 50, maxUses: 200, expiresAt: new Date(Date.now() + 180 * 24 * 60 * 60 * 1000), isActive: 1 },
-    { code: "FREESHIP", type: "fixed_amount" as const, value: 4.99, minOrder: 0, maxUses: 999, expiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), isActive: 1 },
-  ];
-
-  for (const coupon of couponSeeds) {
-    const [existing] = await db.select({ id: coupons.id }).from(coupons).where(eq(coupons.code, coupon.code)).limit(1);
-    if (existing) continue;
-
-    try {
-      await db.insert(coupons).values({
-        ...coupon,
-        currentUses: 0,
-      });
-    } catch (err) {
-      console.warn(`Failed to create coupon ${coupon.code}:`, err.message);
-    }
-  }
-
-  console.info(`  ✅ Seeded ${couponSeeds.length} test coupons`);
-}
-
 async function seedAdminUser() {
   const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, "admin@excelrx.com")).limit(1);
 
@@ -592,7 +551,6 @@ async function main() {
     await seedTestUsers();
     await seedTestOrders();
     await seedTestConsultations();
-    await seedTestCoupons();
     console.info("✅ Development seed complete");
     process.exit(0);
   } catch (err) {

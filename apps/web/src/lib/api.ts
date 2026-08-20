@@ -70,21 +70,6 @@ export interface ProductDetail {
   }>;
 }
 
-export interface ProductReview {
-  id: string;
-  rating: number;
-  title: string | null;
-  body: string | null;
-  createdAt: string;
-  userFirstName: string | null;
-}
-
-export interface ProductReviewsResponse {
-  items: ProductReview[];
-  total: number;
-  averageRating: number;
-}
-
 export interface Treatment {
   id: string;
   name: string;
@@ -156,10 +141,6 @@ export async function getCatalogProducts(params?: {
 
 export async function getCatalogProduct(slug: string) {
   return fetchApi<ProductDetail>(`/catalog/products/${slug}`);
-}
-
-export async function getCatalogProductReviews(productId: string) {
-  return fetchApi<ProductReviewsResponse>(`/catalog/products/${encodeURIComponent(productId)}/reviews`);
 }
 
 export async function getFeaturedProducts(limit?: number) {
