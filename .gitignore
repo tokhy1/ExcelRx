@@ -45,7 +45,7 @@ docker/docker/data/
 # other
 session-*
 .pnpm-store
-PHASE3-FIX-PLAN.md
+/sessions
 
 # Phase 3
 Phase3-*
