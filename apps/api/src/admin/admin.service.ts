@@ -11,14 +11,14 @@ import {
   payments,
   refunds,
   invoices,
-  coupons,
-  couponUsage,
   consultations,
+  doctors,
   products,
   productVariants,
   productImages,
   categories,
   treatments,
+  treatmentProducts,
   inventory,
   auditLogs,
   featureFlags,
@@ -26,8 +26,6 @@ import {
   cmsPages,
   cmsBlocks,
   cmsVersions,
-  cmsMenus,
-  cmsMenuItems,
   cmsMedia,
   blogPosts,
   blogCategories,
@@ -36,14 +34,15 @@ import {
   seoMetadata,
   questionnaireTemplates,
   questionnaireQuestions,
-  reviews,
+  questionnaireResponses,
+  medicalHistory,
   supportTickets,
   supportTicketReplies,
   settings,
   sessions,
   refreshTokens,
 } from "@excelrx/database";
-import { eq, and, desc, asc, sql, ilike, or, inArray, count, isNull, gte, ne, type SQL } from "drizzle-orm";
+import { eq, and, desc, asc, sql, ilike, or, inArray, count, isNull, gte, lte, ne, type SQL } from "drizzle-orm";
 import * as argon2 from "argon2";
 import { JwtPayload } from "../common/decorators/current-user.decorator";
 import { generateOpaqueToken } from "@excelrx/utils";
@@ -435,6 +434,31 @@ export class AdminService {
     };
   }
 
+  async getInventoryHistory(variantId: string) {
+    const logs = await db
+      .select({
+        id: auditLogs.id,
+        action: auditLogs.action,
+        newData: auditLogs.newData,
+        createdAt: auditLogs.createdAt,
+        actorId: auditLogs.actorId,
+        actorEmail: users.email,
+      })
+      .from(auditLogs)
+      .leftJoin(users, eq(auditLogs.actorId, users.id))
+      .where(and(eq(auditLogs.entityType, "inventory"), sql`${auditLogs.newData}->>'variantId' = ${variantId}`))
+      .orderBy(desc(auditLogs.createdAt))
+      .limit(50);
+
+    return logs.map((log) => ({
+      id: log.id,
+      date: log.createdAt,
+      reason: log.action,
+      user: log.actorEmail || log.actorId || "System",
+      quantityAfter: log.newData?.quantity ?? null,
+    }));
+  }
+
   async listUsers(params: {
     search?: string;
     status?: string;
@@ -698,6 +722,10 @@ export class AdminService {
   async listOrders(params: {
     search?: string;
     status?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    sortBy?: string;
+    sortOrder?: string;
     limit?: number;
     offset?: number;
   }) {
@@ -712,11 +740,21 @@ export class AdminService {
         ),
       );
     }
+    if (params.dateFrom) {
+      conditions.push(gte(orders.createdAt, new Date(params.dateFrom)));
+    }
+    if (params.dateTo) {
+      const endOfDay = new Date(params.dateTo + "T23:59:59.999Z");
+      conditions.push(lte(orders.createdAt, endOfDay));
+    }
 
     const [countResult] = await db
       .select({ count: sql<number>`count(*)` })
       .from(orders)
       .where(and(...conditions));
+
+    const sortColumn = params.sortBy === "total" ? orders.total : orders.createdAt;
+    const sortDir = params.sortOrder === "asc" ? asc(sortColumn) : desc(sortColumn);
 
     const items = await db
       .select({
@@ -737,7 +775,7 @@ export class AdminService {
       .from(orders)
       .leftJoin(users, eq(orders.userId, users.id))
       .where(and(...conditions))
-      .orderBy(desc(orders.createdAt))
+      .orderBy(sortDir)
       .limit(params.limit || 20)
       .offset(params.offset || 0);
 
@@ -745,6 +783,27 @@ export class AdminService {
       items,
       total: Number(countResult?.count ?? 0),
     };
+  }
+
+  async exportOrdersCsv(params: {
+    search?: string;
+    status?: string;
+    dateFrom?: string;
+    dateTo?: string;
+  }) {
+    const result = await this.listOrders({ ...params, limit: 10000 });
+    const headers = ["Order Number", "Customer", "Email", "Status", "Total", "Currency", "Date"];
+    const rows = result.items.map((o) => [
+      o.orderNumber,
+      `${o.userFirstName || ""} ${o.userLastName || ""}`.trim() || "Unknown",
+      o.userEmail || "",
+      o.status,
+      o.total,
+      o.currency || "GBP",
+      new Date(o.createdAt).toISOString(),
+    ]);
+    const csv = [headers, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+    return csv;
   }
 
   async getOrderDetail(orderId: string) {
@@ -847,6 +906,93 @@ export class AdminService {
       .offset(params.offset || 0);
 
     return { items, total: Number(countResult?.count ?? 0) };
+  }
+
+  async getConsultationDetail(consultationId: string) {
+    const [consultation] = await db
+      .select({
+        id: consultations.id,
+        patientId: consultations.patientId,
+        doctorId: consultations.doctorId,
+        treatmentId: consultations.treatmentId,
+        status: consultations.status,
+        clinicalNotes: consultations.clinicalNotes,
+        rejectionReason: consultations.rejectionReason,
+        createdAt: consultations.createdAt,
+        reviewedAt: consultations.reviewedAt,
+        patientEmail: users.email,
+        patientFirstName: users.firstName,
+        patientLastName: users.lastName,
+        treatmentName: treatments.name,
+      })
+      .from(consultations)
+      .leftJoin(users, eq(consultations.patientId, users.id))
+      .leftJoin(treatments, eq(consultations.treatmentId, treatments.id))
+      .where(eq(consultations.id, consultationId))
+      .limit(1);
+
+    if (!consultation) throw new NotFoundException("Consultation not found");
+
+    const responses = await db
+      .select({
+        questionId: questionnaireResponses.questionId,
+        answerValue: questionnaireResponses.answerValue,
+        isFlagged: questionnaireResponses.isFlagged,
+      })
+      .from(questionnaireResponses)
+      .where(eq(questionnaireResponses.consultationId, consultationId));
+
+    const questionIds = responses.map((r) => r.questionId);
+    const questions = questionIds.length > 0
+      ? await db.select({ id: questionnaireQuestions.id, questionText: questionnaireQuestions.questionText })
+          .from(questionnaireQuestions)
+          .where(inArray(questionnaireQuestions.id, questionIds))
+      : [];
+    const questionMap = new Map(questions.map((q) => [q.id, q.questionText]));
+
+    const answers = responses.map((r) => ({
+      question: questionMap.get(r.questionId) || "Unknown question",
+      answer: typeof r.answerValue === "object" ? JSON.stringify(r.answerValue) : String(r.answerValue ?? ""),
+    }));
+
+    let doctorInfo: { id: string; firstName: string | null; lastName: string | null } | null = null;
+    if (consultation.doctorId) {
+      const [doc] = await db
+        .select({ id: doctors.id, firstName: users.firstName, lastName: users.lastName })
+        .from(doctors)
+        .leftJoin(users, eq(doctors.userId, users.id))
+        .where(eq(doctors.id, consultation.doctorId))
+        .limit(1);
+      if (doc) doctorInfo = { id: doc.id, firstName: doc.firstName, lastName: doc.lastName };
+    }
+
+    const [patientHistory] = await db
+      .select()
+      .from(medicalHistory)
+      .where(eq(medicalHistory.userId, consultation.patientId))
+      .limit(1);
+
+    return {
+      id: consultation.id,
+      status: consultation.status,
+      clinicalNotes: consultation.clinicalNotes,
+      rejectionReason: consultation.rejectionReason,
+      createdAt: consultation.createdAt,
+      reviewedAt: consultation.reviewedAt,
+      patientEmail: consultation.patientEmail,
+      patientFirstName: consultation.patientFirstName,
+      patientLastName: consultation.patientLastName,
+      treatmentName: consultation.treatmentName,
+      doctor: doctorInfo,
+      answers,
+      medicalHistory: patientHistory
+        ? {
+            conditions: patientHistory.conditions || [],
+            allergies: patientHistory.allergies || [],
+            currentMedications: patientHistory.currentMedications || [],
+          }
+        : null,
+    };
   }
 
   async listProducts(params: { search?: string; status?: string; limit?: number; offset?: number }) {
@@ -1182,20 +1328,59 @@ export class AdminService {
   }
 
   async listTreatments() {
-    return db.select().from(treatments).orderBy(asc(treatments.name));
+    const treatmentList = await db.select().from(treatments).orderBy(asc(treatments.name));
+    const treatmentIds = treatmentList.map((t) => t.id);
+
+    const productLinks = treatmentIds.length > 0
+      ? await db
+          .select({ treatmentId: treatmentProducts.treatmentId, productId: treatmentProducts.productId, productName: products.name })
+          .from(treatmentProducts)
+          .leftJoin(products, eq(treatmentProducts.productId, products.id))
+          .where(inArray(treatmentProducts.treatmentId, treatmentIds))
+      : [];
+
+    const productsByTreatment: Record<string, { id: string; name: string | null }[]> = {};
+    for (const link of productLinks) {
+      if (!productsByTreatment[link.treatmentId]) productsByTreatment[link.treatmentId] = [];
+      productsByTreatment[link.treatmentId].push({ id: link.productId, name: link.productName });
+    }
+
+    const activeQuestionnaires = treatmentIds.length > 0
+      ? await db
+          .select({ treatmentId: questionnaireTemplates.treatmentId, title: questionnaireTemplates.title, version: questionnaireTemplates.version })
+          .from(questionnaireTemplates)
+          .where(and(inArray(questionnaireTemplates.treatmentId, treatmentIds), eq(questionnaireTemplates.isActive, true)))
+      : [];
+    const questionnaireByTreatment = new Map(activeQuestionnaires.map((q) => [q.treatmentId, q]));
+
+    return treatmentList.map((t) => ({
+      ...t,
+      productIds: (productsByTreatment[t.id] || []).map((p) => p.id),
+      productNames: (productsByTreatment[t.id] || []).map((p) => p.name || p.id),
+      questionnaireId: questionnaireByTreatment.get(t.id)?.treatmentId ? null : null,
+      questionnaireTitle: questionnaireByTreatment.get(t.id)?.title || null,
+      questionnaireVersion: questionnaireByTreatment.get(t.id)?.version || null,
+    }));
   }
 
   async createTreatment(dto: adminDto.CreateTreatmentDto, currentUser: JwtPayload) {
+    const { productIds, questionnaireId, ...treatmentData } = dto;
     const [treatment] = await db
       .insert(treatments)
       .values({
-        name: dto.name,
-        slug: dto.slug,
-        description: dto.description || null,
-        categoryId: dto.categoryId || null,
-        status: dto.status || "active",
+        name: treatmentData.name,
+        slug: treatmentData.slug,
+        description: treatmentData.description || null,
+        categoryId: treatmentData.categoryId || null,
+        status: treatmentData.status || "active",
       })
       .returning();
+
+    if (productIds && productIds.length > 0) {
+      await db.insert(treatmentProducts).values(
+        productIds.map((productId) => ({ treatmentId: treatment!.id, productId })),
+      );
+    }
 
     await this.auditService.log({
       actorId: currentUser.sub,
@@ -1209,12 +1394,13 @@ export class AdminService {
   }
 
   async updateTreatment(treatmentId: string, dto: adminDto.UpdateTreatmentDto, currentUser: JwtPayload) {
+    const { productIds, questionnaireId, ...restDto } = dto;
     const updateData: Record<string, unknown> = { updatedAt: new Date() };
-    if (dto.name !== undefined) updateData.name = dto.name;
-    if (dto.slug !== undefined) updateData.slug = dto.slug;
-    if (dto.description !== undefined) updateData.description = dto.description;
-    if (dto.categoryId !== undefined) updateData.categoryId = dto.categoryId;
-    if (dto.status !== undefined) updateData.status = dto.status;
+    if (restDto.name !== undefined) updateData.name = restDto.name;
+    if (restDto.slug !== undefined) updateData.slug = restDto.slug;
+    if (restDto.description !== undefined) updateData.description = restDto.description;
+    if (restDto.categoryId !== undefined) updateData.categoryId = restDto.categoryId;
+    if (restDto.status !== undefined) updateData.status = restDto.status;
 
     const [updated] = await db
       .update(treatments)
@@ -1222,6 +1408,15 @@ export class AdminService {
       .where(eq(treatments.id, treatmentId))
       .returning();
     if (!updated) throw new NotFoundException("Treatment not found");
+
+    if (productIds !== undefined) {
+      await db.delete(treatmentProducts).where(eq(treatmentProducts.treatmentId, treatmentId));
+      if (productIds.length > 0) {
+        await db.insert(treatmentProducts).values(
+          productIds.map((productId) => ({ treatmentId, productId })),
+        );
+      }
+    }
 
     await this.auditService.log({
       actorId: currentUser.sub,
@@ -1245,99 +1440,6 @@ export class AdminService {
     });
 
     return { message: "Treatment archived" };
-  }
-
-  async listCoupons(params?: { limit?: number; offset?: number }) {
-    const [countResult] = await db.select({ count: sql<number>`count(*)` }).from(coupons);
-
-    const items = await db
-      .select()
-      .from(coupons)
-      .orderBy(desc(coupons.createdAt))
-      .limit(params?.limit || 20)
-      .offset(params?.offset || 0);
-
-    return { items, total: Number(countResult?.count ?? 0) };
-  }
-
-  async createCoupon(dto: adminDto.CreateCouponDto, currentUser: JwtPayload) {
-    const [existing] = await db
-      .select({ id: coupons.id })
-      .from(coupons)
-      .where(eq(coupons.code, dto.code))
-      .limit(1);
-    if (existing) throw new BadRequestException("Coupon code already exists");
-
-    const [coupon] = await db
-      .insert(coupons)
-      .values({
-        code: dto.code.toUpperCase(),
-        type: dto.type,
-        value: dto.value.toFixed(2),
-        minOrder: dto.minOrder?.toFixed(2) || "0.00",
-        maxUses: dto.maxUses || null,
-        expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
-        isActive: 1,
-      })
-      .returning();
-
-    await this.auditService.log({
-      actorId: currentUser.sub,
-      action: AUDIT_ACTIONS.ADMIN_COUPON_CREATED,
-      entityType: "coupon",
-      entityId: coupon!.id,
-      newData: coupon! as unknown as Record<string, unknown>,
-    });
-
-    return coupon;
-  }
-
-  async updateCoupon(couponId: string, dto: adminDto.UpdateCouponDto, currentUser: JwtPayload) {
-    const [coupon] = await db
-      .select()
-      .from(coupons)
-      .where(eq(coupons.id, couponId))
-      .limit(1);
-    if (!coupon) throw new NotFoundException("Coupon not found");
-
-    const updateData: Record<string, unknown> = { updatedAt: new Date() };
-    if (dto.code !== undefined) updateData.code = dto.code.toUpperCase();
-    if (dto.type !== undefined) updateData.type = dto.type;
-    if (dto.value !== undefined) updateData.value = dto.value.toFixed(2);
-    if (dto.minOrder !== undefined) updateData.minOrder = dto.minOrder.toFixed(2);
-    if (dto.maxUses !== undefined) updateData.maxUses = dto.maxUses;
-    if (dto.expiresAt !== undefined) updateData.expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : null;
-    if (dto.isActive !== undefined) updateData.isActive = dto.isActive ? 1 : 0;
-
-    const [updated] = await db
-      .update(coupons)
-      .set(updateData)
-      .where(eq(coupons.id, couponId))
-      .returning();
-
-    await this.auditService.log({
-      actorId: currentUser.sub,
-      action: AUDIT_ACTIONS.ADMIN_COUPON_UPDATED,
-      entityType: "coupon",
-      entityId: updated!.id,
-      newData: updated! as unknown as Record<string, unknown>,
-    });
-
-    return updated;
-  }
-
-  async deleteCoupon(couponId: string, currentUser: JwtPayload) {
-    await db.delete(couponUsage).where(eq(couponUsage.couponId, couponId));
-    await db.delete(coupons).where(eq(coupons.id, couponId));
-
-    await this.auditService.log({
-      actorId: currentUser.sub,
-      action: AUDIT_ACTIONS.ADMIN_COUPON_DELETED,
-      entityType: "coupon",
-      entityId: couponId,
-    });
-
-    return { message: "Coupon deleted" };
   }
 
   async listAuditLogs(params: { limit?: number; offset?: number; search?: string }) {
@@ -1409,6 +1511,50 @@ export class AdminService {
     });
 
     return updated;
+  }
+
+  async createFeatureFlag(dto: adminDto.CreateFeatureFlagDto, currentUser: JwtPayload) {
+    const [existing] = await db
+      .select({ id: featureFlags.id })
+      .from(featureFlags)
+      .where(eq(featureFlags.key, dto.key))
+      .limit(1);
+    if (existing) throw new BadRequestException("Feature flag key already exists");
+
+    const [flag] = await db
+      .insert(featureFlags)
+      .values({ key: dto.key, enabled: dto.enabled ?? false, description: dto.description ?? null })
+      .returning();
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_FEATURE_FLAG_UPDATED,
+      entityType: "feature_flag",
+      entityId: flag!.id,
+      newData: flag! as unknown as Record<string, unknown>,
+    });
+
+    return flag;
+  }
+
+  async deleteFeatureFlag(flagId: string, currentUser: JwtPayload) {
+    const [flag] = await db
+      .select({ id: featureFlags.id })
+      .from(featureFlags)
+      .where(eq(featureFlags.id, flagId))
+      .limit(1);
+    if (!flag) throw new NotFoundException("Feature flag not found");
+
+    await db.delete(featureFlags).where(eq(featureFlags.id, flagId));
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.ADMIN_FEATURE_FLAG_UPDATED,
+      entityType: "feature_flag",
+      entityId: flagId,
+    });
+
+    return { message: "Feature flag deleted" };
   }
 
   async listWaitlist(params: { limit?: number; offset?: number; status?: string }) {
@@ -1585,65 +1731,6 @@ export class AdminService {
     };
   }
 
-  async listReviews(params: { limit?: number; offset?: number; status?: string }) {
-    const conditions: (SQL | undefined)[] = [];
-    if (params.status) conditions.push(eq(reviews.status, params.status));
-
-    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-
-    const [countResult] = await db
-      .select({ count: sql<number>`count(*)` })
-      .from(reviews)
-      .where(whereClause);
-
-    const items = await db
-      .select({
-        id: reviews.id,
-        userId: reviews.userId,
-        productId: reviews.productId,
-        rating: reviews.rating,
-        title: reviews.title,
-        body: reviews.body,
-        isVerified: reviews.isVerified,
-        status: reviews.status,
-        createdAt: reviews.createdAt,
-        updatedAt: reviews.updatedAt,
-        userEmail: users.email,
-        userFirstName: users.firstName,
-        userLastName: users.lastName,
-        productName: products.name,
-      })
-      .from(reviews)
-      .leftJoin(users, eq(reviews.userId, users.id))
-      .leftJoin(products, eq(reviews.productId, products.id))
-      .where(whereClause)
-      .orderBy(desc(reviews.createdAt))
-      .limit(params.limit || 20)
-      .offset(params.offset || 0);
-
-    return { items, total: Number(countResult?.count ?? 0) };
-  }
-
-  async moderateReview(reviewId: string, dto: adminDto.ModerateReviewDto, currentUser: JwtPayload) {
-    const [updated] = await db
-      .update(reviews)
-      .set({ status: dto.status, updatedAt: new Date() })
-      .where(eq(reviews.id, reviewId))
-      .returning();
-
-    if (!updated) throw new NotFoundException("Review not found");
-
-    await this.auditService.log({
-      actorId: currentUser.sub,
-      action: AUDIT_ACTIONS.ADMIN_REVIEW_MODERATED,
-      entityType: "review",
-      entityId: updated!.id,
-      newData: updated! as unknown as Record<string, unknown>,
-    });
-
-    return updated;
-  }
-
   // Settings management for configurable values (e.g., VAT rate)
   async getSettings() {
     const items = await db.select().from(settings).orderBy(asc(settings.key));
@@ -1771,106 +1858,6 @@ export class AdminService {
     return { message: "Page deleted" };
   }
 
-  async listCmsMenus() {
-    const menus = await db.select().from(cmsMenus).orderBy(asc(cmsMenus.name));
-    const menuIds = menus.map((m) => m.id);
-    if (menuIds.length === 0) return menus;
-    const items = await db
-      .select()
-      .from(cmsMenuItems)
-      .where(inArray(cmsMenuItems.menuId, menuIds))
-      .orderBy(asc(cmsMenuItems.orderIndex));
-    const itemsByMenu: Record<string, unknown[]> = {};
-    for (const item of items) {
-      if (!itemsByMenu[item.menuId]) itemsByMenu[item.menuId] = [];
-      itemsByMenu[item.menuId]!.push(item);
-    }
-    return menus.map((m) => ({ ...m, items: itemsByMenu[m.id] || [] }));
-  }
-
-  async createMenu(dto: adminDto.CreateMenuDto, currentUser: JwtPayload) {
-    const [menu] = await db.insert(cmsMenus).values(dto).returning();
-
-    await this.auditService.log({
-      actorId: currentUser.sub,
-      action: AUDIT_ACTIONS.ADMIN_CMS_MENU_CREATED,
-      entityType: "cms_menu",
-      entityId: menu!.id,
-      newData: menu! as unknown as Record<string, unknown>,
-    });
-
-    return menu;
-  }
-
-  async updateMenu(menuId: string, dto: adminDto.UpdateMenuDto, currentUser: JwtPayload) {
-    const [updated] = await db.update(cmsMenus).set({ ...dto, updatedAt: new Date() }).where(eq(cmsMenus.id, menuId)).returning();
-
-    await this.auditService.log({
-      actorId: currentUser.sub,
-      action: AUDIT_ACTIONS.ADMIN_CMS_MENU_UPDATED,
-      entityType: "cms_menu",
-      entityId: updated!.id,
-      newData: updated! as unknown as Record<string, unknown>,
-    });
-
-    return updated;
-  }
-
-  async deleteMenu(menuId: string, currentUser: JwtPayload) {
-    await db.delete(cmsMenuItems).where(eq(cmsMenuItems.menuId, menuId));
-    await db.delete(cmsMenus).where(eq(cmsMenus.id, menuId));
-
-    await this.auditService.log({
-      actorId: currentUser.sub,
-      action: AUDIT_ACTIONS.ADMIN_CMS_MENU_DELETED,
-      entityType: "cms_menu",
-      entityId: menuId,
-    });
-
-    return { message: "Menu deleted" };
-  }
-
-  async createMenuItem(menuId: string, dto: adminDto.CreateMenuItemDto, currentUser: JwtPayload) {
-    const [item] = await db.insert(cmsMenuItems).values({ menuId, ...dto, orderIndex: dto.orderIndex ?? 0 }).returning();
-
-    await this.auditService.log({
-      actorId: currentUser.sub,
-      action: AUDIT_ACTIONS.ADMIN_CMS_MENU_ITEM_CREATED,
-      entityType: "cms_menu_item",
-      entityId: item!.id,
-      newData: item! as unknown as Record<string, unknown>,
-    });
-
-    return item;
-  }
-
-  async updateMenuItem(itemId: string, dto: adminDto.UpdateMenuItemDto, currentUser: JwtPayload) {
-    const [updated] = await db.update(cmsMenuItems).set({ ...dto, updatedAt: new Date() }).where(eq(cmsMenuItems.id, itemId)).returning();
-
-    await this.auditService.log({
-      actorId: currentUser.sub,
-      action: AUDIT_ACTIONS.ADMIN_CMS_MENU_ITEM_UPDATED,
-      entityType: "cms_menu_item",
-      entityId: updated!.id,
-      newData: updated! as unknown as Record<string, unknown>,
-    });
-
-    return updated;
-  }
-
-  async deleteMenuItem(itemId: string, currentUser: JwtPayload) {
-    await db.delete(cmsMenuItems).where(eq(cmsMenuItems.id, itemId));
-
-    await this.auditService.log({
-      actorId: currentUser.sub,
-      action: AUDIT_ACTIONS.ADMIN_CMS_MENU_ITEM_DELETED,
-      entityType: "cms_menu_item",
-      entityId: itemId,
-    });
-
-    return { message: "Menu item deleted" };
-  }
-
   async listBlogPosts(params: { limit?: number; offset?: number; status?: string }) {
     const conditions: (SQL | undefined)[] = [];
     if (params.status) conditions.push(eq(blogPosts.status, params.status));
@@ -1919,6 +1906,8 @@ export class AdminService {
         excerpt: dto.excerpt || null,
         categoryId: dto.categoryId || null,
         status: dto.status || "draft",
+        readingTimeMinutes: dto.readingTimeMinutes || null,
+        authorId: currentUser.sub,
       })
       .returning();
 
@@ -1942,6 +1931,7 @@ export class AdminService {
     if (dto.categoryId !== undefined) updateData.categoryId = dto.categoryId;
     if (dto.status !== undefined) updateData.status = dto.status;
     if (dto.status === "published") updateData.publishedAt = new Date();
+    if (dto.readingTimeMinutes !== undefined) updateData.readingTimeMinutes = dto.readingTimeMinutes;
     const [updated] = await db.update(blogPosts).set(updateData).where(eq(blogPosts.id, postId)).returning();
     if (!updated) throw new NotFoundException("Blog post not found");
 

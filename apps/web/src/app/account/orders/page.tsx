@@ -52,8 +52,8 @@ function OrdersContent() {
     setLoading(true);
     setError("");
     try {
-      const data = await apiFetch<Order[]>("/orders");
-      setOrders(data || []);
+      const data = await apiFetch<{ items: Order[]; total: number }>("/orders");
+      setOrders(data?.items || []);
     } catch (err: unknown) {
       setError((err as Error).message || "Failed to load orders");
     } finally {

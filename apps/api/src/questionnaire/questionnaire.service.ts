@@ -70,7 +70,7 @@ export class QuestionnaireService {
     answer: any,
     flagRules: FlagRule[] | null,
   ): { isFlagged: boolean; action?: "reject" | "refer" | "flag"; message?: string } {
-    if (!flagRules || flagRules.length === 0) return { isFlagged: false };
+    if (!flagRules || !Array.isArray(flagRules) || flagRules.length === 0) return { isFlagged: false };
 
     for (const rule of flagRules) {
       let match = false;

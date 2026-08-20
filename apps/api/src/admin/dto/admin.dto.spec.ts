@@ -5,7 +5,6 @@ import {
   UpdateBlockSchema,
   UpdateCategorySchema,
   UpdateCmsPageSchema,
-  UpdateCouponSchema,
   UpdateProductSchema,
   UpdateQuestionSchema,
   UpdateQuestionnaireSchema,
@@ -47,15 +46,6 @@ describe("admin DTO schemas", () => {
     });
 
     expect(() => UpdateCategorySchema.parse({ parentId: "not-a-uuid" })).toThrow();
-  });
-
-  it("validates coupon updates including activation flags", () => {
-    expect(UpdateCouponSchema.parse({ code: "summer20", isActive: false })).toEqual({
-      code: "summer20",
-      isActive: false,
-    });
-
-    expect(() => UpdateCouponSchema.parse({ maxUses: -1 })).toThrow();
   });
 
   it("validates CMS and blog update payloads without accepting empty updates", () => {

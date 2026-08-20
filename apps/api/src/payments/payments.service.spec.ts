@@ -26,8 +26,6 @@ jest.mock("@excelrx/database", () => {
     processedWebhooks: makeTable("processedWebhooks"),
     products: makeTable("products"),
     productVariants: makeTable("productVariants"),
-    coupons: makeTable("coupons"),
-    couponUsage: makeTable("couponUsage"),
     consultations: makeTable("consultations"),
     treatmentProducts: makeTable("treatmentProducts"),
     invoices: makeTable("invoices"),
@@ -58,65 +56,6 @@ function createSelectChain(result: unknown[]) {
     limit: jest.fn().mockResolvedValue(result),
   };
 }
-
-function createUpdateChain(result: unknown[]) {
-  return {
-    set: jest.fn().mockReturnThis(),
-    where: jest.fn().mockReturnThis(),
-    returning: jest.fn().mockResolvedValue(result),
-  };
-}
-
-function createInsertChain(result: unknown[] = [{ id: "usage-1" }]) {
-  return {
-    values: jest.fn().mockReturnThis(),
-    onConflictDoNothing: jest.fn().mockReturnThis(),
-    returning: jest.fn().mockResolvedValue(result),
-  };
-}
-
-describe("PaymentsService coupon reservations", () => {
-  beforeEach(() => {
-    process.env.STRIPE_SECRET_KEY = "sk_test_unit";
-    jest.clearAllMocks();
-  });
-
-  it("atomically increments available coupon usage before inserting the usage reservation", async () => {
-    const tx = {
-      select: jest.fn(() => createSelectChain([])),
-      update: jest.fn(() => createUpdateChain([{ id: "coupon-1" }])),
-      insert: jest.fn(() => createInsertChain()),
-    };
-
-    await (new PaymentsService({} as any, {} as any) as any).reserveCouponUsage(
-      tx,
-      { id: "coupon-1" },
-      "user-1",
-      "order-1",
-    );
-
-    expect(tx.update).toHaveBeenCalled();
-    expect(tx.insert).toHaveBeenCalled();
-  });
-
-  it("rejects the reservation when the atomic coupon update finds no available usage", async () => {
-    const tx = {
-      select: jest.fn(() => createSelectChain([])),
-      update: jest.fn(() => createUpdateChain([])),
-      insert: jest.fn(() => createInsertChain()),
-    };
-
-    await expect(
-      (new PaymentsService({} as any, {} as any) as any).reserveCouponUsage(
-        tx,
-        { id: "coupon-1" },
-        "user-1",
-        "order-1",
-      ),
-    ).rejects.toThrow(BadRequestException);
-    expect(tx.insert).not.toHaveBeenCalled();
-  });
-});
 
 describe("PaymentsService VAT settings", () => {
   beforeEach(() => {

@@ -131,7 +131,7 @@ export default function ConsultationsPage() {
       approved: "bg-green-100 text-green-800",
       rejected: "bg-red-100 text-red-800",
       pending: "bg-gray-100 text-gray-800",
-      request_info: "bg-blue-100 text-blue-800",
+      info_required: "bg-blue-100 text-blue-800",
     };
     return m[s] || "bg-gray-100 text-gray-800";
   };
@@ -241,7 +241,7 @@ export default function ConsultationsPage() {
           <option value="approved">Approved</option>
           <option value="rejected">Rejected</option>
           <option value="pending">Pending</option>
-          <option value="request_info">Info Requested</option>
+          <option value="info_required">Info Requested</option>
         </select>
       </div>
       <div className="bg-white rounded-xl shadow-card overflow-hidden">

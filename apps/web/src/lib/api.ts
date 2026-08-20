@@ -186,10 +186,6 @@ export async function getCmsPage(slug: string) {
   return fetchApi<CmsPage>(`/cms/pages/${slug}`);
 }
 
-export async function getCmsMenu(identifier: string) {
-  return fetchApi<any>(`/cms/menus/${identifier}`);
-}
-
 export async function getBlogPosts(params?: {
   page?: number;
   limit?: number;

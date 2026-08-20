@@ -3,8 +3,6 @@ import { db } from "@excelrx/database";
 import {
   cmsPages,
   cmsBlocks,
-  cmsMenus,
-  cmsMenuItems,
   cmsMedia,
   cmsVersions,
   seoMetadata,
@@ -54,23 +52,6 @@ export class CmsService {
       .from(cmsPages)
       .where(and(eq(cmsPages.status, "published"), isNull(cmsPages.deletedAt)))
       .orderBy(desc(cmsPages.publishedAt));
-  }
-
-  async getMenu(identifier: string) {
-    const [menu] = await db
-      .select()
-      .from(cmsMenus)
-      .where(eq(cmsMenus.identifier, identifier))
-      .limit(1);
-    if (!menu) throw new NotFoundException("Menu not found");
-
-    const items = await db
-      .select()
-      .from(cmsMenuItems)
-      .where(eq(cmsMenuItems.menuId, menu.id))
-      .orderBy(asc(cmsMenuItems.orderIndex));
-
-    return { ...menu, items };
   }
 
   async getBlogPosts(

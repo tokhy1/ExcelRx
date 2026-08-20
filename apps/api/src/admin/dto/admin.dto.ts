@@ -93,6 +93,8 @@ export const CreateTreatmentSchema = z.object({
   categoryId: z.string().uuid().optional(),
   status: StatusSchema.default("active"),
   metadata: z.union([JsonObjectSchema, z.string()]).optional(),
+  productIds: z.array(z.string().uuid()).optional(),
+  questionnaireId: z.string().uuid().optional().nullable(),
 });
 
 export type CreateTreatmentDto = z.infer<typeof CreateTreatmentSchema>;
@@ -128,7 +130,12 @@ export const CreateQuestionSchema = z.object({
   options: z.array(z.unknown()).optional(),
   isRequired: z.boolean().default(true),
   orderIndex: z.number().int().nonnegative().optional(),
-  flagRules: z.union([JsonObjectSchema, z.array(z.unknown())]).optional(),
+  flagRules: z.array(z.object({
+    operator: z.enum(["equals", "not_equals", "in", "gt", "lt", "gte", "lte"]),
+    value: z.any(),
+    action: z.enum(["reject", "refer", "flag"]),
+    message: z.string().optional(),
+  })).optional().nullable(),
 });
 
 export type CreateQuestionDto = z.infer<typeof CreateQuestionSchema>;
@@ -160,6 +167,7 @@ export const CreateBlogPostSchema = z.object({
   ]),
   categoryId: z.string().uuid().optional(),
   status: PublishedStatusSchema.default("draft"),
+  readingTimeMinutes: z.number().int().positive().optional(),
 });
 
 export type CreateBlogPostDto = z.infer<typeof CreateBlogPostSchema>;
@@ -180,27 +188,6 @@ export const CreateBlogCategorySchema = z.object({
 
 export type CreateBlogCategoryDto = z.infer<typeof CreateBlogCategorySchema>;
 
-export const CreateCouponSchema = z.object({
-  code: z.string().min(1, "Code is required"),
-  type: z.enum(["percentage", "fixed_amount"]),
-  value: z.number().positive(),
-  minOrder: z.number().nonnegative().default(0),
-  maxUses: z.number().int().positive().optional(),
-  expiresAt: z.string().datetime().optional(),
-});
-
-export type CreateCouponDto = z.infer<typeof CreateCouponSchema>;
-
-export const UpdateCouponSchema = NonEmptyUpdateSchema(
-  CreateCouponSchema.extend({
-    maxUses: z.number().int().positive().nullable().optional(),
-    expiresAt: z.string().datetime().nullable().optional(),
-    isActive: z.boolean().optional(),
-  }),
-);
-
-export type UpdateCouponDto = z.infer<typeof UpdateCouponSchema>;
-
 export const CreateCmsPageSchema = z.object({
   title: z.string().min(1, "Title is required"),
   slug: SlugSchema,
@@ -214,33 +201,13 @@ export const UpdateCmsPageSchema = NonEmptyUpdateSchema(CreateCmsPageSchema);
 
 export type UpdateCmsPageDto = z.infer<typeof UpdateCmsPageSchema>;
 
-export const CreateMenuSchema = z.object({
-  identifier: z.string().min(1, "Identifier is required"),
-  name: z.string().min(1, "Name is required"),
+export const CreateFeatureFlagSchema = z.object({
+  key: z.string().min(1).max(100),
+  enabled: z.boolean().default(false),
+  description: z.string().nullable().optional(),
 });
 
-export type CreateMenuDto = z.infer<typeof CreateMenuSchema>;
-
-export const UpdateMenuSchema = NonEmptyUpdateSchema(CreateMenuSchema);
-
-export type UpdateMenuDto = z.infer<typeof UpdateMenuSchema>;
-
-export const CreateMenuItemSchema = z.object({
-  label: z.string().min(1, "Label is required"),
-  url: z.string().min(1, "URL is required"),
-  parentId: z.string().uuid().optional(),
-  orderIndex: z.number().int().nonnegative().optional(),
-});
-
-export type CreateMenuItemDto = z.infer<typeof CreateMenuItemSchema>;
-
-export const UpdateMenuItemSchema = NonEmptyUpdateSchema(
-  CreateMenuItemSchema.extend({
-    parentId: NullableUuidSchema.optional(),
-  }),
-);
-
-export type UpdateMenuItemDto = z.infer<typeof UpdateMenuItemSchema>;
+export type CreateFeatureFlagDto = z.infer<typeof CreateFeatureFlagSchema>;
 
 export const UpdateFeatureFlagSchema = NonEmptyUpdateSchema(
   z.object({
@@ -265,12 +232,6 @@ export const UpdateSettingSchema = z.object({
 });
 
 export type UpdateSettingDto = z.infer<typeof UpdateSettingSchema>;
-
-export const ModerateReviewSchema = z.object({
-  status: z.enum(["pending", "approved", "rejected"]),
-});
-
-export type ModerateReviewDto = z.infer<typeof ModerateReviewSchema>;
 
 export const UpdateInventorySchema = z
   .object({

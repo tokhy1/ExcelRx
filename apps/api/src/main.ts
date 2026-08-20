@@ -75,6 +75,13 @@ async function bootstrap() {
   const maskedDb = dbUrl.replace(/\/\/[^@]+@/, "//***:***@");
   console.info(`NestJS API running — public: ${frontendUrl}/api/v1`);
   console.info(`  DATABASE_URL = ${maskedDb}`);
+
+  const stripeWarnings: string[] = [];
+  if (!process.env.STRIPE_SECRET_KEY) stripeWarnings.push("STRIPE_SECRET_KEY");
+  if (!process.env.STRIPE_WEBHOOK_SECRET) stripeWarnings.push("STRIPE_WEBHOOK_SECRET");
+  if (stripeWarnings.length > 0) {
+    console.warn(`⚠ Stripe config missing: ${stripeWarnings.join(", ")}. Payments will fail.`);
+  }
 }
 
 bootstrap();

@@ -10,8 +10,6 @@ import {
   processedWebhooks,
   products,
   productVariants,
-  coupons,
-  couponUsage,
   consultations,
   treatmentProducts,
   invoices,
@@ -21,7 +19,7 @@ import {
   auditLogs,
   AUDIT_ACTIONS,
 } from "@excelrx/database";
-import { eq, and, or, gt, gte, inArray, isNull, sql, desc } from "drizzle-orm";
+import { eq, and, gte, inArray, sql, desc } from "drizzle-orm";
 import PDFDocument from "pdfkit";
 import { StorageService } from "../storage/storage.service";
 import { EmailService } from "../email/email.service";
@@ -57,7 +55,6 @@ export class PaymentsService {
     consultationId?: string;
     shippingAddress?: any;
     billingAddress?: any;
-    couponCode?: string;
   }) {
     this.logger.log(`Creating payment intent for user ${dto.userId}, consultationId: ${dto.consultationId}, items: ${JSON.stringify(dto.items)}`);
     
@@ -205,21 +202,13 @@ export class PaymentsService {
 
     const subtotal = lineItems.reduce((sum, li) => sum + li.totalPrice, 0);
 
-    let discountTotal = 0;
-    let appliedCoupon: { id: string } | null = null;
-    if (dto.couponCode) {
-      const couponDiscount = await this.calculateDiscount(dto.couponCode, subtotal, dto.userId);
-      discountTotal = couponDiscount.discountTotal;
-      appliedCoupon = { id: couponDiscount.couponId };
-    }
-
     const shippingFee = subtotal >= 40 ? 0 : 4.99;
     const vatTotal = lineItems.reduce(
       (sum, li) => sum + li.totalPrice * (li.vatRate / 100),
       0,
     );
     // Issue #1: Include VAT in total sent to Stripe
-    const total = Math.round((subtotal - discountTotal + shippingFee + vatTotal) * 100) / 100;
+    const total = Math.round((subtotal + shippingFee + vatTotal) * 100) / 100;
 
     const finalAmount = Math.round(total * 100);
     if (finalAmount < 30) {
@@ -239,21 +228,16 @@ export class PaymentsService {
           status: "payment_pending",
           subtotal: subtotal.toFixed(2),
           shippingFee: shippingFee.toFixed(2),
-          discountTotal: discountTotal.toFixed(2),
+          discountTotal: "0.00",
           vatTotal: vatTotal.toFixed(2),
           total: total.toFixed(2),
           currency: "GBP",
           shippingAddress: dto.shippingAddress ? JSON.stringify(dto.shippingAddress) : null,
           billingAddress: dto.billingAddress ? JSON.stringify(dto.billingAddress) : null,
-          couponCode: dto.couponCode?.toUpperCase() || null,
         })
         .returning();
 
       if (!order) throw new Error("Failed to create order");
-
-      if (appliedCoupon) {
-        await this.reserveCouponUsage(tx, appliedCoupon, dto.userId, order.id);
-      }
 
       await tx.insert(orderItems).values(
         lineItems.map((li) => ({
@@ -321,109 +305,13 @@ export class PaymentsService {
         total: total.toFixed(2),
         subtotal: subtotal.toFixed(2),
         shippingFee: shippingFee.toFixed(2),
-        discountTotal: discountTotal.toFixed(2),
+        discountTotal: "0.00",
         vatTotal: vatTotal.toFixed(2),
         items: lineItems,
       };
     });
 
     return result;
-  }
-
-  private async calculateDiscount(
-    code: string,
-    subtotal: number,
-    userId: string,
-  ): Promise<{ couponId: string; discountTotal: number }> {
-    const [coupon] = await db
-      .select()
-      .from(coupons)
-      .where(and(eq(coupons.code, code.toUpperCase()), eq(coupons.isActive, 1)))
-      .limit(1);
-
-    if (!coupon) {
-      throw new BadRequestException("Invalid coupon code");
-    }
-    if (coupon.expiresAt && new Date(coupon.expiresAt) < new Date()) {
-      throw new BadRequestException("Coupon has expired");
-    }
-    if (coupon.maxUses != null && coupon.currentUses >= coupon.maxUses) {
-      throw new BadRequestException("Coupon usage limit reached");
-    }
-
-    const minOrder = Number(coupon.minOrder);
-    if (subtotal < minOrder) {
-      throw new BadRequestException(`Minimum order amount of £${minOrder.toFixed(2)} required`);
-    }
-
-    const [existing] = await db
-      .select({ id: couponUsage.id })
-      .from(couponUsage)
-      .where(and(eq(couponUsage.couponId, coupon.id), eq(couponUsage.userId, userId)))
-      .limit(1);
-
-    if (existing) {
-      throw new BadRequestException("You have already used this coupon");
-    }
-
-    if (coupon.type === "percentage") {
-      return {
-        couponId: coupon.id,
-        discountTotal: Math.round(subtotal * (Number(coupon.value) / 100) * 100) / 100,
-      };
-    }
-    if (coupon.type === "fixed_amount") {
-      return {
-        couponId: coupon.id,
-        discountTotal: Math.min(Number(coupon.value), subtotal),
-      };
-    }
-
-    return { couponId: coupon.id, discountTotal: 0 };
-  }
-
-  private async reserveCouponUsage(
-    tx: Pick<typeof db, "select" | "update" | "insert">,
-    coupon: { id: string },
-    userId: string,
-    orderId: string,
-  ) {
-    const [existing] = await tx
-      .select({ id: couponUsage.id })
-      .from(couponUsage)
-      .where(and(eq(couponUsage.couponId, coupon.id), eq(couponUsage.userId, userId)))
-      .limit(1);
-
-    if (existing) {
-      throw new BadRequestException("You have already used this coupon");
-    }
-
-    const [reserved] = await tx
-      .update(coupons)
-      .set({ currentUses: sql`${coupons.currentUses} + 1`, updatedAt: new Date() })
-      .where(
-        and(
-          eq(coupons.id, coupon.id),
-          eq(coupons.isActive, 1),
-          or(isNull(coupons.expiresAt), gt(coupons.expiresAt, new Date())),
-          or(isNull(coupons.maxUses), gt(coupons.maxUses, coupons.currentUses)),
-        ),
-      )
-      .returning({ id: coupons.id });
-
-    if (!reserved) {
-      throw new BadRequestException("Coupon usage limit reached");
-    }
-
-    const [usage] = await tx
-      .insert(couponUsage)
-      .values({ couponId: coupon.id, orderId, userId })
-      .onConflictDoNothing({ target: [couponUsage.couponId, couponUsage.userId] })
-      .returning({ id: couponUsage.id });
-
-    if (!usage) {
-      throw new BadRequestException("You have already used this coupon");
-    }
   }
 
   private async getVatRates(): Promise<{ otc: number; prescription: number }> {
@@ -581,7 +469,6 @@ export class PaymentsService {
     this.logger.log(`Order ${orderId} marked as paid`);
 
     await this.decrementInventory(orderId);
-    await this.recordCouponUsage(orderId, userId);
     await this.generateInvoiceAuto(orderId);
     await this.sendOrderConfirmationEmail(orderId, userId);
   }
@@ -623,51 +510,6 @@ export class PaymentsService {
       });
     } catch (err: unknown) {
       this.logger.error(`Failed to decrement inventory for order ${orderId}: ${(err as Error).message}. Inventory NOT decremented — manual review required.`);
-    }
-  }
-
-  // Issue #31: Fix circular coupon usage logic — find coupon from order metadata, not from existing usage
-  private async recordCouponUsage(orderId: string, userId?: string) {
-    try {
-      const [order] = await db
-        .select({ discountTotal: orders.discountTotal, couponCode: orders.couponCode })
-        .from(orders)
-        .where(eq(orders.id, orderId))
-        .limit(1);
-
-      if (!order || Number(order.discountTotal) <= 0 || !userId) return;
-      if (!order.couponCode) return;
-
-      // Already recorded?
-      const [existingUsage] = await db
-        .select({ id: couponUsage.id })
-        .from(couponUsage)
-        .where(and(eq(couponUsage.orderId, orderId), eq(couponUsage.userId, userId)))
-        .limit(1);
-
-      if (existingUsage) return;
-
-      // Find the coupon by code stored on the order
-      const [couponRecord] = await db
-        .select({ id: coupons.id })
-        .from(coupons)
-        .where(eq(coupons.code, order.couponCode))
-        .limit(1);
-
-      if (!couponRecord) return;
-
-      await db.insert(couponUsage).values({
-        couponId: couponRecord.id,
-        orderId,
-        userId,
-      });
-
-      await db
-        .update(coupons)
-        .set({ currentUses: sql`${coupons.currentUses} + 1`, updatedAt: new Date() })
-        .where(eq(coupons.id, couponRecord.id));
-    } catch (err: unknown) {
-      this.logger.error(`Failed to record coupon usage for order ${orderId}: ${(err as Error).message}`);
     }
   }
 

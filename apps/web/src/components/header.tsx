@@ -1,19 +1,16 @@
 import Link from "next/link";
-import { getCmsMenu } from "@/lib/api";
 import { AuthButtons, MobileMenuToggle } from "./auth-buttons";
 import { NavLink } from "./nav-link";
 
-async function getNavItems() {
-  try {
-    const menu = await getCmsMenu("main_nav");
-    return menu.items || [];
-  } catch {
-    return [];
-  }
-}
+const navItems = [
+  { id: "treatments", url: "/treatments", label: "Treatments" },
+  { id: "products", url: "/products", label: "Products" },
+  { id: "blog", url: "/blog", label: "Blog" },
+  { id: "about", url: "/about", label: "About" },
+  { id: "faq", url: "/faq", label: "FAQ" },
+];
 
 export async function Header() {
-  const navItems = await getNavItems();
 
   return (
     <header className="sticky top-0 z-50 bg-white/80 backdrop-blur-lg border-b border-gray-100">

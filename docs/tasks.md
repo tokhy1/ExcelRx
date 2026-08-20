@@ -826,6 +826,8 @@ flowchart LR
 
 ## Day 8–10: Stripe Integration & Checkout
 
+> **AUDIT STATUS (2026-08-20):** Stripe integration works end-to-end. Coupon logic must be removed from payment service (see `docs/final-remediation-plan.md` Epic 1).
+
 - [x] **P0** — Create all **Orders & Payments** tables (orders, order_items, order_status_history, payments, refunds, invoices, coupons, coupon_usage) *(+ processed_webhooks for idempotency, migration 0007 applied)*
 - [x] **P0** — Configure Stripe SDK & API keys *(real test keys in .env.local, Stripe SDK initialized with raw body parsing for webhook verification)*
 - [x] **P0** — Implement `POST /payments/intent` (create PaymentIntent) *(verified: creates Stripe PaymentIntent + order + order_items in one transaction, returns clientSecret + orderNumber)*
@@ -842,37 +844,46 @@ flowchart LR
 
 ## Day 11–13: Admin Panel
 
-- [x] **P0** — Build admin layout with sidebar navigation
-- [x] **P0** — Dashboard KPIs (orders today, revenue, pending consultations)
-- [x] **P0** — Order management (list, filter, search, update status)
+> **AUDIT STATUS (2026-08-20):** All pages scaffolded but multiple critical issues found. See `docs/final-remediation-plan.md` for full remediation tasks.
+
+- [x] **P0** — Build admin layout with sidebar navigation **⚠️ Sidebar is static — shows all pages to all roles (Doctor/Pharmacist/Support see pages they can't access → 403)**
+- [x] **P0** — Dashboard KPIs (orders today, revenue, pending consultations) **⚠️ Only works for SuperAdmin/Admin; Doctor/Pharmacist/Support get errors**
+- [x] **P0** — Order management (list, filter, search, update status) **⚠️ Missing: export CSV, date range filters, sort options**
 - [x] **P0** — Refund management UI *(backend ready: POST /admin/refunds endpoint exists)*
 - [x] **P0** — User management (list, search, view audit log)
-- [x] **P0** — Clinical review queue for doctors (approve/reject/request-info)
-- [x] **P0** — Pharmacy dispensing queue (mark dispensed)
+- [x] **P0** — Clinical review queue for doctors (approve/reject/request-info) **⚠️ Consultation detail 404 (missing GET /admin/consultations/:id); status mismatch (UI uses `request_info` but backend uses `info_required`)**
+- [x] **P0** — Pharmacy dispensing queue (mark dispensed) **⚠️ Shows raw UUIDs instead of patient/treatment names; no inventory deduction on dispense**
 - [x] **P0** — Product management CRUD
-- [x] **P1** — Coupon management CRUD *(backend ready: coupons table and logic exist)*
-- [x] **P1** — Audit log viewer (searchable timeline)
-- [x] **P1** — Feature flags management
+- [ ] **P1** — Coupon management CRUD **🔴 MUST BE REMOVED (feature out of scope)**
+- [x] **P1** — Audit log viewer (searchable timeline) **⚠️ Doctor sees it in sidebar but gets 403**
+- [x] **P1** — Feature flags management **⚠️ POST/DELETE endpoints missing — admin can't create or delete flags**
 - [x] **P1** — Waitlist management (view, export CSV)
 - [x] **P2** — Support tickets viewer
 - [x] **P2** — System health dashboard
 - [x] **P0** — Install & configure Payload CMS *(DEFERRED — custom CMS admin UI built via Drizzle admin instead. Content rendering works via cms_pages/cms_blocks.)*
 - [x] **P0** — Create Payload collections: Pages, BlogPosts, Media, Questionnaires *(DONE via custom CMS tables; admin CRUD available in Products/Treatments/Categories)*
 - [x] **P1** — Publishing workflow (Draft → Review → Published) *(status field on products/Treatments pages supports draft/active/archived)*
+- [ ] **P0** — Treatment product/questionnaire links **🔴 BROKEN: UI sends productIds/questionnaireId but API DTO strips them; treatment_products table exists but is never used**
+- [ ] **P0** — Inventory history **🔴 BROKEN: UI calls /admin/inventory/:variantId/history but endpoint doesn't exist**
+- [ ] **P0** — Remove Reviews page **🔴 MUST BE REMOVED (feature out of scope)**
+- [ ] **P0** — Remove Menus page + replace header with fixed nav **🔴 MUST BE REMOVED (feature out of scope)**
 
 ## Day 12–13: User Dashboard
 
-- [ ] **P0** — Dashboard layout with sidebar
-- [ ] **P0** — Overview (recent orders, active prescriptions, quick re-order)
-- [ ] **P0** — Profile & settings (edit details, change password, 2FA)
-- [ ] **P0** — Orders page (history, status tracking, view details) *(backend ready: GET /orders returns items with status history)*
-- [ ] **P0** — Invoice download UI *(backend ready: invoices table has PDF URLs, InvoiceService generates PDFs)*
-- [ ] **P0** — Consultations page (history, doctor feedback)
-- [ ] **P0** — Addresses management
-- [ ] **P0** — Account security page (sessions list/revoke, MFA enable/disable, recovery codes)
-- [ ] **P1** — Medical history (read-only)
-- [ ] **P1** — Saved payment methods (Stripe Elements)
-- [ ] **P2** — Notification preferences
+> **AUDIT STATUS (2026-08-20):** Pages exist but several have broken API contracts. See `docs/final-remediation-plan.md` Epic 4 for fixes.
+
+- [x] **P0** — Dashboard layout with sidebar *(exists at `/account/layout.tsx`)*
+- [ ] **P0** — Overview (recent orders, active prescriptions, quick re-order) *(page exists but needs real data integration)*
+- [x] **P0** — Profile & settings (edit details, change password, 2FA) *(verified working at `/account`)*
+- [ ] **P0** — Orders page (history, status tracking, view details) **⚠️ BROKEN: frontend expects `Order[]` but API returns `{items, total}` — page crashes** *(fix: destructure `data.items`)*
+- [ ] **P0** — Invoice download UI **⚠️ BROKEN: frontend reads `invoice.url` but API returns `pdfUrl`** *(fix: change to `invoice.pdfUrl`)*
+- [ ] **P0** — Consultations page (history, doctor feedback) **⚠️ PARTIAL: list works but missing `treatmentName`; detail page expects `answers` with `questionText` but API returns `responses` with `questionId`/`answerValue`**
+- [x] **P0** — Addresses management *(verified working at `/account/addresses`)*
+- [x] **P0** — Account security page (sessions list/revoke, MFA enable/disable, recovery codes) *(verified working at `/account`)*
+- [ ] **P1** — Medical history (read-only) *(exists at `/account/medical-history`, API contract matches — needs verification)*
+- [ ] **P1** — Saved payment methods (Stripe Elements) *(not implemented)*
+- [ ] **P2** — Notification preferences *(not implemented)*
+- [ ] **P0** — Support tickets **⚠️ BROKEN: `GET /support-tickets/:id` endpoint missing from user controller — ticket detail 404s**
 
 ---
 
@@ -880,8 +891,22 @@ flowchart LR
 
 **Phase 3 spans Days 8-13:**
 - **Day 8-10:** Stripe Integration & Checkout ✅ COMPLETE
-- **Day 11-13:** Admin Panel ✅ COMPLETE (Dashboard, Orders, Users, Refunds, Products, Coupons, Clinical Review, Pharmacy Queue, Audit Logs, Feature Flags, Waitlist, Support Tickets, Health)
-- **Day 12-13:** User Dashboard (orders, consultations, invoices, profile)
+- **Day 11-13:** Admin Panel 🟡 PAGES EXIST BUT NEEDS REMEDIATION
+  - Sidebar is static (shows all pages to all roles → 403 errors for Doctor/Pharmacist/Support)
+  - Consultation detail 404 (missing `GET /admin/consultations/:id`)
+  - Orders export missing
+  - Orders date filters not implemented
+  - Feature flags POST/DELETE missing
+  - Treatment product/questionnaire links silently dropped
+  - Inventory history endpoint missing
+  - Coupons/Reviews/Menus must be removed (out of scope)
+  - See `docs/final-remediation-plan.md` Epics 1, 3, 5, 6, 7, 9
+- **Day 12-13:** User Dashboard 🟡 PAGES EXIST BUT API CONTRACTS BROKEN
+  - Orders page crashes (shape mismatch)
+  - Invoice download broken (field name mismatch)
+  - Consultation detail answers don't render (field mismatch)
+  - Support ticket detail 404 (missing endpoint)
+  - See `docs/final-remediation-plan.md` Epic 4
 
 ---
 
@@ -1183,10 +1208,13 @@ flowchart LR
 | :--- | :--- | :--- |
 | **Phase 1** — Foundation | ~50 tasks | 🟢 Complete |
 | **Phase 2** — Core Platform | ~30 tasks | 🟢 Complete |
-| **Phase 3** — Commerce & Admin | ~70 tasks | 🟡 In Progress (Day 8–10 Stripe ✅; Day 11–13 Admin Panel ✅; Day 12–13 User Dashboard next) |
-| **Phase 4** — Polish & Compliance | ~30 tasks | ⬜ Not Started |
-| **Phase 5** — Launch Prep | ~30 tasks | ⬜  Not Started |
-| **TOTAL** | **~210 tasks** | **~65% Complete** |
+| **Phase 3** — Commerce & Admin | ~70 tasks | 🟡 **In Progress — REMEDIATION REQUIRED** (Stripe ✅; Admin pages exist but need RBAC/endpoint fixes; User dashboard pages exist but API contracts broken; Coupons/Reviews/Menus must be removed. See `docs/final-remediation-plan.md`) |
+| **Phase 4** — Polish & Compliance | ~30 tasks | 🔴 **BLOCKED** (Cannot start until Phase 3 remediation complete. See Phase 4 Readiness Assessment in `docs/final-remediation-plan.md`) |
+| **Phase 5** — Launch Prep | ~30 tasks | ⬜ Not Started |
+| **TOTAL** | **~210 tasks** | **~55% Complete** (down from ~65% after audit revealed broken integrations) |
 
 > [!WARNING]
 > **3-week timeline is aggressive.** Assumes 3–5 experienced developers working full-time, designs ready upfront, and no major blockers. P2 tasks can be deferred to v1.1 if needed.
+
+> [!IMPORTANT]
+> **Phase 3 Audit (2026-08-20):** Deep code audit found 8 Critical issues, 10 High issues, 8 Medium issues. All pages exist but many have broken API contracts, missing endpoints, or security gaps. The complete remediation plan with dependency-aware task ordering is in `docs/final-remediation-plan.md`. Phase 4 cannot begin until all Critical/High issues are resolved.

@@ -4,7 +4,21 @@ import { useAuth } from "@/lib/auth-store";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 
-const navItems = [
+type Role = "SuperAdmin" | "Admin" | "Doctor" | "Pharmacist" | "Support";
+
+interface NavItem {
+  label: string;
+  href: string;
+  icon: string;
+  roles?: Role[];
+}
+
+interface NavGroup {
+  section: string;
+  items: NavItem[];
+}
+
+const navGroups: NavGroup[] = [
   {
     section: "Overview",
     items: [
@@ -14,46 +28,43 @@ const navItems = [
   {
     section: "Content",
     items: [
-      { label: "CMS Pages", href: "/cms/pages", icon: "📄" },
-      { label: "Blog Posts", href: "/blog/posts", icon: "✍️" },
-      { label: "Menus", href: "/cms/menus", icon: "🔗" },
+      { label: "CMS Pages", href: "/cms/pages", icon: "📄", roles: ["SuperAdmin", "Admin"] },
+      { label: "Blog Posts", href: "/blog/posts", icon: "✍️", roles: ["SuperAdmin", "Admin"] },
     ],
   },
   {
     section: "Commerce",
     items: [
-      { label: "Orders", href: "/orders", icon: "📦" },
-      { label: "Products", href: "/products", icon: "💊" },
-      { label: "Inventory", href: "/inventory", icon: "🗃️" },
-      { label: "Coupons", href: "/coupons", icon: "🏷️" },
-      { label: "Categories", href: "/categories", icon: "📂" },
-      { label: "Treatments", href: "/treatments", icon: "🏥" },
+      { label: "Orders", href: "/orders", icon: "📦", roles: ["SuperAdmin", "Admin", "Doctor", "Pharmacist"] },
+      { label: "Products", href: "/products", icon: "💊", roles: ["SuperAdmin", "Admin"] },
+      { label: "Inventory", href: "/inventory", icon: "🗃️", roles: ["SuperAdmin", "Admin", "Pharmacist"] },
+      { label: "Categories", href: "/categories", icon: "📂", roles: ["SuperAdmin", "Admin"] },
+      { label: "Treatments", href: "/treatments", icon: "🏥", roles: ["SuperAdmin", "Admin"] },
     ],
   },
   {
     section: "Clinical",
     items: [
-      { label: "Consultations", href: "/consultations", icon: "🩺" },
-      { label: "Pharmacy", href: "/pharmacy", icon: "⚕️" },
-      { label: "Questionnaires", href: "/questionnaires", icon: "📋" },
+      { label: "Consultations", href: "/consultations", icon: "🩺", roles: ["SuperAdmin", "Admin", "Doctor"] },
+      { label: "Pharmacy", href: "/pharmacy", icon: "⚕️", roles: ["SuperAdmin", "Admin", "Pharmacist"] },
+      { label: "Questionnaires", href: "/questionnaires", icon: "📋", roles: ["SuperAdmin", "Admin", "Doctor"] },
     ],
   },
   {
     section: "Management",
     items: [
-      { label: "Users", href: "/users", icon: "👥" },
-      { label: "Reviews", href: "/reviews", icon: "⭐" },
-      { label: "Waitlist", href: "/waitlist", icon: "📋" },
-      { label: "Support Tickets", href: "/support-tickets", icon: "🎫" },
+      { label: "Users", href: "/users", icon: "👥", roles: ["SuperAdmin", "Admin"] },
+      { label: "Waitlist", href: "/waitlist", icon: "📋", roles: ["SuperAdmin", "Admin"] },
+      { label: "Support Tickets", href: "/support-tickets", icon: "🎫", roles: ["SuperAdmin", "Admin", "Support"] },
     ],
   },
   {
     section: "System",
     items: [
-      { label: "Settings", href: "/settings", icon: "⚙️" },
-      { label: "Audit Logs", href: "/audit-logs", icon: "📝" },
-      { label: "Feature Flags", href: "/feature-flags", icon: "🚩" },
-      { label: "Health", href: "/health", icon: "❤️" },
+      { label: "Settings", href: "/settings", icon: "⚙️", roles: ["SuperAdmin", "Admin"] },
+      { label: "Audit Logs", href: "/audit-logs", icon: "📝", roles: ["SuperAdmin", "Admin"] },
+      { label: "Feature Flags", href: "/feature-flags", icon: "🚩", roles: ["SuperAdmin", "Admin"] },
+      { label: "Health", href: "/health", icon: "❤️", roles: ["SuperAdmin", "Admin"] },
     ],
   },
 ];
@@ -63,11 +74,12 @@ interface AdminSidebarProps {
   onClose?: () => void;
 }
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { apiFetch } from "@/lib/api-client";
 
 export function AdminSidebar({ open = false, onClose }: AdminSidebarProps) {
   const pathname = usePathname();
+  const { user } = useAuth();
   const [badges, setBadges] = useState<{ waitlist: number; supportTickets: number } | null>(null);
 
   useEffect(() => {
@@ -75,6 +87,19 @@ export function AdminSidebar({ open = false, onClose }: AdminSidebarProps) {
       .then(setBadges)
       .catch(() => {});
   }, [pathname]);
+
+  const userRoles = user?.roles || [];
+
+  const filteredGroups = useMemo(() => {
+    return navGroups
+      .map((group) => ({
+        ...group,
+        items: group.items.filter(
+          (item) => !item.roles || item.roles.some((r) => userRoles.includes(r)),
+        ),
+      }))
+      .filter((group) => group.items.length > 0);
+  }, [userRoles]);
 
   const isActive = (href: string) => {
     if (href === "/") return pathname === "/";
@@ -99,7 +124,7 @@ export function AdminSidebar({ open = false, onClose }: AdminSidebarProps) {
         )}
       </div>
       <nav role="menu" aria-label="Main navigation" className="flex-1 px-3 py-4 space-y-6">
-        {navItems.map((group) => (
+        {filteredGroups.map((group) => (
           <div key={group.section}>
             <h3 className="px-3 text-xs font-semibold text-text-muted uppercase tracking-wider mb-2">
               {group.section}

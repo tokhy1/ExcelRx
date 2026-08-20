@@ -43,7 +43,7 @@ interface Order {
   total: string;
   discountTotal: string;
   items: OrderItem[];
-  shippingAddress: Address;
+  shippingAddress: Address | string;
   payment: Payment | null;
   createdAt: string;
   updatedAt: string;
@@ -96,8 +96,8 @@ function OrderDetailContent({ orderId }: { orderId: string }) {
   const downloadInvoice = async () => {
     try {
       const invoice = await apiFetch(`/orders/${orderId}/invoice`);
-      if (invoice?.url) {
-        window.open(invoice.url, "_blank");
+      if (invoice?.pdfUrl) {
+        window.open(invoice.pdfUrl, "_blank");
       } else {
         throw new Error("Invoice not available");
       }
@@ -130,6 +130,10 @@ function OrderDetailContent({ orderId }: { orderId: string }) {
   }
 
   const config = STATUS_CONFIG[order.status] ?? STATUS_CONFIG.payment_pending!;
+
+  const shippingAddr: Address | null = typeof order.shippingAddress === "string"
+    ? (() => { try { return JSON.parse(order.shippingAddress); } catch { return null; } })()
+    : order.shippingAddress;
 
   return (
     <div className="py-6 lg:py-8 space-y-6">
@@ -185,15 +189,19 @@ function OrderDetailContent({ orderId }: { orderId: string }) {
       <div className="grid md:grid-cols-2 gap-6">
         <div className="bg-white rounded-2xl shadow-card p-5">
           <h2 className="font-semibold text-text-primary mb-3">Shipping Address</h2>
-          <address className="not-italic text-text-secondary space-y-1">
-            <p className="font-medium text-text-primary">{order.shippingAddress.firstName} {order.shippingAddress.lastName}</p>
-            <p>{order.shippingAddress.addressLine1}</p>
-            {order.shippingAddress.addressLine2 && <p>{order.shippingAddress.addressLine2}</p>}
-            <p>{order.shippingAddress.city}</p>
-            <p>{order.shippingAddress.county}</p>
-            <p>{order.shippingAddress.postcode}</p>
-            <p>{order.shippingAddress.country}</p>
-          </address>
+          {shippingAddr ? (
+            <address className="not-italic text-text-secondary space-y-1">
+              <p className="font-medium text-text-primary">{shippingAddr.firstName} {shippingAddr.lastName}</p>
+              <p>{shippingAddr.addressLine1}</p>
+              {shippingAddr.addressLine2 && <p>{shippingAddr.addressLine2}</p>}
+              <p>{shippingAddr.city}</p>
+              <p>{shippingAddr.county}</p>
+              <p>{shippingAddr.postcode}</p>
+              <p>{shippingAddr.country}</p>
+            </address>
+          ) : (
+            <p className="text-text-muted text-sm">No shipping address provided</p>
+          )}
         </div>
 
         {order.payment && (

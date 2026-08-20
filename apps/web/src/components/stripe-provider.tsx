@@ -36,7 +36,14 @@ export function StripeProvider({
   if (error) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
-        <p className="text-text-secondary">Payment system is not configured.</p>
+        <div className="text-center">
+          <p className="text-text-primary font-semibold">Payment system is not configured</p>
+          <p className="text-text-secondary text-sm mt-1">
+            {!process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
+              ? "Missing NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY environment variable."
+              : "Failed to initialize Stripe. Please check your configuration."}
+          </p>
+        </div>
       </div>
     );
   }

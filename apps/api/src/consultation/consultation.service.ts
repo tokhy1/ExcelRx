@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException } from "@nestjs/common";
 import { db } from "@excelrx/database";
-import { consultations, doctors, prescriptions, questionnaireResponses, medicalHistory } from "@excelrx/database";
-import { eq, desc } from "@excelrx/database";
+import { consultations, doctors, prescriptions, questionnaireResponses, questionnaireQuestions, medicalHistory, treatments } from "@excelrx/database";
+import { eq, desc, inArray } from "@excelrx/database";
 
 @Injectable()
 export class ConsultationService {
@@ -26,6 +26,7 @@ export class ConsultationService {
         id: consultations.id,
         status: consultations.status,
         treatmentId: consultations.treatmentId,
+        treatmentName: treatments.name,
         clinicalNotes: consultations.clinicalNotes,
         rejectionReason: consultations.rejectionReason,
         startedAt: consultations.startedAt,
@@ -33,6 +34,7 @@ export class ConsultationService {
         createdAt: consultations.createdAt,
       })
       .from(consultations)
+      .leftJoin(treatments, eq(consultations.treatmentId, treatments.id))
       .where(eq(consultations.patientId, userId))
       .orderBy(desc(consultations.createdAt));
   }
@@ -61,6 +63,21 @@ export class ConsultationService {
       .from(questionnaireResponses)
       .where(eq(questionnaireResponses.consultationId, consultationId));
 
+    const questionIds = responses.map((r) => r.questionId);
+    const questions = questionIds.length > 0
+      ? await db.query.questionnaireQuestions.findMany({
+          where: inArray(questionnaireQuestions.id, questionIds),
+        })
+      : [];
+    const questionMap = new Map(questions.map((q) => [q.id, q.questionText]));
+
+    const answers = responses.map((r) => ({
+      questionId: r.questionId,
+      questionText: questionMap.get(r.questionId) || "Unknown question",
+      answer: r.answerValue,
+      isFlagged: r.isFlagged,
+    }));
+
     const [patientHistory] = await db
       .select()
       .from(medicalHistory)
@@ -69,7 +86,7 @@ export class ConsultationService {
 
     return {
       ...consultation,
-      responses,
+      answers,
       medicalHistory: patientHistory
         ? {
             conditions: patientHistory.conditions || [],

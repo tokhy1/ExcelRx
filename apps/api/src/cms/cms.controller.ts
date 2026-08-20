@@ -17,11 +17,6 @@ export class CmsController {
     return this.cmsService.getPublishedPages();
   }
 
-  @Get("menus/:identifier")
-  async getMenu(@Param("identifier") identifier: string) {
-    return this.cmsService.getMenu(identifier);
-  }
-
   @Get("blog/posts")
   async getBlogPosts(
     @Query("page") page?: string,

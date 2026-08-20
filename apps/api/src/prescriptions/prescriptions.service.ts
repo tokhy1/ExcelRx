@@ -3,10 +3,16 @@ import { db } from "@excelrx/database";
 import {
   consultations,
   doctors,
+  inventory,
+  orderItems,
   orderStatusHistory,
   orders,
   pharmacists,
   prescriptions,
+  treatmentProducts,
+  products,
+  users,
+  treatments,
 } from "@excelrx/database";
 import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
 import type { JwtPayload } from "../common/decorators/current-user.decorator";
@@ -39,9 +45,15 @@ export class PrescriptionsService {
         pdfUrl: prescriptions.pdfUrl,
         patientId: consultations.patientId,
         treatmentId: consultations.treatmentId,
+        patientEmail: users.email,
+        patientFirstName: users.firstName,
+        patientLastName: users.lastName,
+        treatmentName: treatments.name,
       })
       .from(prescriptions)
       .innerJoin(consultations, eq(prescriptions.consultationId, consultations.id))
+      .leftJoin(users, eq(consultations.patientId, users.id))
+      .leftJoin(treatments, eq(consultations.treatmentId, treatments.id))
       .where(and(...(conditions as any[])))
       .orderBy(desc(prescriptions.issuedAt))
       .limit(params.limit || 20)
@@ -141,6 +153,21 @@ export class PrescriptionsService {
           changedBy: currentUser.sub,
           note: "Prescription dispensed by pharmacist",
         });
+
+        const items = await tx
+          .select({ variantId: orderItems.variantId, quantity: orderItems.quantity })
+          .from(orderItems)
+          .where(eq(orderItems.orderId, order.id));
+
+        for (const item of items) {
+          await tx
+            .update(inventory)
+            .set({
+              quantity: sql`GREATEST(${inventory.quantity} - ${item.quantity}, 0)`,
+              updatedAt: new Date(),
+            })
+            .where(eq(inventory.variantId, item.variantId));
+        }
       }
 
       return updated;

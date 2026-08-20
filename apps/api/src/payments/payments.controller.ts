@@ -54,7 +54,6 @@ const paymentIntentSchema = z.object({
       country: z.string().default("GB"),
     })
     .optional(),
-  couponCode: z.string().optional(),
 }).refine(
   (data) => {
     // Either items must be provided OR consultationId must be provided

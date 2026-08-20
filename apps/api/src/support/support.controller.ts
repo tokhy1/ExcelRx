@@ -17,6 +17,12 @@ export class SupportController {
   }
 
   @RequireAuthOnly()
+  @Get("support-tickets/:id")
+  async getTicket(@Param("id") id: string, @CurrentUser() user: JwtPayload) {
+    return this.supportService.getTicket(id, user.sub);
+  }
+
+  @RequireAuthOnly()
   @Post("support-tickets")
   async createTicket(
     @CurrentUser() user: JwtPayload,

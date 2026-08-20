@@ -25,13 +25,13 @@ export class AdminController {
   constructor(private readonly adminService: AdminService) {}
 
   @Get("badges")
-  @Roles("SuperAdmin", "Admin")
+  @Roles("SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support")
   async getBadges() {
     return this.adminService.getBadges();
   }
 
   @Get("stats/dashboard")
-  @Roles("SuperAdmin", "Admin")
+  @Roles("SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support")
   getDashboardStats() {
     return this.adminService.getDashboardStats();
   }
@@ -120,15 +120,38 @@ export class AdminController {
   listOrders(
     @Query("search") search?: string,
     @Query("status") status?: string,
+    @Query("dateFrom") dateFrom?: string,
+    @Query("dateTo") dateTo?: string,
+    @Query("sortBy") sortBy?: string,
+    @Query("sortOrder") sortOrder?: string,
     @Query("limit") limit?: string,
     @Query("offset") offset?: string,
   ) {
     return this.adminService.listOrders({
       search,
       status,
+      dateFrom,
+      dateTo,
+      sortBy,
+      sortOrder,
       limit: limit ? parseInt(limit) : undefined,
       offset: offset ? parseInt(offset) : undefined,
     });
+  }
+
+  @Get("orders/export")
+  @Roles("SuperAdmin", "Admin")
+  async exportOrders(
+    @Res() res: Response,
+    @Query("search") search?: string,
+    @Query("status") status?: string,
+    @Query("dateFrom") dateFrom?: string,
+    @Query("dateTo") dateTo?: string,
+  ) {
+    const csv = await this.adminService.exportOrdersCsv({ search, status, dateFrom, dateTo });
+    res.setHeader("Content-Type", "text/csv");
+    res.setHeader("Content-Disposition", "attachment; filename=orders.csv");
+    res.send(csv);
   }
 
   @Get("orders/:id")
@@ -151,6 +174,12 @@ export class AdminController {
       limit: limit ? parseInt(limit) : undefined,
       offset: offset ? parseInt(offset) : undefined,
     });
+  }
+
+  @Get("consultations/:id")
+  @Roles("SuperAdmin", "Admin", "Doctor")
+  getConsultationDetail(@Param("id") id: string) {
+    return this.adminService.getConsultationDetail(id);
   }
 
   @Get("products")
@@ -300,46 +329,6 @@ export class AdminController {
     return this.adminService.deleteTreatment(id, currentUser);
   }
 
-  @Get("coupons")
-  @Roles("SuperAdmin", "Admin")
-  listCoupons(
-    @Query("limit") limit?: string,
-    @Query("offset") offset?: string,
-  ) {
-    return this.adminService.listCoupons({
-      limit: limit ? parseInt(limit) : undefined,
-      offset: offset ? parseInt(offset) : undefined,
-    });
-  }
-
-  @Post("coupons")
-  @Roles("SuperAdmin", "Admin")
-  createCoupon(
-    @Body(new ZodValidationPipe(adminDto.CreateCouponSchema)) dto: adminDto.CreateCouponDto,
-    @CurrentUser() currentUser: JwtPayload,
-  ) {
-    return this.adminService.createCoupon(dto, currentUser);
-  }
-
-  @Patch("coupons/:id")
-  @Roles("SuperAdmin", "Admin")
-  updateCoupon(
-    @Param("id") id: string,
-    @Body(new ZodValidationPipe(adminDto.UpdateCouponSchema)) dto: adminDto.UpdateCouponDto,
-    @CurrentUser() currentUser: JwtPayload,
-  ) {
-    return this.adminService.updateCoupon(id, dto, currentUser);
-  }
-
-  @Delete("coupons/:id")
-  @Roles("SuperAdmin", "Admin")
-  deleteCoupon(
-    @Param("id") id: string,
-    @CurrentUser() currentUser: JwtPayload,
-  ) {
-    return this.adminService.deleteCoupon(id, currentUser);
-  }
-
   @Get("inventory")
   @Roles("SuperAdmin", "Admin", "Pharmacist")
   listInventory(
@@ -366,6 +355,12 @@ export class AdminController {
     return this.adminService.updateInventory(variantId, dto, currentUser);
   }
 
+  @Get("inventory/:variantId/history")
+  @Roles("SuperAdmin", "Admin", "Pharmacist")
+  getInventoryHistory(@Param("variantId") variantId: string) {
+    return this.adminService.getInventoryHistory(variantId);
+  }
+
   @Get("audit-logs")
   @Roles("SuperAdmin", "Admin")
   listAuditLogs(
@@ -386,6 +381,15 @@ export class AdminController {
     return this.adminService.listFeatureFlags();
   }
 
+  @Post("feature-flags")
+  @Roles("SuperAdmin")
+  createFeatureFlag(
+    @Body(new ZodValidationPipe(adminDto.CreateFeatureFlagSchema)) dto: adminDto.CreateFeatureFlagDto,
+    @CurrentUser() currentUser: JwtPayload,
+  ) {
+    return this.adminService.createFeatureFlag(dto, currentUser);
+  }
+
   @Patch("feature-flags/:id")
   @Roles("SuperAdmin")
   updateFeatureFlag(
@@ -394,6 +398,15 @@ export class AdminController {
     @CurrentUser() currentUser: JwtPayload,
   ) {
     return this.adminService.updateFeatureFlag(id, dto, currentUser);
+  }
+
+  @Delete("feature-flags/:id")
+  @Roles("SuperAdmin")
+  deleteFeatureFlag(
+    @Param("id") id: string,
+    @CurrentUser() currentUser: JwtPayload,
+  ) {
+    return this.adminService.deleteFeatureFlag(id, currentUser);
   }
 
   @Get("waitlist")
@@ -477,40 +490,6 @@ export class AdminController {
     return this.adminService.upsertSetting(key, dto.value, currentUser);
   }
 
-  @Get("reviews")
-  @Roles("SuperAdmin", "Admin")
-  listReviews(
-    @Query("limit") limit?: string,
-    @Query("offset") offset?: string,
-    @Query("status") status?: string,
-  ) {
-    return this.adminService.listReviews({
-      limit: limit ? parseInt(limit) : undefined,
-      offset: offset ? parseInt(offset) : undefined,
-      status,
-    });
-  }
-
-  @Patch("reviews/:id")
-  @Roles("SuperAdmin", "Admin")
-  moderateReview(
-    @Param("id") id: string,
-    @Body(new ZodValidationPipe(adminDto.ModerateReviewSchema)) dto: adminDto.ModerateReviewDto,
-    @CurrentUser() currentUser: JwtPayload,
-  ) {
-    return this.adminService.moderateReview(id, dto, currentUser);
-  }
-
-  @Patch("reviews/:id/status")
-  @Roles("SuperAdmin", "Admin")
-  moderateReviewStatus(
-    @Param("id") id: string,
-    @Body(new ZodValidationPipe(adminDto.ModerateReviewSchema)) dto: adminDto.ModerateReviewDto,
-    @CurrentUser() currentUser: JwtPayload,
-  ) {
-    return this.adminService.moderateReview(id, dto, currentUser);
-  }
-
   @Get("health")
   @Roles("SuperAdmin", "Admin")
   getHealth() {
@@ -584,69 +563,6 @@ export class AdminController {
     @CurrentUser() currentUser: JwtPayload,
   ) {
     return this.adminService.deleteBlock(id, currentUser);
-  }
-
-  @Get("cms/menus")
-  @Roles("SuperAdmin", "Admin")
-  listCmsMenus() {
-    return this.adminService.listCmsMenus();
-  }
-
-  @Post("cms/menus")
-  @Roles("SuperAdmin", "Admin")
-  createMenu(
-    @Body(new ZodValidationPipe(adminDto.CreateMenuSchema)) dto: adminDto.CreateMenuDto,
-    @CurrentUser() currentUser: JwtPayload,
-  ) {
-    return this.adminService.createMenu(dto, currentUser);
-  }
-
-  @Patch("cms/menus/:id")
-  @Roles("SuperAdmin", "Admin")
-  updateMenu(
-    @Param("id") id: string,
-    @Body(new ZodValidationPipe(adminDto.UpdateMenuSchema)) dto: adminDto.UpdateMenuDto,
-    @CurrentUser() currentUser: JwtPayload,
-  ) {
-    return this.adminService.updateMenu(id, dto, currentUser);
-  }
-
-  @Delete("cms/menus/:id")
-  @Roles("SuperAdmin", "Admin")
-  deleteMenu(
-    @Param("id") id: string,
-    @CurrentUser() currentUser: JwtPayload,
-  ) {
-    return this.adminService.deleteMenu(id, currentUser);
-  }
-
-  @Post("cms/menus/:id/items")
-  @Roles("SuperAdmin", "Admin")
-  createMenuItem(
-    @Param("id") id: string,
-    @Body(new ZodValidationPipe(adminDto.CreateMenuItemSchema)) dto: adminDto.CreateMenuItemDto,
-    @CurrentUser() currentUser: JwtPayload,
-  ) {
-    return this.adminService.createMenuItem(id, dto, currentUser);
-  }
-
-  @Patch("cms/menus/items/:id")
-  @Roles("SuperAdmin", "Admin")
-  updateMenuItem(
-    @Param("id") id: string,
-    @Body(new ZodValidationPipe(adminDto.UpdateMenuItemSchema)) dto: adminDto.UpdateMenuItemDto,
-    @CurrentUser() currentUser: JwtPayload,
-  ) {
-    return this.adminService.updateMenuItem(id, dto, currentUser);
-  }
-
-  @Delete("cms/menus/items/:id")
-  @Roles("SuperAdmin", "Admin")
-  deleteMenuItem(
-    @Param("id") id: string,
-    @CurrentUser() currentUser: JwtPayload,
-  ) {
-    return this.adminService.deleteMenuItem(id, currentUser);
   }
 
   @Get("blog/posts")
