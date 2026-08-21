@@ -23,7 +23,7 @@ interface InventoryItem {
 interface StockHistoryEntry {
   id: string;
   date: string;
-  quantityBefore: number;
+  quantityBefore: number | null;
   quantityAfter: number;
   reason: string;
   user: string;
@@ -293,7 +293,7 @@ function InventoryContent() {
                     {history.map((h) => (
                       <tr key={h.id}>
                         <td className="px-3 py-2 text-text-secondary">{new Date(h.date).toLocaleString()}</td>
-                        <td className="px-3 py-2 font-medium">{h.quantityBefore} → {h.quantityAfter}</td>
+                        <td className="px-3 py-2 font-medium">{(h.quantityBefore ?? "—")} → {h.quantityAfter}</td>
                         <td className="px-3 py-2 text-text-secondary">{h.reason || "—"}</td>
                         <td className="px-3 py-2 text-text-secondary">{h.user}</td>
                       </tr>

@@ -19,6 +19,7 @@ import { NotificationModule } from "./notifications/notification.module";
 import { SupportModule } from "./support/support.module";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { PermissionsGuard } from "./common/guards/permissions.guard";
+import { AppThrottlerGuard } from "./common/guards/app-throttler.guard";
 
 @Module({
   imports: [
@@ -48,7 +49,7 @@ import { PermissionsGuard } from "./common/guards/permissions.guard";
   controllers: [AppController],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: AppThrottlerGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
   ],
 })

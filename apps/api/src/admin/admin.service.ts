@@ -450,12 +450,19 @@ export class AdminService {
       .orderBy(desc(auditLogs.createdAt))
       .limit(50);
 
-    return logs.map((log) => ({
+    const withQty = logs.map((log) => ({
       id: log.id,
       date: log.createdAt,
       reason: log.action,
       user: log.actorEmail || log.actorId || "System",
       quantityAfter: (log.newData as { quantity?: number })?.quantity ?? null,
+    }));
+
+    // History is ordered newest-first; the prior record's quantityAfter is this
+    // record's quantityBefore. The oldest record has no known prior value.
+    return withQty.map((log, i) => ({
+      ...log,
+      quantityBefore: i < withQty.length - 1 ? (withQty[i + 1]?.quantityAfter ?? null) : null,
     }));
   }
 
