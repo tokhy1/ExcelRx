@@ -27,6 +27,7 @@ import {
   orders, orderItems, orderStatusHistory,
   consultations,
   doctors,
+  pharmacists,
 } from "./schema";
 
 // ═══════════════════════════════════════════════════════════════
@@ -456,6 +457,18 @@ async function seedTestConsultations() {
         .onConflictDoNothing()
         .returning();
       doctorId = newDoctor?.id || null;
+    }
+  }
+
+  // Get pharmacist record — create one for pharm.davis if missing
+  const [pharmacistUser] = await db.select({ id: users.id }).from(users).where(eq(users.email, "pharm.davis@excelrx.com")).limit(1);
+  if (pharmacistUser) {
+    const [existingPharmacist] = await db.select({ id: pharmacists.id }).from(pharmacists).where(eq(pharmacists.userId, pharmacistUser.id)).limit(1);
+    if (!existingPharmacist) {
+      await db
+        .insert(pharmacists)
+        .values({ userId: pharmacistUser.id, gphcNumber: "GPHC-2005678", verificationStatus: "verified" })
+        .onConflictDoNothing();
     }
   }
 
