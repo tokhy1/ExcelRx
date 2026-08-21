@@ -9,10 +9,19 @@ import * as crypto from "node:crypto";
 export class StorageService {
   private readonly logger = new Logger(StorageService.name);
   private readonly s3: S3Client;
+  private readonly s3Public: S3Client;
   private readonly bucket: string;
+  private readonly endpoint: string;
+  private readonly publicEndpoint: string;
 
   constructor(private readonly config: ConfigService) {
     const endpoint = this.config.get<string>("S3_ENDPOINT", "http://localhost:9000");
+    // Browser-reachable host for presigned/public URLs. The API reaches MinIO
+    // by its Docker service name (e.g. http://minio:9000), but the browser must
+    // use the published host (http://localhost:9000). Derive it from the
+    // internal endpoint so it works without extra config; S3_PUBLIC_ENDPOINT
+    // can override when set.
+    const publicEndpoint = process.env.S3_PUBLIC_ENDPOINT || endpoint.replace(/minio(?=:)/, "localhost");
     const region = this.config.get<string>("S3_REGION", "us-east-1");
     const accessKey = this.config.get<string>("S3_ACCESS_KEY");
     const secretKey = this.config.get<string>("S3_SECRET_KEY");
@@ -26,7 +35,11 @@ export class StorageService {
     }
 
     this.bucket = this.config.get<string>("S3_BUCKET", "excelrx-media");
+    this.endpoint = endpoint;
+    this.publicEndpoint = publicEndpoint;
 
+    // Internal client used for PUT/DELETE — talks to the storage service
+    // using the container-resolvable hostname (e.g. http://minio:9000).
     this.s3 = new S3Client({
       endpoint,
       region,
@@ -37,7 +50,20 @@ export class StorageService {
       forcePathStyle,
     });
 
-    this.logger.log(`StorageService initialized: ${endpoint}/${this.bucket}`);
+    // Public client used to mint presigned GET URLs. Its endpoint is the
+    // browser-reachable host (e.g. http://localhost:9000) so the signed
+    // URL's Host matches what the browser actually requests.
+    this.s3Public = new S3Client({
+      endpoint: publicEndpoint,
+      region,
+      credentials: {
+        accessKeyId: accessKey || "minioadmin",
+        secretAccessKey: secretKey || "minioadmin",
+      },
+      forcePathStyle,
+    });
+
+    this.logger.log(`StorageService initialized: ${endpoint}/${this.bucket} (public: ${publicEndpoint})`);
   }
 
   getBucket(): string {
@@ -78,15 +104,25 @@ export class StorageService {
   }
 
   async getSignedUrl(key: string, expiresIn: number = 3600): Promise<string> {
+    return getSignedUrl(this.s3Public, new GetObjectCommand({ Bucket: this.bucket, Key: key }), { expiresIn });
+  }
+
+  /**
+   * Build a time-limited, browser-reachable presigned GET URL from a stored
+   * public URL. The object key is extracted from the path so this works
+   * regardless of whether the stored URL uses the internal or public host.
+   */
+  async getSignedUrlFromPublicUrl(publicUrl: string, expiresIn: number = 3600): Promise<string> {
+    const u = new URL(publicUrl);
+    const key = u.pathname.replace(/^\/[^/]+\//, "");
     return getSignedUrl(
-      this.s3,
+      this.s3Public,
       new GetObjectCommand({ Bucket: this.bucket, Key: key }),
       { expiresIn },
     );
   }
 
   buildPublicUrl(key: string): string {
-    const endpoint = this.config.get<string>("S3_ENDPOINT", "http://localhost:9000");
-    return `${endpoint}/${this.bucket}/${key}`;
+    return `${this.publicEndpoint}/${this.bucket}/${key}`;
   }
 }

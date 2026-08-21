@@ -14,6 +14,7 @@ import {
 } from "@nestjs/common";
 import { OrdersService } from "./orders.service";
 import { InvoiceService } from "./invoice.service";
+import { StorageService } from "../storage/storage.service";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import { RequireAuthOnly, Roles } from "../common/decorators/permissions.decorator";
@@ -31,6 +32,7 @@ export class OrdersController {
   constructor(
     private readonly ordersService: OrdersService,
     private readonly invoiceService: InvoiceService,
+    private readonly storageService: StorageService,
   ) {}
 
   @Get()
@@ -112,15 +114,16 @@ export class OrdersController {
     }
 
     // Lazily generate the invoice on first request so "Download Invoice" always
-    // works for a real order. getInvoiceByOrderId() returns null when none
-    // exists, which previously serialized to an empty 200 body and broke the
-    // client's JSON parse ("Unexpected end of JSON input"). We now return a
-    // proper { pdfUrl } payload.
+    // works for a real order. We return a time-limited presigned URL (the bucket
+    // is private) whose host is browser-reachable, instead of the internal
+    // storage URL which the client cannot resolve.
     const existing = await this.invoiceService.getInvoiceByOrderId(id);
     if (existing?.pdfUrl) {
-      return { pdfUrl: existing.pdfUrl, orderId: id };
+      const pdfUrl = await this.storageService.getSignedUrlFromPublicUrl(existing.pdfUrl);
+      return { pdfUrl, orderId: id };
     }
-    const pdfUrl = await this.invoiceService.generateInvoice(id);
+    const generatedUrl = await this.invoiceService.generateInvoice(id);
+    const pdfUrl = await this.storageService.getSignedUrlFromPublicUrl(generatedUrl);
     return { pdfUrl, orderId: id };
   }
 
