@@ -1,13 +1,30 @@
 "use client";
 
-import { useState, useEffect, useCallback, Suspense } from "react";
+import { useState, useEffect, useCallback, Suspense, useMemo } from "react";
+import { usePathname } from "next/navigation";
 import { AuthGuard } from "@/components/auth-guard";
-import { AdminSidebar } from "@/components/admin-sidebar";
+import { AdminSidebar, navGroups } from "@/components/admin-sidebar";
 import { AdminHeader } from "@/components/admin-header";
 
-const ADMIN_ROLES = ["SuperAdmin", "Admin", "Doctor", "Pharmacist"];
-
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+
+  // Gate each route by the SAME role map the sidebar uses, so what a role can
+  // see in the nav is exactly what it can open. This admits Support to the
+  // Dashboard and Support Tickets (roles include Support) while still blocking
+  // them from Users/Orders/etc., instead of the previous coarse list that
+  // denied every non-[SuperAdmin/Admin/Doctor/Pharmacist] role at the shell.
+  const requiredRoles = useMemo(() => {
+    for (const group of navGroups) {
+      for (const item of group.items) {
+        if (pathname === item.href || pathname.startsWith(`${item.href}/`)) {
+          return item.roles;
+        }
+      }
+    }
+    return undefined;
+  }, [pathname]);
+
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
 
@@ -56,7 +73,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [closeAllOverlays]);
 
   return (
-    <AuthGuard requiredRoles={ADMIN_ROLES}>
+    <AuthGuard requiredRoles={requiredRoles}>
       <div className="flex h-[100dvh] overflow-hidden bg-surface-cool">
         <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 z-50 bg-primary text-white px-4 py-2 rounded shadow-lg">
           Skip to content

@@ -317,6 +317,16 @@ export class AdminService {
       .from(inventory)
       .where(sql`${inventory.quantity} <= ${inventory.lowStockThreshold}`);
 
+    const [openTickets] = await db
+      .select({ count: count() })
+      .from(supportTickets)
+      .where(eq(supportTickets.status, "open"));
+
+    const [urgentTickets] = await db
+      .select({ count: count() })
+      .from(supportTickets)
+      .where(and(eq(supportTickets.priority, "urgent"), ne(supportTickets.status, "closed")));
+
     return {
       ordersToday: Number(ordersToday?.count ?? 0),
       revenueToday: Number(revenueToday?.total ?? 0),
@@ -326,6 +336,8 @@ export class AdminService {
       pendingOrders: Number(pendingOrders?.count ?? 0),
       dispensingOrders: Number(dispensingOrders?.count ?? 0),
       lowStockCount: Number(lowStock?.count ?? 0),
+      openTickets: Number(openTickets?.count ?? 0),
+      urgentTickets: Number(urgentTickets?.count ?? 0),
       recentOrders,
     };
   }

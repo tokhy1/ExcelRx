@@ -10,7 +10,7 @@ import {
   productVariants,
   consultations,
 } from "@excelrx/database";
-import { eq, desc, and, sql } from "drizzle-orm";
+import { eq, desc, and, sql, inArray } from "drizzle-orm";
 
 import { VALID_ORDER_TRANSITIONS } from "@excelrx/utils";
 @Injectable()
@@ -26,13 +26,28 @@ export class OrdersService {
       .from(orders)
       .where(and(...conditions));
 
-    const items = await db
+    const orderRows = await db
       .select()
       .from(orders)
       .where(and(...conditions))
       .orderBy(desc(orders.createdAt))
       .limit(query?.limit || 20)
       .offset(query?.offset || 0);
+
+    // Attach line items so the list response matches the single-order shape
+    // (getOrderById). The web "My Orders" page reads order.items.length, so the
+    // array must always be present — otherwise it throws at runtime.
+    const orderIds = orderRows.map((o) => o.id);
+    const lineItems = orderIds.length
+      ? await db.select().from(orderItems).where(inArray(orderItems.orderId, orderIds))
+      : [];
+    const itemsByOrder = new Map<string, typeof lineItems>();
+    for (const li of lineItems) {
+      const arr = itemsByOrder.get(li.orderId) ?? [];
+      arr.push(li);
+      itemsByOrder.set(li.orderId, arr);
+    }
+    const items = orderRows.map((o) => ({ ...o, items: itemsByOrder.get(o.id) ?? [] }));
 
     return { items, total: Number(countResult?.count ?? items.length) };
   }

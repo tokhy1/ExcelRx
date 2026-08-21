@@ -15,6 +15,8 @@ interface DashboardStats {
   pendingOrders: number;
   dispensingOrders: number;
   lowStockCount: number;
+  openTickets: number;
+  urgentTickets: number;
   recentOrders: Array<{
     id: string;
     orderNumber: string;
@@ -149,12 +151,12 @@ export default function DashboardPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
           <Link href="/support-tickets?status=open" className="bg-white rounded-xl p-5 shadow-card hover:shadow-md transition-shadow">
             <p className="text-sm text-text-muted">Open Tickets</p>
-            <p className="text-3xl font-bold text-primary mt-1">—</p>
+            <span className="text-3xl font-bold text-primary mt-1">{stats?.openTickets ?? 0}</span>
             <p className="text-xs text-primary mt-2">View open tickets →</p>
           </Link>
           <Link href="/support-tickets?priority=urgent" className="bg-white rounded-xl p-5 shadow-card hover:shadow-md transition-shadow">
             <p className="text-sm text-text-muted">Urgent Tickets</p>
-            <p className="text-3xl font-bold text-error mt-1">—</p>
+            <span className="text-3xl font-bold text-error mt-1">{stats?.urgentTickets ?? 0}</span>
             <p className="text-xs text-primary mt-2">View urgent →</p>
           </Link>
         </div>

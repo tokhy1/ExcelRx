@@ -110,8 +110,18 @@ export class OrdersController {
     if (!order) {
       throw new BadRequestException("Order not found");
     }
-    
-    return this.invoiceService.getInvoiceByOrderId(id);
+
+    // Lazily generate the invoice on first request so "Download Invoice" always
+    // works for a real order. getInvoiceByOrderId() returns null when none
+    // exists, which previously serialized to an empty 200 body and broke the
+    // client's JSON parse ("Unexpected end of JSON input"). We now return a
+    // proper { pdfUrl } payload.
+    const existing = await this.invoiceService.getInvoiceByOrderId(id);
+    if (existing?.pdfUrl) {
+      return { pdfUrl: existing.pdfUrl, orderId: id };
+    }
+    const pdfUrl = await this.invoiceService.generateInvoice(id);
+    return { pdfUrl, orderId: id };
   }
 
   @Patch(":id")
