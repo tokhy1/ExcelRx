@@ -83,11 +83,13 @@ export class OrdersService {
       .where(eq(payments.orderId, orderId))
       .limit(1);
 
-    const [refund] = await db
-      .select()
-      .from(refunds)
-      .where(eq(refunds.paymentId, payment?.id || ""))
-      .limit(1);
+    const [refund] = payment?.id
+      ? await db
+          .select()
+          .from(refunds)
+          .where(eq(refunds.paymentId, payment.id))
+          .limit(1)
+      : [null];
 
     let consultation = null;
     if (order.consultationId) {

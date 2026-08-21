@@ -17,6 +17,8 @@ interface FlagRule {
   message?: string;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 @Injectable()
 export class QuestionnaireService {
   /** Get the active questionnaire template + ordered questions for a treatment */
@@ -116,6 +118,10 @@ export class QuestionnaireService {
       const flaggedAnswers: Array<{ questionId: string; action: string; message?: string }> = [];
 
       for (const answer of answers) {
+        if (typeof answer.questionId !== "string" || !UUID_RE.test(answer.questionId)) {
+          continue;
+        }
+
         const [question] = await tx
           .select({ flagRules: questionnaireQuestions.flagRules })
           .from(questionnaireQuestions)
