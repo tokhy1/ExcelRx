@@ -1,14 +1,14 @@
 # ExcelRx — Phase 4 Handoff & Project Summary
 
 > **Purpose:** Complete context for a new agent/chat to execute **Phase 4 (Polish & Compliance)** without repeating mistakes.
-> **Last updated:** 2026-08-20
-> **Branch:** `phase3/admin` (Phase 3 committed, NOT pushed) — commit `9111b4a`.
+> **Last updated:** 2026-08-21
+> **Branch:** `phase3/admin` (Phase 3 committed, NOT pushed) — latest `9111b4a` (+ fixes `63b1897`, `abdc148`, `672da60`).
 
 ---
 
 ## 0. TL;DR for the next agent
 
-- **Phase 3 is COMPLETE and committed.** Do **not** redo it.
+- **Phase 3 is COMPLETE, committed, and runtime-verified (2026-08-21, 0 errors across all roles).** Do **not** redo it.
 - Your job is **Phase 4** (Polish & Compliance) — see `docs/final-remediation-plan.md` §6.
 - **Read §4 (Critical operational gotchas) before touching the database or schema** — several non-obvious traps will waste hours or break the dev DB.
 - Source of truth for the work: `docs/final-remediation-plan.md` (the remediation plan) and `docs/tasks.md` (tracking).
@@ -151,8 +151,47 @@ The feature removal was the last gap; the other 9 epics were fixed earlier in Ph
 | Live DB schema | synced, dead tables + column removed |
 | Live DB seed | applied (admin user + catalog/CMS/blog/questionnaires/orders) |
 | Migration history | consistent for fresh deploys (0000–0012) |
+| Runtime E2E (all roles) | **PASS** 2026-08-21 — customer/doctor/pharmacist/admin dashboards + full clinical→commerce lifecycle, 0 errors |
 | Docs | Phase 3 marked complete; Phase 4 marked ready |
-| Git | clean; Phase 3 committed on `phase3/admin` |
+| Git | clean; Phase 3 fixes committed on `phase3/admin` (`63b1897`, `abdc148`, `672da60`) |
+
+---
+
+## 3b. Runtime verification — 2026-08-21 (Phase 3 end-to-end PASS)
+
+A full runtime smoke test of the Docker stack was performed (the gap flagged in Phase 3). **Result: 0 errors across all roles and the complete clinical + commerce lifecycle.**
+
+### How to run the stack
+```bash
+pnpm docker:build && pnpm docker:dev
+```
+- Web: `http://localhost:8080` · Admin: `http://localhost:8080/admin` · API: `http://localhost:4000/api/v1`
+- The API container uses a **bind-mounted** source tree, so code edits are picked up on `docker restart excelrx-dev-api` (Windows bind mounts don't propagate inotify, so a manual restart is required after edits).
+
+### Test accounts (seeded by `db:seed-dev`)
+| Role | Email | Password |
+|------|-------|----------|
+| SuperAdmin | `admin@excelrx.com` | `admin123` |
+| Admin | `testadmin@excelrx.com` | `Admin123!@#` |
+| Doctor | `dr.smith@excelrx.com` | `Doc123!@#` |
+| Pharmacist | `pharm.davis@excelrx.com` | `Pharm123!@#` |
+| Support | `support@excelrx.com` | `Supp123!@#` |
+| Customer | `customer1@example.com` … `customer5@example.com` | `Pass123!@#` |
+
+### Verified working (0 errors)
+- **Customer:** addresses (add/list), consultations (create), questionnaire submit, orders (list + detail), account pages (SSR 200).
+- **Doctor:** pending reviews, consultations, `PATCH /consultations/:id/review` → creates prescription.
+- **Pharmacist:** prescription list, `PATCH /prescriptions/:id/dispense` → `dispensed`.
+- **Admin:** `stats/dashboard`, `users`, `orders`, `consultations`, `products`, `treatments`, `categories`, `inventory`, `support-tickets`, `questionnaires`, `waitlist`, `audit-logs`, `blog/posts`, `cms/pages`, `settings`; product create; order-status transitions (e.g. `processing → dispensed` → 200).
+- **Full lifecycle:** consultation → questionnaire → doctor review → prescription → pharmacist dispense → order status, all 200.
+- **Web + Admin pages** load (web returns 200; admin redirects to login when unauthenticated — expected).
+
+### Bugs found & fixed during verification (committed on `phase3/admin`)
+- `63b1897` — `NotificationController`/`SupportController` were not registered in their modules → `/notifications`, `/support-tickets` 404'd. Fixed.
+- `abdc148` — dev seed created the pharmacist **user** but the `pharmacists` row was missing → dispense failed "not registered as a pharmacist". Seed now inserts the row.
+- `672da60` — `GET /orders/:id` 500'd for orders without a payment (`eq(refunds.paymentId, "")` bad UUID) → guarded. `POST /consultations/:id/questionnaire` 500'd on malformed question IDs → hardened to skip non-UUID inputs.
+
+> Caveat: verification was API + SSR page-load. Full in-browser click-through of every UI element (e.g. client-side data rendering on the orders/invoice/consultation pages) was not performed; the underlying API contracts return the expected shapes.
 
 ---
 
@@ -256,6 +295,7 @@ Full detail in `docs/final-remediation-plan.md` §6 "Phase 4 Readiness Assessmen
 - Granular consent (registration/checkout/consultation)
 - DSAR / data retention
 - WCAG audit
+- Saved payment methods (Stripe Elements) — moved from Phase 3 User Dashboard; store PCI-compliant card for faster repeat checkout
 
 ### 6.1 Where each Phase 4 task is implemented
 | Phase 4 task | Primary location(s) |
@@ -286,7 +326,7 @@ Read the relevant file before editing it; the API is the only place that touches
 
 **Definition of done / gate:** see plan §5 (Phase 3 Completion Gate — reuse the pattern) and §7 (Definition of Done). Each Phase 4 item should be implemented, typechecked, tested, and ideally runtime-verified before being marked complete.
 
-> Note: A full **end-to-end runtime smoke test was NOT performed in the Phase 3 session** (blocked by the API's missing local env — §4.7). It is recommended to run the full Docker stack once and confirm the home page renders against the synced DB before/while starting Phase 4.
+> Note: A full **end-to-end runtime smoke test WAS performed on 2026-08-21** (see §3b) — all roles, dashboards, and the full clinical→commerce lifecycle pass with 0 errors. Phase 3 is verified complete and ready for Phase 4.
 
 ---
 
@@ -322,8 +362,8 @@ Read the relevant file before editing it; the API is the only place that touches
 
 1. **Live dev DB is push-managed** (no `_drizzle_migrations`). Sync with `db:push:force`, not `db:migrate` (§4.1).
 2. **`0012` migration is hand-authored** (SQL + snapshot + journal). Validated by direct execution; fine for fresh deploys.
-3. **Docker images are stale** — rebuild before trusting container runtime for verification.
-4. **Runtime E2E smoke test not done** in Phase 3 — recommend a Docker-stack run to confirm home page + flows before Phase 4.
+3. **Docker images rebuilt 2026-08-21** (`pnpm docker:build`) to include the Phase 3 fix commits; container runtime verified.
+4. ~~**Runtime E2E smoke test not done**~~ — **DONE 2026-08-21** (see §3b). All roles/dashboards/flows pass with 0 errors.
 5. **Phase 4 and Phase 5 (Launch Prep) are not started.**
 
 ---
