@@ -19,7 +19,7 @@ import {
   auditLogs,
   AUDIT_ACTIONS,
 } from "@excelrx/database";
-import { eq, and, gte, inArray, sql, desc } from "drizzle-orm";
+import { eq, and, gte, inArray, sql } from "drizzle-orm";
 import PDFDocument from "pdfkit";
 import { StorageService } from "../storage/storage.service";
 import { EmailService } from "../email/email.service";
@@ -53,13 +53,28 @@ export class PaymentsService {
     userId: string;
     items?: Array<{ variantId: string; quantity: number }>;
     consultationId?: string;
+    idempotencyKey?: string;
     shippingAddress?: any;
     billingAddress?: any;
   }) {
     this.logger.log(`Creating payment intent for user ${dto.userId}, consultationId: ${dto.consultationId}, items: ${JSON.stringify(dto.items)}`);
-    
-    // Idempotency check: if there's already a pending order for this consultation, return it
-    if (dto.consultationId) {
+
+    // --- Idempotency ---
+    // A stable key guarantees that retries and double-invoked frontend effects
+    // (React StrictMode double-mount, navigation remounts, accidental double
+    // clicks) reuse the SAME order + payment instead of creating duplicates.
+    // The unique index on orders.idempotency_key is a hard DB-level guarantee,
+    // and the Stripe Idempotency-Key header prevents duplicate PaymentIntents
+    // (and therefore duplicate charges) at Stripe.
+    // Resolve a stable idempotency key. Prefer the client-supplied key, then a
+    // consultation key, then a deterministic cart-contents key. Deriving one
+    // server-side means duplicate creation is prevented even if the client
+    // fails to send a key (e.g. stale frontend build).
+    const effectiveKey = dto.idempotencyKey
+      || (dto.consultationId ? `consultation:${dto.consultationId}` : null)
+      || (dto.items && dto.items.length ? `cart:${dto.userId}:${this.hashItems(dto.items)}` : null);
+
+    if (effectiveKey) {
       const [existingOrder] = await db
         .select({
           id: orders.id,
@@ -68,79 +83,20 @@ export class PaymentsService {
           total: orders.total,
         })
         .from(orders)
-        .where(
-          and(
-            eq(orders.consultationId, dto.consultationId),
-            eq(orders.status, "payment_pending"),
-          ),
-        )
-        .orderBy(desc(orders.createdAt))
+        .where(and(eq(orders.idempotencyKey, effectiveKey), eq(orders.userId, dto.userId)))
         .limit(1);
 
       if (existingOrder) {
-        this.logger.log(`Returning existing pending order ${existingOrder.orderNumber} for consultation ${dto.consultationId}`);
-        
-        const [payment] = await db
-          .select()
-          .from(payments)
-          .where(eq(payments.orderId, existingOrder.id))
-          .limit(1);
-
-        if (payment?.stripePaymentIntentId) {
-          const paymentIntent = await this.stripe.paymentIntents.retrieve(payment.stripePaymentIntentId);
-          
-          if (paymentIntent.status === "requires_payment_method" || paymentIntent.status === "requires_confirmation") {
-            const existingItems = await db
-              .select({
-                variantId: orderItems.variantId,
-                productName: orderItems.productName,
-                variantName: orderItems.variantName,
-                quantity: orderItems.quantity,
-                unitPrice: orderItems.unitPrice,
-                totalPrice: orderItems.totalPrice,
-                vatRate: orderItems.vatRate,
-                isPrescriptionOnly: orderItems.isPrescriptionOnly,
-              })
-              .from(orderItems)
-              .where(eq(orderItems.orderId, existingOrder.id));
-
-            const mappedItems = existingItems.map((li) => ({
-              variantId: li.variantId!,
-              productName: li.productName!,
-              variantName: li.variantName || "",
-              quantity: li.quantity!,
-              unitPrice: Number(li.unitPrice),
-              totalPrice: Number(li.totalPrice),
-              vatRate: Number(li.vatRate),
-              isPrescriptionOnly: li.isPrescriptionOnly === 1,
-            }));
-
-            // Issue #30: Return actual order values instead of hardcoded "0"
-            const [orderData] = await db
-              .select({
-                subtotal: orders.subtotal,
-                shippingFee: orders.shippingFee,
-                discountTotal: orders.discountTotal,
-                vatTotal: orders.vatTotal,
-              })
-              .from(orders)
-              .where(eq(orders.id, existingOrder.id))
-              .limit(1);
-
-            return {
-              clientSecret: paymentIntent.client_secret,
-              orderId: existingOrder.id,
-              orderNumber: existingOrder.orderNumber,
-              total: existingOrder.total,
-              subtotal: orderData?.subtotal ?? "0.00",
-              shippingFee: orderData?.shippingFee ?? "0.00",
-              discountTotal: orderData?.discountTotal ?? "0.00",
-              vatTotal: orderData?.vatTotal ?? "0.00",
-              items: mappedItems,
-              existing: true,
-            };
-          }
+        if (existingOrder.status === "payment_pending") {
+          // Exact in-flight duplicate (StrictMode remount, double-click, retry): reuse it.
+          this.logger.log(`Idempotent reuse: returning existing order ${existingOrder.orderNumber} (status ${existingOrder.status}) for key ${effectiveKey}`);
+          return this.returnExistingOrder(existingOrder.id, existingOrder.orderNumber, existingOrder.status, existingOrder.total);
         }
+        // A prior order for this key already finished (paid, refunded, failed...).
+        // Release its claim so a genuine new purchase can be created, while the
+        // new order reuses the same key — the unique index + select still block
+        // any accidental double-submit of THIS purchase.
+        await db.update(orders).set({ idempotencyKey: null }).where(eq(orders.id, existingOrder.id));
       }
     }
 
@@ -217,14 +173,18 @@ export class PaymentsService {
 
     const orderNumber = `EXL-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
 
-    // Issue #6: Wrap all DB operations in a transaction for atomicity
+    // Issue #6: Wrap all DB operations in a transaction for atomicity.
+    // The idempotency key is claimed atomically: if a concurrent/retried request
+    // already created the order for this key, onConflictDoNothing makes us return
+    // the existing order instead of a duplicate.
     const result = await db.transaction(async (tx) => {
-      const [order] = await tx
+      const [claimed] = await tx
         .insert(orders)
         .values({
           orderNumber,
           userId: dto.userId,
           consultationId: dto.consultationId || null,
+          idempotencyKey: effectiveKey,
           status: "payment_pending",
           subtotal: subtotal.toFixed(2),
           shippingFee: shippingFee.toFixed(2),
@@ -235,13 +195,26 @@ export class PaymentsService {
           shippingAddress: dto.shippingAddress ? JSON.stringify(dto.shippingAddress) : null,
           billingAddress: dto.billingAddress ? JSON.stringify(dto.billingAddress) : null,
         })
+        .onConflictDoNothing({ target: orders.idempotencyKey })
         .returning();
 
-      if (!order) throw new Error("Failed to create order");
+      if (!claimed) {
+        if (effectiveKey) {
+          const [existing] = await tx
+            .select({ id: orders.id, orderNumber: orders.orderNumber, status: orders.status, total: orders.total })
+            .from(orders)
+            .where(eq(orders.idempotencyKey, effectiveKey))
+            .limit(1);
+          if (existing) {
+            return { existingOrderId: existing.id, orderNumber: existing.orderNumber, status: existing.status, total: existing.total };
+          }
+        }
+        throw new Error("Failed to create order");
+      }
 
       await tx.insert(orderItems).values(
         lineItems.map((li) => ({
-          orderId: order.id,
+          orderId: claimed.id,
           variantId: li.variantId,
           productName: li.productName,
           variantName: li.variantName,
@@ -255,28 +228,31 @@ export class PaymentsService {
 
       let paymentIntent;
       try {
-        paymentIntent = await this.stripe.paymentIntents.create({
-          amount: finalAmount,
-          currency: "gbp",
-          metadata: {
-            orderId: order.id,
-            orderNumber,
-            userId: dto.userId,
+        paymentIntent = await this.stripe.paymentIntents.create(
+          {
+            amount: finalAmount,
+            currency: "gbp",
+            metadata: {
+              orderId: claimed.id,
+              orderNumber,
+              userId: dto.userId,
+            },
+            description: `ExcelRx Order #${orderNumber}`,
+            shipping: dto.shippingAddress
+              ? {
+                  name: dto.shippingAddress.name || dto.shippingAddress.line1 || "",
+                  address: {
+                    line1: dto.shippingAddress.line1 || "",
+                    line2: dto.shippingAddress.line2 || "",
+                    city: dto.shippingAddress.city || "",
+                    postal_code: dto.shippingAddress.postcode || "",
+                    country: dto.shippingAddress.country || "GB",
+                  },
+                }
+              : undefined,
           },
-          description: `ExcelRx Order #${orderNumber}`,
-          shipping: dto.shippingAddress
-            ? {
-                name: dto.shippingAddress.name || dto.shippingAddress.line1 || "",
-                address: {
-                  line1: dto.shippingAddress.line1 || "",
-                  line2: dto.shippingAddress.line2 || "",
-                  city: dto.shippingAddress.city || "",
-                  postal_code: dto.shippingAddress.postcode || "",
-                  country: dto.shippingAddress.country || "GB",
-                },
-              }
-            : undefined,
-        });
+          effectiveKey ? { idempotencyKey: effectiveKey } : undefined,
+        );
       } catch (stripeErr) {
         this.logger.error(`Stripe API error: ${(stripeErr as Error).message}`);
         throw stripeErr; // Transaction will roll back
@@ -285,7 +261,7 @@ export class PaymentsService {
       this.logger.log(`Stripe payment intent created: ${paymentIntent.id}, status: ${paymentIntent.status}, client_secret: ${paymentIntent.client_secret ? 'present' : 'MISSING'}`);
 
       await tx.insert(payments).values({
-        orderId: order.id,
+        orderId: claimed.id,
         stripePaymentIntentId: paymentIntent.id,
         amount: total.toFixed(2),
         currency: "GBP",
@@ -293,14 +269,14 @@ export class PaymentsService {
       });
 
       await tx.insert(orderStatusHistory).values({
-        orderId: order.id,
+        orderId: claimed.id,
         toStatus: "payment_pending",
         note: "Payment intent created",
       });
 
       return {
         clientSecret: paymentIntent.client_secret,
-        orderId: order.id,
+        orderId: claimed.id,
         orderNumber,
         total: total.toFixed(2),
         subtotal: subtotal.toFixed(2),
@@ -311,7 +287,86 @@ export class PaymentsService {
       };
     });
 
+    // If a concurrent request won the idempotency race, return the already-created order.
+    if ((result as { existingOrderId?: string }).existingOrderId) {
+      const r = result as { existingOrderId: string; orderNumber: string; status: string; total: any };
+      return this.returnExistingOrder(r.existingOrderId, r.orderNumber, r.status, r.total);
+    }
+
     return result;
+  }
+
+  private hashItems(items: Array<{ variantId: string; quantity: number }>): string {
+    return items
+      .map((i) => `${i.variantId}:${i.quantity}`)
+      .sort()
+      .join("|");
+  }
+
+  private async returnExistingOrder(orderId: string, orderNumber: string, status: string, total: any) {
+    const [payment] = await db
+      .select()
+      .from(payments)
+      .where(eq(payments.orderId, orderId))
+      .limit(1);
+
+    if (!payment?.stripePaymentIntentId) {
+      // Order claimed but payment not yet created (rare race) — let the client retry.
+      return { orderId, orderNumber, status, total: total?.toString?.() ?? String(total), existing: true, pending: true };
+    }
+
+    const paymentIntent = await this.stripe.paymentIntents.retrieve(payment.stripePaymentIntentId);
+
+    const existingItems = await db
+      .select({
+        variantId: orderItems.variantId,
+        productName: orderItems.productName,
+        variantName: orderItems.variantName,
+        quantity: orderItems.quantity,
+        unitPrice: orderItems.unitPrice,
+        totalPrice: orderItems.totalPrice,
+        vatRate: orderItems.vatRate,
+        isPrescriptionOnly: orderItems.isPrescriptionOnly,
+      })
+      .from(orderItems)
+      .where(eq(orderItems.orderId, orderId));
+
+    const mappedItems = existingItems.map((li) => ({
+      variantId: li.variantId!,
+      productName: li.productName!,
+      variantName: li.variantName || "",
+      quantity: li.quantity!,
+      unitPrice: Number(li.unitPrice),
+      totalPrice: Number(li.totalPrice),
+      vatRate: Number(li.vatRate),
+      isPrescriptionOnly: li.isPrescriptionOnly === 1,
+    }));
+
+    const [orderData] = await db
+      .select({
+        subtotal: orders.subtotal,
+        shippingFee: orders.shippingFee,
+        discountTotal: orders.discountTotal,
+        vatTotal: orders.vatTotal,
+      })
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .limit(1);
+
+    return {
+      clientSecret: paymentIntent.client_secret,
+      orderId,
+      orderNumber,
+      total: total?.toString?.() ?? String(total),
+      subtotal: orderData?.subtotal ?? "0.00",
+      shippingFee: orderData?.shippingFee ?? "0.00",
+      discountTotal: orderData?.discountTotal ?? "0.00",
+      vatTotal: orderData?.vatTotal ?? "0.00",
+      items: mappedItems,
+      existing: true,
+      alreadyPaid: paymentIntent.status === "succeeded",
+      status,
+    };
   }
 
   private async getVatRates(): Promise<{ otc: number; prescription: number }> {
@@ -418,6 +473,17 @@ export class PaymentsService {
       case "payment_intent.succeeded":
         await this.handlePaymentSucceeded(event.data.object as Stripe.PaymentIntent);
         break;
+      case "charge.succeeded": {
+        // Some payment methods/flows deliver a charge event rather than (or in
+        // addition to) a payment_intent event. Reconcile via the linked PI.
+        const charge = event.data.object as Stripe.Charge;
+        if (charge.payment_intent) {
+          const piId = typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent.id;
+          const pi = await this.stripe.paymentIntents.retrieve(piId);
+          await this.handlePaymentSucceeded(pi);
+        }
+        break;
+      }
       case "payment_intent.payment_failed":
         await this.handlePaymentFailed(event.data.object as Stripe.PaymentIntent);
         break;
@@ -429,6 +495,44 @@ export class PaymentsService {
     }
 
     return { received: true };
+  }
+
+  async confirmPayment(orderId: string, userId: string) {
+    const [order] = await db
+      .select({ id: orders.id, userId: orders.userId, status: orders.status })
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .limit(1);
+
+    if (!order) throw new BadRequestException("Order not found");
+    if (order.userId !== userId) throw new BadRequestException("You are not authorized to confirm this order");
+
+    const [payment] = await db
+      .select()
+      .from(payments)
+      .where(eq(payments.orderId, orderId))
+      .limit(1);
+
+    if (!payment?.stripePaymentIntentId) {
+      throw new BadRequestException("No payment found for this order");
+    }
+
+    const pi = await this.stripe.paymentIntents.retrieve(payment.stripePaymentIntentId);
+
+    if (pi.status === "succeeded") {
+      // Finalize even if the webhook never arrived (delayed/lost). Idempotent.
+      await this.handlePaymentSucceeded(pi);
+    } else if (pi.status === "canceled" || pi.status === "requires_payment_method") {
+      this.logger.log(`confirmPayment: order ${orderId} PI status ${pi.status} — not finalizing`);
+    }
+
+    const [updated] = await db
+      .select({ status: orders.status })
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .limit(1);
+
+    return { orderId, status: updated?.status ?? order.status };
   }
 
   private async handlePaymentSucceeded(pi: Stripe.PaymentIntent) {
@@ -444,6 +548,11 @@ export class PaymentsService {
       .limit(1);
 
     const fromStatus = currentOrder?.status ?? "payment_pending";
+    const alreadyFinalized =
+      fromStatus === "paid" ||
+      fromStatus === "processing" ||
+      fromStatus === "partially_refunded" ||
+      fromStatus === "refunded";
 
     await db
       .update(orders)
@@ -459,18 +568,26 @@ export class PaymentsService {
       })
       .where(eq(payments.stripePaymentIntentId, pi.id));
 
-    await db.insert(orderStatusHistory).values({
-      orderId,
-      fromStatus,
-      toStatus: "paid",
-      note: "Payment confirmed via Stripe",
-    });
+    // Only apply side effects on the first transition out of payment_pending so
+    // that retries, or the webhook AND the client confirmation both arriving,
+    // don't double-decrement stock, generate duplicate invoices, or send
+    // duplicate confirmation emails.
+    if (!alreadyFinalized) {
+      await db.insert(orderStatusHistory).values({
+        orderId,
+        fromStatus,
+        toStatus: "paid",
+        note: "Payment confirmed via Stripe",
+      });
 
-    this.logger.log(`Order ${orderId} marked as paid`);
+      this.logger.log(`Order ${orderId} marked as paid`);
 
-    await this.decrementInventory(orderId);
-    await this.generateInvoiceAuto(orderId);
-    await this.sendOrderConfirmationEmail(orderId, userId);
+      await this.decrementInventory(orderId);
+      await this.generateInvoiceAuto(orderId);
+      await this.sendOrderConfirmationEmail(orderId, userId);
+    } else {
+      this.logger.log(`Order ${orderId} already finalized (${fromStatus}); skipping side effects`);
+    }
   }
 
   private async decrementInventory(orderId: string) {

@@ -1,0 +1,918 @@
+# Controlled Bug-by-Bug Production Fixing
+
+You already have access to the project context, repository, architecture, existing code, and the project's `tasks.md`.
+
+Your job in this run is to **fix the reported production bugs one by one**, in a strict controlled sequence.
+
+This is NOT a "fix everything you find" session.
+
+The most important rule is:
+
+# YOU MUST WORK ON EXACTLY ONE BUG AT A TIME.
+
+You are NOT allowed to move to the next bug until I explicitly approve it.
+
+The required workflow is:
+
+**SELECT ONE BUG → INVESTIGATE → IDENTIFY ROOT CAUSE → FIX → TEST → VERIFY → REPORT → STOP → WAIT FOR MY APPROVAL**
+
+Only after I explicitly say something such as:
+
+* `APPROVED`
+* `NEXT`
+* `GO TO NEXT BUG`
+* `CONTINUE`
+
+may you begin the next bug.
+
+---
+
+# 1. STRICT SEQUENTIAL EXECUTION
+
+You must follow the bug order exactly as provided.
+
+Do NOT:
+
+* Fix multiple bugs in one turn
+* Batch several bugs together
+* Start the next bug automatically
+* Refactor unrelated areas while fixing the current bug
+* "Clean up" unrelated code
+* Implement future features
+* Change unrelated architecture
+* Modify another feature because you noticed it while working on the current bug
+
+The current bug must be your **only active scope**.
+
+---
+
+# 2. EXCEPTION: TRUE BLOCKING DEPENDENCY
+
+There is only one exception.
+
+If the current bug genuinely cannot be fixed without changing another subsystem, first determine whether the dependency is:
+
+* Technically unavoidable
+* Minimal
+* Directly required for the current bug
+
+If so:
+
+**DO NOT silently expand the scope.**
+
+Stop and report:
+
+> "BUG-X is blocked by Y. Fixing Y is technically required before BUG-X can be completed. I have not modified Y. Please approve the dependency change."
+
+Wait for my approval.
+
+Do NOT assume permission.
+
+---
+
+# 3. DO NOT CONFUSE BUGS WITH INVESTIGATIONS OR FEATURES
+
+The project contains different types of work.
+
+Treat them separately:
+
+### BUG
+
+Something is expected to work but is currently broken.
+
+### INVESTIGATION / BUSINESS DECISION
+
+The correct behavior is unclear and must be determined from the existing product context, requirements, architecture, and business logic.
+
+### FEATURE / IMPROVEMENT
+
+New functionality or redesign that is not simply a broken existing behavior.
+
+Do not silently turn an investigation into an implementation.
+
+Do not silently turn a feature request into a bug fix.
+
+---
+
+# 4. BUG QUEUE
+
+Work through the bugs in this exact order.
+
+## BUG-01 — ThrottlerException / Login Rate Limiting
+
+Problem:
+
+Normal user sign-in can return:
+
+`ThrottlerException: Too Many Requests`
+
+The development environment currently has several different users open simultaneously, including different role accounts.
+
+Investigate whether this is:
+
+* Incorrect rate-limit configuration
+* Global throttling applied incorrectly
+* Login-specific throttling issue
+* Per-IP throttling problem
+* Per-user throttling problem
+* Dev environment behavior
+* Reverse-proxy/load-balancer behavior
+* Shared storage/state issue
+* Incorrect request counting
+* Incorrect limits
+* Incorrect TTL/window configuration
+* Frontend request duplication
+* Authentication retry loop
+
+Do not simply increase the limit.
+
+Determine the root cause.
+
+The production design must support legitimate concurrent users without disabling security protections.
+
+Verify that:
+
+* Legitimate concurrent users can authenticate
+* Brute-force protection remains effective
+* Login protection still works
+* Different users are handled correctly
+* API throttling does not break normal frontend behavior
+* Development behavior is reasonable
+* Production behavior is predictable
+
+Do not move to BUG-02 until this bug is completely verified.
+
+---
+
+## BUG-02 — Inventory Product History 404
+
+Current failure:
+
+`Cannot GET /api/v1/admin/inventory/{id}/history`
+
+Investigate:
+
+* Route existence
+* Controller
+* Service
+* Database query
+* Frontend API client
+* Authorization
+* Route registration
+* Parameter handling
+* HTTP method
+* API versioning
+
+Fix the root cause.
+
+Verify:
+
+* Correct role can access it
+* Unauthorized roles cannot
+* History loads correctly
+* Empty history works
+* Invalid inventory ID is handled correctly
+* Frontend displays errors properly
+* Database data is correct
+
+Then STOP.
+
+---
+
+## BUG-03 — Support Dashboard 403
+
+Support cannot open the dashboard.
+
+Investigate:
+
+* Authentication
+* Role mapping
+* Permissions
+* Guards
+* Middleware
+* Route protection
+* Sidebar visibility
+* API authorization
+* Frontend role checks
+
+Do not just remove the 403.
+
+Determine what Support should legitimately be allowed to access based on the actual application requirements.
+
+Verify backend authorization, not only frontend visibility.
+
+Then STOP.
+
+---
+
+## BUG-04 — User Orders Runtime Error
+
+The User Dashboard Orders page throws a React runtime error.
+
+Investigate the actual source at:
+
+`src/app/account/orders/page.tsx`
+
+and all related API/state/data structures.
+
+Find the root cause.
+
+Do not simply hide the error.
+
+Verify:
+
+* Orders load
+* Empty orders state
+* Loading state
+* Error state
+* Order details navigation
+* Real API data
+* Refresh persistence
+* Unauthorized access handling
+
+Then STOP.
+
+---
+
+## BUG-05 — Consultation Details Missing
+
+User Dashboard consultations do not provide the necessary consultation details.
+
+Trace:
+
+User → API → database → consultation → detail UI
+
+Determine whether the missing information is caused by:
+
+* Missing endpoint
+* Missing database relation
+* Backend DTO
+* API response
+* Frontend mapping
+* Routing
+* Authorization
+* Incomplete implementation
+
+Implement the correct behavior and verify the complete flow.
+
+Then STOP.
+
+---
+
+## BUG-06 — Duplicate Payments / payment_pending After Successful Payment
+
+This is a critical production issue.
+
+Investigate completely before changing code.
+
+Trace:
+
+Order creation
+→ payment initialization
+→ Stripe payment intent
+→ frontend confirmation
+→ webhook
+→ backend payment update
+→ order status update
+→ UI refresh
+
+Investigate duplicate payment creation, idempotency, webhook timing, race conditions, retries, client retries, order/payment synchronization, and frontend state.
+
+Determine why:
+
+* Multiple payments can occur
+* UI may show only one
+* Order remains `payment_pending`
+
+Do not "fix" this by hiding duplicate records.
+
+The system must guarantee correct payment state transitions and safe idempotency.
+
+This bug must receive thorough verification.
+
+Then STOP.
+
+---
+
+## BUG-07 — System-Wide Rate Limit Errors
+
+Audit the rate-limiting behavior beyond login.
+
+The system currently produces:
+
+`ThrottlerException: Too Many Requests`
+
+after only a few rapid normal requests.
+
+Determine:
+
+* Which endpoints are affected
+* Why the requests are duplicated or excessive
+* Whether the frontend is making unnecessary requests
+* Whether retry logic is causing loops
+* Whether global throttling is misconfigured
+* Whether authenticated users share incorrect limits
+* Whether requests should be throttled per IP/user/route
+* Whether production infrastructure changes behavior
+
+Do not simply raise the limits globally.
+
+Preserve security while allowing legitimate application traffic.
+
+Verify all important application flows after the fix.
+
+Then STOP.
+
+---
+
+## BUG-08 — Product Variants Disappear After Save
+
+Current behavior:
+
+After editing a product and clicking "Save Changes", variants disappear in the UI even though the data remains stored.
+
+Investigate:
+
+* Backend response
+* Frontend state replacement
+* Variant mapping
+* Serialization
+* Refetch behavior
+* Cache invalidation
+* Form state
+* PATCH/PUT semantics
+
+Fix the actual synchronization problem.
+
+Verify:
+
+Edit
+→ Save
+→ database
+→ API response
+→ UI state
+→ refresh
+
+Then STOP.
+
+---
+
+## BUG-09 — File Upload System
+
+Perform an application-wide audit of the file upload implementation.
+
+Do NOT randomly rewrite the upload system before understanding it.
+
+Inspect:
+
+* Frontend upload
+* Backend upload
+* Storage
+* Database references
+* Validation
+* File size
+* MIME type
+* Access control
+* Delete
+* Replace
+* Failure handling
+* Security
+* URLs
+* Orphan files
+* Images
+* CMS
+* Blog
+* Products
+* Profiles
+* Other upload locations
+
+Fix only what is actually broken.
+
+Keep the scope of this bug limited to the file-upload subsystem.
+
+Verify multiple real upload flows.
+
+Then STOP.
+
+---
+
+## BUG-10 — Image Preview Problems
+
+Audit image previews throughout the application.
+
+Determine whether the problem is caused by:
+
+* Storage URLs
+* Authorization
+* CORS
+* Blob URLs
+* Object URLs
+* Serialization
+* Frontend rendering
+* Image paths
+* API response
+* File permissions
+* Component implementation
+
+Do not patch individual screens if a shared root cause exists.
+
+Fix the shared architecture where appropriate.
+
+Verify all major image preview consumers.
+
+Then STOP.
+
+---
+
+## BUG-11 — Product / Inventory Relationship
+
+Current behavior suggests Products and Inventory are separate inconsistent product representations.
+
+Determine the correct domain model from the existing application requirements.
+
+Do NOT arbitrarily redesign the database.
+
+Establish:
+
+* Source of truth
+* Product ↔ Variant relationship
+* Variant ↔ Inventory relationship
+* SKU
+* Stock quantity
+* Prescription implications
+* Product creation
+* Inventory creation
+* Product updates
+* Inventory history
+
+Then implement the minimum correct architecture necessary to eliminate inconsistent product data.
+
+Verify complete flows.
+
+Then STOP.
+
+---
+
+## BUG-12 — Treatments → Choose Products Runtime Error
+
+Investigate the exact frontend failure and its backend/data dependencies.
+
+Trace:
+
+Treatment
+→ Product
+→ Variant
+→ Inventory
+
+Fix the root cause.
+
+Verify:
+
+* Product list loads
+* Product selection works
+* Variants work
+* Saved selections persist
+* Editing works
+* Invalid states are handled
+
+Then STOP.
+
+---
+
+## BUG-13 — Questionnaire Selection in Treatments
+
+Created questionnaires do not appear correctly when selecting a questionnaire inside Treatments.
+
+Investigate:
+
+* API
+* Query
+* DTO
+* IDs
+* Names
+* Relationships
+* Frontend selector
+* Database state
+* Permissions
+
+Fix the underlying issue.
+
+Verify:
+
+Create questionnaire
+→ appears in selector
+→ select questionnaire
+→ save treatment
+→ reload treatment
+→ selected questionnaire remains
+→ User flow receives correct questionnaire.
+
+Then STOP.
+
+---
+
+## BUG-14 — Treatment Consultation Route 404
+
+Current route:
+
+`/treatments/xxxx/consult`
+
+returns 404.
+
+Investigate:
+
+* Next.js routing
+* Dynamic routes
+* Route parameters
+* Existing consultation architecture
+* API/frontend assumptions
+* Navigation
+
+Determine the intended consultation entry point from the actual application.
+
+Do not create a random route just to remove the 404.
+
+Verify the real end-to-end flow.
+
+Then STOP.
+
+---
+
+## BUG-15 — Doctor Cannot See User Medical History
+
+Investigate:
+
+* Authorization
+* API response
+* Database relations
+* Consultation relation
+* User profile
+* Medical history model
+* Doctor permissions
+
+Do not expose medical history broadly.
+
+Only provide access according to the intended medical workflow and authorization model.
+
+Verify the complete Doctor → Patient → Medical History flow.
+
+Then STOP.
+
+---
+
+## BUG-16 — Questionnaire Submission `flagRules is not iterable`
+
+This is a backend runtime failure:
+
+`HTTP 500`
+`flagRules is not iterable`
+
+Trace the full questionnaire submission pipeline.
+
+Determine why `flagRules` can be:
+
+* Undefined
+* Null
+* Wrong type
+* Malformed
+* Missing
+* Incorrectly serialized
+
+Fix both:
+
+* Data validation
+* Business logic handling
+
+Do not merely use an empty array as a blind workaround unless that is actually the correct business behavior.
+
+Verify multiple questionnaire configurations.
+
+Then STOP.
+
+---
+
+## BUG-17 — Stripe "Payment system is not configured"
+
+Investigate the complete Stripe configuration and integration.
+
+Do not assume the backend response proves the payment flow is correct.
+
+Check:
+
+* Frontend environment variables
+* Backend variables
+* Client initialization
+* Publishable key
+* Secret key
+* Webhook secret
+* Environment separation
+* Payment Intent
+* Confirmation
+* Webhook
+* Idempotency
+* Database synchronization
+* Order synchronization
+* Error handling
+
+Do not expose secrets.
+
+Determine why the system can generate a `clientSecret` while the frontend still reports configuration failure.
+
+Verify the payment flow end-to-end in the correct environment.
+
+Then STOP.
+
+---
+
+## BUG-18 — Blog Admin Content Not Appearing in User Web
+
+Trace:
+
+Admin creates/edits blog
+→ API
+→ database
+→ User Blog API
+→ User Blog UI
+
+Determine where synchronization breaks.
+
+Fix the integration.
+
+Then STOP.
+
+---
+
+## BUG-19 — Blog Metadata / Read Time / Publish Date
+
+Implement the missing metadata behavior only as required by the actual product design.
+
+Verify:
+
+* Admin input
+* Validation
+* Persistence
+* API
+* User Web rendering
+
+Do not unnecessarily expand Blog scope.
+
+Then STOP.
+
+---
+
+## BUG-20 — Feature Flags Not Working
+
+Audit the complete feature flag flow.
+
+Determine:
+
+* Whether feature flags are required
+* Admin CRUD
+* Backend
+* Database
+* Authorization
+* Runtime evaluation
+* Frontend behavior
+
+Fix the system completely if it is a valid feature.
+
+Do not merely make one endpoint return 200.
+
+Then STOP.
+
+---
+
+# 5. INVESTIGATION ITEMS — DO NOT IMPLEMENT AUTOMATICALLY
+
+After the bug queue is finished, these items require investigation/decision.
+
+Do not implement them during the bug queue unless I explicitly request them.
+
+### INV-01 — UUID Exposure
+
+Determine whether displaying UUIDs for Prescription, Consultation, and Patient in Pharmacy is:
+
+* Secure
+* Necessary
+* UX-appropriate
+* Consistent with the API/security model
+
+Report findings and recommended action.
+
+Do not change it automatically.
+
+---
+
+### INV-02 — Medical History Business Model
+
+Determine whether Medical History is:
+
+* Persistent user-owned profile data
+* Consultation-specific data
+* Questionnaire-derived data
+* Or a combination
+
+Use actual project requirements and code.
+
+Do not guess.
+
+Report the recommended model before implementation.
+
+---
+
+### INV-03 — Treatment Consultation Flow
+
+Determine whether every treatment should begin with consultation, or whether some treatments legitimately allow direct product purchase.
+
+Use real application behavior and business requirements.
+
+Do not change this automatically.
+
+---
+
+### INV-04 — Support Architecture
+
+Determine the intended role, dashboard, permissions, APIs, and support-ticket functionality.
+
+Do not automatically add or remove support features unless approved.
+
+---
+
+### INV-05 — Full Application Flow
+
+Document the complete application flow after the bug-fixing work is complete.
+
+This is a documentation/architecture task, not a bug.
+
+---
+
+# 6. FUTURE FEATURE / REFACTOR WORK
+
+The CMS redesign is separate from the bug queue.
+
+It must NOT be mixed into unrelated bug fixes.
+
+The CMS work includes:
+
+* Removing the unnecessary generic page-builder behavior
+* Removing Menus completely if approved
+* Keeping Blog
+* Creating a professional, limited CMS
+* Supporting meaningful sections such as FAQ, About Us, People/Team, How It Works, etc.
+* Ensuring Admin → User Web integration
+* Improving UX
+
+Treat this as a separate approved work item.
+
+Do not start it while processing unrelated bugs.
+
+---
+
+# 7. STRICT VERIFICATION RULE
+
+For the current bug, you are responsible for proving that the bug is fixed.
+
+Do not tell me:
+
+> "The code should work now."
+
+You must verify it.
+
+Use the project's available:
+
+* Tests
+* Type checking
+* Linting
+* API testing
+* Browser testing
+* Database inspection
+* Relevant runtime tools
+* Existing project skills
+
+You must exercise the real flow whenever possible.
+
+---
+
+# 8. REGRESSION CHECK
+
+Before asking for permission to move to the next bug:
+
+Perform a focused regression check on the current bug's surrounding flow.
+
+Do not run an enormous unrelated test suite unless appropriate.
+
+Verify that the fix did not introduce another problem in the same subsystem.
+
+---
+
+# 9. FINAL REPORT AFTER EACH BUG
+
+At the end of each bug, provide:
+
+## BUG-X RESULT
+
+### Root Cause
+
+What actually caused the bug.
+
+### Changes Made
+
+Exactly what was changed.
+
+### Files / Areas Changed
+
+Relevant implementation locations.
+
+### Verification
+
+What you actually tested.
+
+### Result
+
+PASS / FAIL / BLOCKED
+
+### Remaining Concerns
+
+Anything still unresolved.
+
+Then STOP.
+
+Do not continue automatically.
+
+---
+
+# 10. IMPORTANT: ASK FOR PERMISSION
+
+After reporting the current bug, your final line must be:
+
+> **BUG-X completed. Waiting for your approval before starting BUG-X+1.**
+
+Do not proceed until I explicitly approve.
+
+---
+
+# 11. NEVER HIDE FAILURES
+
+If you cannot fully verify the bug is fixed, report:
+
+**FAIL** or **BLOCKED**
+
+Do not call it completed.
+
+If tests fail, tell me exactly what failed.
+
+If the issue is caused by another subsystem, tell me.
+
+If the requirements are ambiguous, stop and ask for a decision.
+
+---
+
+# 12. NO UNAUTHORIZED SCOPE EXPANSION
+
+While working on a bug, you may discover other issues.
+
+Record them mentally or in a temporary report, but do not fix them.
+
+Do not modify unrelated code merely because it is "better".
+
+Do not turn the task into a refactoring session.
+
+Do not perform cleanup unrelated to the current bug.
+
+The next bug belongs to the next approval.
+
+---
+
+# 13. PRODUCTION STANDARD
+
+Every bug fix must satisfy:
+
+**Correct + Secure + Integrated + Tested + Production-ready**
+
+A fix is NOT considered complete because:
+
+* The page loads
+* The API returns 200
+* The error disappeared once
+* The TypeScript compiler passes
+
+The complete relevant flow must work.
+
+---
+
+# 14. FIRST ACTION
+
+Before modifying any code:
+
+1. Read the repository context.
+2. Read the existing `tasks.md`.
+3. Inspect the implementation related to BUG-01.
+4. Confirm the actual root cause.
+5. Fix ONLY BUG-01.
+6. Verify BUG-01 thoroughly.
+7. Report the result.
+8. STOP.
+
+Do not investigate or modify BUG-02 or later unless BUG-01 is genuinely blocked by them.
+
+You have explicit permission to start **BUG-01 only**.

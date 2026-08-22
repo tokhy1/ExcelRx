@@ -24,14 +24,23 @@ function SuccessContent() {
       setLoading(false);
       return;
     }
-    apiFetch<OrderData>(`/orders/${orderId}`)
-      .then((data) => {
-        if (data && (data.status === "paid" || data.status === "payment_pending")) {
-          setVerifiedOrder(data);
-        }
-      })
+    // Finalize the order server-side (idempotent). This guarantees the order
+    // leaves payment_pending even if the Stripe webhook was delayed or lost.
+    apiFetch<{ orderId: string; status: string }>(`/payments/confirm`, {
+      method: "POST",
+      body: JSON.stringify({ orderId }),
+    })
       .catch(() => {})
-      .finally(() => setLoading(false));
+      .finally(() => {
+        apiFetch<OrderData>(`/orders/${orderId}`)
+          .then((data) => {
+            if (data && (data.status === "paid" || data.status === "payment_pending")) {
+              setVerifiedOrder(data);
+            }
+          })
+          .catch(() => {})
+          .finally(() => setLoading(false));
+      });
   }, [orderId]);
 
   const displayOrderNumber = verifiedOrder?.orderNumber || orderNumber;

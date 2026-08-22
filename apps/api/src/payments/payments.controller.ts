@@ -32,6 +32,7 @@ const paymentIntentSchema = z.object({
     .max(20)
     .optional(),
   consultationId: z.string().uuid().optional(),
+  idempotencyKey: z.string().min(1).max(255).optional(),
   shippingAddress: z
     .object({
       name: z.string().optional(),
@@ -101,6 +102,20 @@ export class PaymentsController {
       return { received: false, error: "Missing raw body. Ensure NestJS has rawBody: true configured." };
     }
     return this.paymentsService.processWebhook(req.rawBody, signature);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @RequireAuthOnly()
+  @Post("confirm")
+  @HttpCode(HttpStatus.OK)
+  async confirm(
+    @CurrentUser() user: JwtPayload,
+    @Body() body: { orderId: string },
+  ) {
+    if (!body?.orderId) {
+      throw new BadRequestException("orderId is required");
+    }
+    return this.paymentsService.confirmPayment(body.orderId, user.sub);
   }
 
   @UseGuards(JwtAuthGuard)

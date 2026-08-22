@@ -23,7 +23,7 @@ import {
   treatments, treatmentProducts, inventory,
   cmsPages, cmsBlocks, seoMetadata,
   blogCategories, blogPosts, blogTags, blogPostTags,
-  questionnaireTemplates, questionnaireQuestions,
+  questionnaireTemplates, questionnaireQuestions, questionnaireResponses,
   orders, orderItems, orderStatusHistory,
   consultations,
   doctors,
@@ -475,6 +475,18 @@ async function seedTestConsultations() {
   // Get treatment ID
   const [treatment] = await db.select({ id: treatments.id }).from(treatments).where(eq(treatments.slug, "finasteride")).limit(1);
 
+  // Fetch the Finasteride questionnaire template + questions so we can seed
+  // sample answers. Without these, the Consultation Details view (admin +
+  // patient) renders with an empty "answers" section — the core detail content.
+  const [qaTemplate] = await db
+    .select({ id: questionnaireTemplates.id })
+    .from(questionnaireTemplates)
+    .where(eq(questionnaireTemplates.treatmentId, treatment.id))
+    .limit(1);
+  const qaQuestions = qaTemplate
+    ? await db.select().from(questionnaireQuestions).where(eq(questionnaireQuestions.templateId, qaTemplate.id))
+    : [];
+
   if (!patientIds.length || !treatment?.id) {
     console.warn("No patients or treatments found — skipping consultation seed.");
     return;
@@ -506,6 +518,21 @@ async function seedTestConsultations() {
         startedAt: new Date(Date.now() - (i * 3 * 24 * 60 * 60 * 1000)),
         reviewedAt: c.status !== "pending" && c.status !== "reviewing" ? new Date(Date.now() - (i * 3 * 24 * 60 * 60 * 1000) + 86400000) : null,
       });
+
+      // Seed sample questionnaire responses for consultations that have been
+      // submitted (everything except "pending", which represents a patient who
+      // has not answered yet). This populates the Consultation Details view.
+      if (c.status !== "pending" && qaQuestions.length > 0) {
+        const sampleAnswers = ["No", "No", "None", "No", "No relevant medical history"];
+        for (let qi = 0; qi < qaQuestions.length; qi++) {
+          await db.insert(questionnaireResponses).values({
+            consultationId,
+            questionId: qaQuestions[qi].id,
+            answerValue: sampleAnswers[qi % sampleAnswers.length],
+            isFlagged: false,
+          });
+        }
+      }
     } catch (err) {
       console.warn(`Failed to create consultation ${i + 1}:`, err.message);
     }

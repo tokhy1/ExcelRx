@@ -16,6 +16,21 @@ import Link from "next/link";
 
 const API_URL = getApiUrl();
 
+// Stable per-checkout idempotency key so that retries, React StrictMode
+// double-invokes, and navigation remounts reuse the SAME server-side order
+// instead of creating duplicate payments.
+function getCheckoutIdempotencyKey(consultationId: string, variantId: string): string {
+  const storageKey = `checkout_idem_${consultationId || variantId || "cart"}`;
+  if (typeof window !== "undefined") {
+    const existing = window.sessionStorage.getItem(storageKey);
+    if (existing) return existing;
+    const key = `cko_${crypto.randomUUID()}`;
+    window.sessionStorage.setItem(storageKey, key);
+    return key;
+  }
+  return `cko_${Math.random().toString(36).slice(2)}`;
+}
+
 interface IntentResponse {
   clientSecret: string;
   orderId: string;
@@ -93,7 +108,10 @@ function CheckoutContent() {
 
       const data = await apiFetch<IntentResponse>("/payments/intent", {
         method: "POST",
-        body: JSON.stringify(body),
+        body: JSON.stringify({
+          ...body,
+          idempotencyKey: getCheckoutIdempotencyKey(consultationId, variantId),
+        }),
       });
 
       if (!data.clientSecret) {
@@ -208,6 +226,16 @@ function CheckoutForm({
         setError(confirmError.message || "Payment failed. Please try again.");
         setProcessing(false);
       } else {
+        // Finalize the order server-side even if the Stripe webhook is delayed
+        // or lost, so the order never gets stuck in payment_pending.
+        try {
+          await apiFetch(`/payments/confirm`, {
+            method: "POST",
+            body: JSON.stringify({ orderId: intent.orderId }),
+          });
+        } catch {
+          // Non-fatal: the webhook will still reconcile the order.
+        }
         router.push(
           `/checkout/success?orderId=${intent.orderId}&orderNumber=${intent.orderNumber}`,
         );

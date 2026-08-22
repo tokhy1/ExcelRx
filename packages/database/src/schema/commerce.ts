@@ -24,6 +24,7 @@ export const orders = pgTable(
     consultationId: uuid("consultation_id").references(() => consultations.id, {
       onDelete: "set null",
     }),
+    idempotencyKey: varchar("idempotency_key", { length: 255 }),
     status: varchar("status", { length: 50 }).default("pending").notNull(),
     subtotal: decimal("subtotal", { precision: 10, scale: 2 }).notNull(),
     shippingFee: decimal("shipping_fee", { precision: 10, scale: 2 }).default("0.00").notNull(),
@@ -41,6 +42,7 @@ export const orders = pgTable(
     orderNumberIdx: uniqueIndex("idx_orders_number").on(table.orderNumber),
     userIdIdx: index("idx_orders_user_id").on(table.userId),
     consultationIdx: index("idx_orders_consultation").on(table.consultationId),
+    idempotencyIdx: uniqueIndex("idx_orders_idempotency").on(table.idempotencyKey),
     statusIdx: index("idx_orders_status").on(table.status),
   }),
 );
