@@ -113,13 +113,27 @@ export class StorageService {
    * regardless of whether the stored URL uses the internal or public host.
    */
   async getSignedUrlFromPublicUrl(publicUrl: string, expiresIn: number = 3600): Promise<string> {
-    const u = new URL(publicUrl);
-    const key = u.pathname.replace(/^\/[^/]+\//, "");
+    const key = this.getKeyFromUrl(publicUrl);
     return getSignedUrl(
       this.s3Public,
       new GetObjectCommand({ Bucket: this.bucket, Key: key }),
       { expiresIn },
     );
+  }
+
+  /**
+   * Delete the underlying storage object referenced by a stored public URL.
+   * Used when a media/image database record is removed so the object does not
+   * become an orphan.
+   */
+  async deleteByUrl(publicUrl: string): Promise<void> {
+    const key = this.getKeyFromUrl(publicUrl);
+    await this.deleteFile(key);
+  }
+
+  private getKeyFromUrl(publicUrl: string): string {
+    const u = new URL(publicUrl);
+    return u.pathname.replace(/^\/[^/]+\//, "");
   }
 
   buildPublicUrl(key: string): string {

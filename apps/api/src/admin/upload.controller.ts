@@ -2,12 +2,15 @@ import {
   Controller,
   Post,
   Param,
+  Delete,
   UseInterceptors,
   UploadedFile,
   BadRequestException,
+  NotFoundException,
   Body,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
+import { eq } from "drizzle-orm";
 import { Roles } from "../common/decorators/permissions.decorator";
 import { CurrentUser, JwtPayload } from "../common/decorators/current-user.decorator";
 import { StorageService } from "../storage/storage.service";
@@ -58,7 +61,7 @@ export class UploadController {
   constructor(private readonly storageService: StorageService) {}
 
   @Post("media")
-  @UseInterceptors(FileInterceptor("file"))
+  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_FILE_SIZE } }))
   @Roles("SuperAdmin", "Admin")
   async uploadMedia(
     @UploadedFile() file: MulterFile,
@@ -106,7 +109,7 @@ export class UploadController {
   }
 
   @Post("product/:productId/image")
-  @UseInterceptors(FileInterceptor("file"))
+  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_FILE_SIZE } }))
   @Roles("SuperAdmin", "Admin")
   async uploadProductImage(
     @UploadedFile() file: MulterFile,
@@ -154,5 +157,33 @@ export class UploadController {
       altText: image.altText,
       orderIndex: image.orderIndex,
     };
+  }
+
+  @Delete("media/:id")
+  @Roles("SuperAdmin", "Admin")
+  async deleteMedia(@Param("id") id: string) {
+    const [media] = await db
+      .select()
+      .from(cmsMedia)
+      .where(eq(cmsMedia.id, id))
+      .limit(1);
+    if (!media) throw new NotFoundException("Media not found");
+    await this.storageService.deleteByUrl(media.url);
+    await db.delete(cmsMedia).where(eq(cmsMedia.id, id));
+    return { success: true };
+  }
+
+  @Delete("product/image/:id")
+  @Roles("SuperAdmin", "Admin")
+  async deleteProductImage(@Param("id") id: string) {
+    const [image] = await db
+      .select()
+      .from(productImages)
+      .where(eq(productImages.id, id))
+      .limit(1);
+    if (!image) throw new NotFoundException("Image not found");
+    await this.storageService.deleteByUrl(image.url);
+    await db.delete(productImages).where(eq(productImages.id, id));
+    return { success: true };
   }
 }

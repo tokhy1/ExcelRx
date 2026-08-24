@@ -1134,7 +1134,12 @@ export class AdminService {
       newData: updated! as unknown as Record<string, unknown>,
     });
 
-    return updated;
+    const variants = await db
+      .select()
+      .from(productVariants)
+      .where(eq(productVariants.productId, productId));
+
+    return { ...updated, variants };
   }
 
   async deleteProduct(productId: string, currentUser: JwtPayload) {

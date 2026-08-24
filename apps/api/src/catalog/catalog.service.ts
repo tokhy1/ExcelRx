@@ -12,6 +12,28 @@ import {
 import { eq, and, like, ilike, sql, desc, asc, count, inArray, or } from "drizzle-orm";
 import type { CatalogSearchDto } from "@excelrx/types";
 
+/**
+ * Product images are stored primarily in the `product_images` gallery, but the
+ * admin editor also lets staff set a single `metadata.imageUrl`. The storefront
+ * needs ONE consistent image source, so resolve gallery-first and fall back to
+ * the metadata URL. This keeps every image consumer (cards, home, detail,
+ * related) correct without per-screen workarounds.
+ */
+function resolveMetaImageUrl(metadata: unknown): string | null {
+  if (!metadata) return null;
+  let parsed: any = metadata;
+  if (typeof metadata === "string") {
+    try {
+      parsed = JSON.parse(metadata);
+    } catch {
+      return null;
+    }
+  }
+  if (Array.isArray(parsed)) parsed = parsed[0];
+  const url = parsed?.imageUrl;
+  return typeof url === "string" && url.length > 0 ? url : null;
+}
+
 @Injectable()
 export class CatalogService {
   async getCategories(parentId?: string | null) {
@@ -126,6 +148,7 @@ export class CatalogService {
         categoryId: products.categoryId,
         status: products.status,
         createdAt: products.createdAt,
+        metadata: products.metadata,
         minPrice: sql`MIN(${productVariants.price})`.mapWith(Number),
         image: sql`(
           SELECT ${productImages.url}
@@ -154,7 +177,7 @@ export class CatalogService {
     const [countRow] = await countQuery.where(and(...conditions));
 
     return {
-      items: rows,
+      items: rows.map((r: any) => ({ ...r, image: r.image || resolveMetaImageUrl(r.metadata) })),
       total: Number(countRow?.total ?? 0),
       page: dto.page,
       limit: dto.limit,
@@ -189,16 +212,24 @@ export class CatalogService {
       ? (await db.select().from(categories).where(eq(categories.id, product.categoryId)).limit(1))[0]
       : null;
 
-    return { ...product, variants, images, category };
+    const imageList =
+      images.length > 0
+        ? images
+        : (() => {
+            const u = resolveMetaImageUrl(product.metadata);
+            return u ? [{ id: "meta", url: u, altText: product.name }] : [];
+          })();
+    return { ...product, variants, images: imageList, image: imageList[0]?.url ?? null, category };
   }
 
   async getFeaturedProducts(limit: number = 8) {
-    return db
+    const rows = await db
       .select({
         id: products.id,
         name: products.name,
         slug: products.slug,
         isPrescriptionOnly: products.isPrescriptionOnly,
+        metadata: products.metadata,
         image: sql`(
           SELECT ${productImages.url}
           FROM ${productImages}
@@ -214,5 +245,6 @@ export class CatalogService {
       .groupBy(products.id)
       .orderBy(desc(products.createdAt))
       .limit(limit);
+    return rows.map((r: any) => ({ ...r, image: r.image || resolveMetaImageUrl(r.metadata) }));
   }
 }

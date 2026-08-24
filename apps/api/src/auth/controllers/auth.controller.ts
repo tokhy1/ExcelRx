@@ -57,7 +57,7 @@ import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
 import { CsrfService } from "../services/csrf.service";
 
 const REFRESH_COOKIE_NAME = "refresh_token";
-const SENSITIVE_THROTTLE = { sensitive: { limit: 5, ttl: 60_000 } };
+const SENSITIVE_THROTTLE = { default: { limit: 5, ttl: 60_000 } };
 
 @Controller("auth")
 export class AuthController {

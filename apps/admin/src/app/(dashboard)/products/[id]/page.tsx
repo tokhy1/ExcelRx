@@ -49,7 +49,12 @@ export default function ProductEditPage() {
   async function save() {
     setMessage({ text: "", type: "success" });
     try {
-      const metadata = { ...(typeof product?.metadata === "string" ? JSON.parse(product.metadata || "{}") : (product?.metadata || {})), imageUrl: form.imageUrl };
+      let metaBase: any = {};
+      if (product?.metadata) {
+        const parsedMeta = typeof product.metadata === "string" ? JSON.parse(product.metadata) : product.metadata;
+        metaBase = Array.isArray(parsedMeta) ? (parsedMeta[0] || {}) : parsedMeta;
+      }
+      const metadata = { ...metaBase, imageUrl: form.imageUrl };
       const updated = await apiFetch(`/admin/products/${params.id}`, { 
         method: "PATCH", 
         body: JSON.stringify({ 

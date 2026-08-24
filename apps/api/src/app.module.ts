@@ -27,9 +27,14 @@ import { AppThrottlerGuard } from "./common/guards/app-throttler.guard";
       isGlobal: true,
       ignoreEnvFile: true,
     }),
+    // A single default bucket applied globally. Per-user keying (see
+    // AppThrottlerGuard) means every authenticated user gets their own limit, and
+    // anonymous traffic is bucketed by the real client IP — not the shared proxy
+    // IP. The tighter limit for auth endpoints is applied selectively via the
+    // @Throttle(SENSITIVE_THROTTLE) decorator, NOT globally, so it no longer
+    // collapses every normal app request to 10/min.
     ThrottlerModule.forRoot([
       { name: "default", ttl: 60000, limit: 100 },
-      { name: "sensitive", ttl: 60000, limit: 10 },
     ]),
     StorageModule,
     AuthModule,

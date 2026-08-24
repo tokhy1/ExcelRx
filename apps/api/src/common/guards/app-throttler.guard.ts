@@ -28,6 +28,16 @@ export class AppThrottlerGuard extends ThrottlerGuard {
       if (firstHop) ip = firstHop.trim();
     }
 
+    // Authenticated request: bucket per user, never by the shared proxy IP.
+    // Without this, every user behind the same proxy/LB/NAT collapsed into one
+    // bucket and legitimate concurrent traffic tripped ThrottlerException.
+    const user = req?.user as { sub?: string } | undefined;
+    if (user?.sub) {
+      return `user:${user.sub}`;
+    }
+
+    // Anonymous/auth request: bucket by the account identifier (email/username)
+    // for brute-force protection, falling back to the real client IP.
     const body = (req?.body ?? {}) as Record<string, unknown>;
     const ident =
       (typeof body.email === "string" && body.email) ||
@@ -35,6 +45,6 @@ export class AppThrottlerGuard extends ThrottlerGuard {
       (typeof body.identifier === "string" && body.identifier) ||
       "";
 
-    return ident ? `${ip}:${ident}` : ip;
+    return ident ? `${ip}:${ident}` : `ip:${ip}`;
   }
 }

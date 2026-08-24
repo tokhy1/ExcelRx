@@ -12,6 +12,7 @@ import {
   UseGuards,
   BadRequestException,
 } from "@nestjs/common";
+import { SkipThrottle } from "@nestjs/throttler";
 import { PaymentsService } from "./payments.service";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
@@ -88,6 +89,7 @@ export class PaymentsController {
   }
 
   @Public()
+  @SkipThrottle()
   @Post("webhook")
   @HttpCode(HttpStatus.OK)
   async webhook(
