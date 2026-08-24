@@ -1,22 +1,18 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useAuth } from "@/lib/auth-store";
+import { useState, useEffect } from "react";
+import { useParams, useRouter } from "next/navigation";
+import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
 import { AuthGuard } from "@/components/auth-guard";
-import Link from "next/link";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
 
 interface Question {
   id: string;
   questionText: string;
-  type: string;
-  options: Array<{ label: string; value: string }> | null;
+  type: "single_choice" | "multiple_choice" | "text" | "boolean" | "number_range";
+  options: { label: string; value: string }[] | null;
   isRequired: boolean;
   orderIndex: number;
-  flagRules: any;
 }
 
 interface Template {
@@ -25,341 +21,259 @@ interface Template {
   version: number;
 }
 
-export default function ConsultPage() {
+const QUESTION_TYPE_LABELS: Record<string, string> = {
+  single_choice: "Select one",
+  multiple_choice: "Select all that apply",
+  text: "Your answer",
+  boolean: "Yes / No",
+  number_range: "Enter a number",
+};
+
+export default function TreatmentConsultPage() {
   return (
     <AuthGuard>
-      <Suspense fallback={<Loading />}>
-        <ConsultContent />
-      </Suspense>
+      <TreatmentConsultContent />
     </AuthGuard>
   );
 }
 
-function Loading() {
-  return (
-    <div className="min-h-[80vh] flex items-center justify-center bg-surface-warm">
-      <div className="text-center">
-        <div className="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin mx-auto mb-4" />
-        <p className="text-text-secondary">Loading...</p>
-      </div>
-    </div>
-  );
-}
-
-function ConsultContent() {
-  const params = useParams();
-  const searchParams = useSearchParams();
+function TreatmentConsultContent() {
+  const params = useParams<{ slug: string }>();
+  const slug = params.slug;
   const router = useRouter();
-  const slug = params?.slug as string;
-  const existingConsultationId = searchParams?.get("consultationId");
 
-  const { user } = useAuth();
-  const [step, setStep] = useState<"loading" | "start" | "questionnaire" | "complete">("loading");
+  const [treatmentName, setTreatmentName] = useState("");
   const [template, setTemplate] = useState<Template | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
-  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, any>>({});
-  const [consultationId, setConsultationId] = useState(existingConsultationId || "");
+  const [answers, setAnswers] = useState<Record<string, unknown>>({});
+  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [result, setResult] = useState<any>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    loadTemplate();
+    if (slug) load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
-  const loadTemplate = async () => {
+  const load = async () => {
+    setLoading(true);
+    setError("");
     try {
+      const treatment = await apiFetch<{ id: string; name: string }>(`/catalog/treatments/${slug}`);
+      setTreatmentName(treatment.name || "");
       const data = await apiFetch<{ template: Template | null; questions: Question[] }>(
         `/questionnaire/${slug}`,
       );
-      if (data.template) {
-        setTemplate(data.template);
-        setQuestions(data.questions);
-        if (existingConsultationId) {
-          setStep("questionnaire");
-        } else {
-          setStep("start");
-        }
-      } else {
-        setError("No questionnaire template found for this treatment.");
-        setStep("start");
-      }
+      setTemplate(data.template);
+      setQuestions(data.questions || []);
     } catch (err: unknown) {
-      setError((err as Error).message || "Failed to load questionnaire");
-      setStep("start");
+      setError((err as Error).message || "Failed to load consultation");
+    } finally {
+      setLoading(false);
     }
   };
 
-  const startConsultation = async () => {
-    setSubmitting(true);
-    setError("");
-    try {
-      // Get treatment ID from the API
-      const treatment = await apiFetch<any>(`/catalog/treatments/${slug}`);
-      if (!treatment) throw new Error("Treatment not found");
+  const setAnswer = (questionId: string, value: unknown) =>
+    setAnswers((prev) => ({ ...prev, [questionId]: value }));
 
-      const cons = await apiFetch<any>(`/consultations`, {
+  const toggleMulti = (questionId: string, value: string) => {
+    const current = (answers[questionId] as string[] | undefined) || [];
+    const next = current.includes(value)
+      ? current.filter((v) => v !== value)
+      : [...current, value];
+    setAnswer(questionId, next);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+
+    for (const q of questions) {
+      if (!q.isRequired) continue;
+      const v = answers[q.id];
+      const empty =
+        v === undefined ||
+        v === null ||
+        v === "" ||
+        (Array.isArray(v) && v.length === 0);
+      if (empty) {
+        setError("Please answer all required questions before submitting.");
+        return;
+      }
+    }
+
+    setSubmitting(true);
+    try {
+      const treatment = await apiFetch<{ id: string }>(`/catalog/treatments/${slug}`);
+      const consultation = await apiFetch<{ id: string }>("/consultations", {
         method: "POST",
         body: JSON.stringify({ treatmentId: treatment.id }),
       });
-      setConsultationId(cons.id);
-      setStep("questionnaire");
-      router.replace(`/treatments/${slug}/consult?consultationId=${cons.id}`, { scroll: false });
-    } catch (err: unknown) {
-      setError((err as Error).message || "Failed to start consultation");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleAnswer = (value: any) => {
-    const q = questions[currentQuestionIndex];
-    if (!q) return;
-    setAnswers((prev) => ({ ...prev, [q.id]: value }));
-    if (currentQuestionIndex < questions.length - 1) {
-      setCurrentQuestionIndex(currentQuestionIndex + 1);
-    }
-  };
-
-  const handlePrevious = () => {
-    if (currentQuestionIndex > 0) setCurrentQuestionIndex(currentQuestionIndex - 1);
-  };
-
-  const submitQuestionnaire = async () => {
-    setSubmitting(true);
-    setError("");
-    try {
-      const answerList = Object.entries(answers).map(([questionId, value]) => ({
-        questionId,
-        value,
+      const payload = questions.map((q) => ({
+        questionId: q.id,
+        value: answers[q.id],
       }));
-      const data = await apiFetch<any>(`/consultations/${consultationId}/questionnaire`, {
+      await apiFetch(`/consultations/${consultation.id}/questionnaire`, {
         method: "POST",
-        body: JSON.stringify({ answers: answerList }),
+        body: JSON.stringify({ answers: payload }),
       });
-      setResult(data);
-      setStep("complete");
+      router.push(`/account/consultations/${consultation.id}`);
     } catch (err: unknown) {
-      setError((err as Error).message || "Failed to submit answers");
-    } finally {
+      setError((err as Error).message || "Failed to submit consultation");
       setSubmitting(false);
     }
   };
 
-  const currentQuestion = questions[currentQuestionIndex];
-  const answeredCount = Object.keys(answers).length;
-  const progress = questions.length > 0 ? Math.round((answeredCount / questions.length) * 100) : 0;
-  const isLastQuestion = currentQuestionIndex === questions.length - 1;
-  const canSubmit = answeredCount === questions.length;
-
-  if (step === "loading") return <Loading />;
-
-  if (step === "complete") {
-    const isRejected = result?.status === "rejected";
-    const isApproved = result?.status === "approved";
+  if (loading) {
     return (
       <div className="min-h-[80vh] flex items-center justify-center bg-surface-warm">
-        <div className="w-full max-w-md mx-4 text-center">
-          <div className="bg-white rounded-2xl shadow-card p-8">
-            <div className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 ${isRejected ? "bg-error/10" : "bg-success/10"}`}>
-              {isRejected ? (
-                <svg className="w-8 h-8 text-error" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-              ) : (
-                <svg className="w-8 h-8 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
-              )}
-            </div>
-            <h2 className="font-display text-xl font-bold text-text-primary mb-2">
-              {isRejected ? "Consultation Rejected" : "Answers Submitted"}
-            </h2>
-            <p className="text-text-secondary mb-6">{result?.message}</p>
-            {result?.flaggedAnswers && (
-              <div className="p-3 bg-warning/5 border border-warning/20 rounded-xl mb-4 text-left">
-                <p className="text-sm font-medium text-text-primary mb-1">Flagged Answers:</p>
-                {result.flaggedAnswers.map((f: any, i: number) => (
-                  <p key={i} className="text-xs text-text-secondary">
-                    • {f.message || `Question ${f.questionId.slice(0, 8)}...`} ({f.action})
-                  </p>
-                ))}
-              </div>
-            )}
-            <div className="flex flex-col gap-3">
-              {isApproved && (
-                <Link
-                  href={`/checkout?consultationId=${consultationId}`}
-                  className="btn-primary"
-                >
-                  Proceed to Checkout
-                </Link>
-              )}
-              <Link href="/consultations" className={`${isApproved ? "btn-outline" : "btn-primary"} inline-flex`}>View Consultation Status</Link>
-              <Link href="/account" className="text-sm text-text-secondary hover:text-primary">Go to My Account</Link>
-            </div>
-          </div>
+        <div className="text-center">
+          <div className="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin mx-auto mb-4" />
+          <p className="text-text-secondary">Loading consultation…</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-[80vh] bg-surface-warm">
-      {/* Progress bar */}
-      <div className="bg-white border-b border-gray-100">
-        <div className="container-page py-4">
-          <div className="flex items-center gap-4">
-            <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
-              <div className="h-full bg-primary rounded-full transition-all duration-500" style={{ width: `${progress}%` }} />
-            </div>
-            <span className="text-sm font-medium text-text-secondary">{answeredCount}/{questions.length}</span>
-          </div>
-          {template && <p className="text-xs text-text-muted mt-1">{template.title} v{template.version}</p>}
-        </div>
-      </div>
+    <div className="bg-surface-warm min-h-screen">
+      <div className="container-page py-8 sm:py-12">
+        <nav className="flex items-center gap-2 text-sm text-text-secondary mb-8">
+          <Link href="/treatments" className="hover:text-primary transition-colors">Treatments</Link>
+          <svg className="w-4 h-4 text-text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+          <Link href={`/treatments/${slug}`} className="hover:text-primary transition-colors">{treatmentName || "Treatment"}</Link>
+          <svg className="w-4 h-4 text-text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+          <span className="text-text-primary font-medium">Consultation</span>
+        </nav>
 
-      <div className="container-page py-8">
-        {step === "start" && (
-          <div className="max-w-lg mx-auto text-center">
-            <h1 className="font-display text-display-md font-bold text-text-primary mb-4">Start Consultation</h1>
-            <p className="text-text-secondary mb-2">You&apos;re about to start a consultation for <strong>{slug.replace(/-/g, " ")}</strong>.</p>
-            {template && <p className="text-sm text-text-muted mb-2">{template.title} — {questions.length} questions</p>}
-            {questions.length === 0 && !error && (
-              <p className="text-sm text-warning mb-4">No questionnaire is available for this treatment yet.</p>
-            )}
-            {error && <div className="p-3 bg-error/10 border border-error/20 rounded-xl text-sm text-error mb-4">{error}</div>}
-            <button onClick={startConsultation} disabled={submitting || questions.length === 0} className="btn-primary">
-              {submitting ? "Starting..." : "Start Consultation"}
-            </button>
-            <p className="text-xs text-text-muted mt-3">
-              By starting, you agree to share your health information with our medical team.
-            </p>
-          </div>
-        )}
+        <div className="max-w-2xl mx-auto">
+          <h1 className="font-display text-display-sm font-bold text-text-primary mb-2">
+            Start your consultation
+          </h1>
+          <p className="text-text-secondary mb-8">
+            Answer a few health questions about your condition. It&apos;s free, confidential, and reviewed by a UK-registered doctor — usually within hours.
+          </p>
 
-        {step === "questionnaire" && currentQuestion && (
-          <div className="max-w-lg mx-auto">
-            <div className="bg-white rounded-2xl shadow-card p-6 sm:p-8">
-              {/* Question number */}
-              <p className="text-sm font-medium text-primary mb-4">
-                Question {currentQuestionIndex + 1} of {questions.length}
-                {currentQuestion.isRequired && <span className="text-error ml-1">*</span>}
+          {error && (
+            <div className="p-3 bg-error/10 border border-error/20 rounded-xl text-sm text-error mb-6">{error}</div>
+          )}
+
+          {!template ? (
+            <div className="bg-white rounded-2xl shadow-card p-10 text-center">
+              <h2 className="font-display text-lg font-bold text-text-primary mb-2">No questionnaire available</h2>
+              <p className="text-text-secondary mb-6">
+                This treatment doesn&apos;t have a consultation questionnaire set up yet. Please check back soon or browse other treatments.
               </p>
+              <Link href={`/treatments/${slug}`} className="btn-primary inline-flex">Back to treatment</Link>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-6">
+              <div className="bg-white rounded-2xl shadow-card p-6 sm:p-8">
+                <h2 className="font-display text-lg font-semibold text-text-primary mb-1">{template.title}</h2>
+                <p className="text-xs text-text-muted mb-6">Version {template.version}</p>
 
-              {/* Question text */}
-              <h2 className="font-display text-xl font-bold text-text-primary mb-6">{currentQuestion.questionText}</h2>
+                {questions.map((q) => (
+                  <div key={q.id} className="mb-6 pb-6 border-b border-gray-100 last:border-0 last:mb-0 last:pb-0">
+                    <label className="block font-medium text-text-primary mb-3">
+                      {q.questionText}
+                      {q.isRequired && <span className="text-error ml-1">*</span>}
+                    </label>
 
-              {/* Answer input based on type */}
-              {(currentQuestion.type === "single_choice" || currentQuestion.type === "multiple_choice") && currentQuestion.options && (
-                <div className="space-y-2 mb-6">
-                  {currentQuestion.options.map((opt) => (
-                    <button
-                      key={opt.value}
-                      onClick={() => handleAnswer(opt.value)}
-                      className={`w-full text-left p-4 rounded-xl border transition-all ${
-                        answers[currentQuestion.id] === opt.value
-                          ? "border-primary bg-primary/5 text-primary font-medium"
-                          : "border-gray-200 hover:border-gray-300 text-text-secondary"
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              )}
+                    {q.type === "single_choice" && (
+                      <div className="space-y-2">
+                        {(q.options || []).map((opt) => (
+                          <label key={opt.value} className="flex items-center gap-3 p-3 rounded-xl border border-gray-200 hover:border-primary/40 cursor-pointer">
+                            <input
+                              type="radio"
+                              name={q.id}
+                              value={opt.value}
+                              checked={answers[q.id] === opt.value}
+                              onChange={() => setAnswer(q.id, opt.value)}
+                              className="accent-primary"
+                            />
+                            <span className="text-sm text-text-secondary">{opt.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    )}
 
-              {currentQuestion.type === "boolean" && (
-                <div className="flex gap-3 mb-6">
-                  {["Yes", "No"].map((opt) => (
-                    <button
-                      key={opt}
-                      onClick={() => handleAnswer(opt === "Yes")}
-                      className={`flex-1 p-4 rounded-xl border text-center transition-all ${
-                        answers[currentQuestion.id] === (opt === "Yes")
-                          ? "border-primary bg-primary/5 text-primary font-medium"
-                          : "border-gray-200 hover:border-gray-300 text-text-secondary"
-                      }`}
-                    >
-                      {opt}
-                    </button>
-                  ))}
-                </div>
-              )}
+                    {q.type === "multiple_choice" && (
+                      <div className="space-y-2">
+                        {(q.options || []).map((opt) => {
+                          const selected = (answers[q.id] as string[] | undefined)?.includes(opt.value) || false;
+                          return (
+                            <label key={opt.value} className="flex items-center gap-3 p-3 rounded-xl border border-gray-200 hover:border-primary/40 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={selected}
+                                onChange={() => toggleMulti(q.id, opt.value)}
+                                className="accent-primary"
+                              />
+                              <span className="text-sm text-text-secondary">{opt.label}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
 
-              {currentQuestion.type === "text" && (
-                <div className="mb-6">
-                  <textarea
-                    className="input-field min-h-[120px]"
-                    placeholder="Type your answer..."
-                    value={answers[currentQuestion.id] || ""}
-                    onChange={(e) => setAnswers((prev) => ({ ...prev, [currentQuestion.id]: e.target.value }))}
-                  />
-                  {isLastQuestion ? (
-                    <button
-                      onClick={() => {
-                        setAnswers((prev) => ({ ...prev, [currentQuestion.id]: answers[currentQuestion.id] || "" }));
-                        setTimeout(() => submitQuestionnaire(), 0);
-                      }}
-                      disabled={submitting || !answers[currentQuestion.id]}
-                      className="btn-primary mt-3 w-full"
-                    >
-                      {submitting ? "Submitting..." : "Submit Answers"}
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => handleAnswer(answers[currentQuestion.id] || "")}
-                      disabled={!answers[currentQuestion.id]}
-                      className="btn-primary mt-3 w-full"
-                    >
-                      Continue
-                    </button>
-                  )}
-                </div>
-              )}
+                    {q.type === "boolean" && (
+                      <div className="space-y-2">
+                        {[
+                          { label: "Yes", value: "true" },
+                          { label: "No", value: "false" },
+                        ].map((opt) => (
+                          <label key={opt.value} className="flex items-center gap-3 p-3 rounded-xl border border-gray-200 hover:border-primary/40 cursor-pointer">
+                            <input
+                              type="radio"
+                              name={q.id}
+                              value={opt.value}
+                              checked={answers[q.id] === opt.value}
+                              onChange={() => setAnswer(q.id, opt.value)}
+                              className="accent-primary"
+                            />
+                            <span className="text-sm text-text-secondary">{opt.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                    )}
 
-              {/* Navigation — always visible for all question types */}
-              <div className="flex justify-between items-center pt-4 border-t border-gray-100">
-                <button
-                  onClick={handlePrevious}
-                  disabled={currentQuestionIndex === 0}
-                  className="text-sm text-text-secondary hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed"
-                >
-                  ← Previous
-                </button>
-                <div className="flex gap-3">
-                  {isLastQuestion && canSubmit && currentQuestion.type !== "text" ? (
-                    <button onClick={submitQuestionnaire} disabled={submitting} className="btn-primary">
-                      {submitting ? "Submitting..." : "Submit Answers"}
-                    </button>
-                  ) : !isLastQuestion ? (
-                    <span className="text-sm text-text-muted self-center">
-                      {answeredCount < questions.length ? "Answer all questions to submit" : ""}
-                    </span>
-                  ) : (
-                    <span className="text-sm text-text-muted self-center">
-                      {answeredCount < questions.length ? "Answer all questions to submit" : ""}
-                    </span>
-                  )}
-                </div>
+                    {q.type === "text" && (
+                      <textarea
+                        value={(answers[q.id] as string) || ""}
+                        onChange={(e) => setAnswer(q.id, e.target.value)}
+                        rows={3}
+                        className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm focus:outline-none focus:border-primary"
+                        placeholder={QUESTION_TYPE_LABELS[q.type]}
+                      />
+                    )}
+
+                    {q.type === "number_range" && (
+                      <input
+                        type="number"
+                        value={(answers[q.id] as string) || ""}
+                        onChange={(e) => setAnswer(q.id, e.target.value)}
+                        className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm focus:outline-none focus:border-primary"
+                        placeholder={QUESTION_TYPE_LABELS[q.type]}
+                      />
+                    )}
+                  </div>
+                ))}
               </div>
-            </div>
 
-            {/* Question quick-nav dots */}
-            <div className="flex justify-center gap-2 mt-6">
-              {questions.map((_, i) => (
-                <button
-                  key={i}
-                  onClick={() => setCurrentQuestionIndex(i)}
-                  className={`w-3 h-3 rounded-full transition-all ${
-                    i === currentQuestionIndex
-                      ? "bg-primary scale-125"
-                      : answers[questions[i]?.id ?? ""]
-                        ? "bg-primary/40"
-                        : "bg-gray-200"
-                  }`}
-                />
-              ))}
-            </div>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="btn-primary text-base px-8 py-3.5 inline-flex disabled:opacity-60"
+              >
+                {submitting ? "Submitting…" : "Submit consultation"}
+              </button>
+            </form>
+          )}
+
+          <div className="mt-6 text-center">
+            <Link href="/account" className="text-sm text-text-secondary hover:text-primary">← Back to My Account</Link>
           </div>
-        )}
+        </div>
       </div>
     </div>
   );

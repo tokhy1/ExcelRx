@@ -39,8 +39,8 @@ export default function TreatmentsPage() {
     apiFetch<Questionnaire[]>("/admin/questionnaires")
       .then(setQuestionnaires)
       .catch(() => {});
-    apiFetch<Product[]>("/admin/products")
-      .then(setProducts)
+    apiFetch<{ items: Product[] }>("/admin/products?limit=100")
+      .then((d) => setProducts(d.items || []))
       .catch(() => {});
   };
 

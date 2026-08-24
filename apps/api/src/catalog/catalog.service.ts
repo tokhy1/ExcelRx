@@ -193,7 +193,7 @@ export class CatalogService {
       .limit(1);
     if (!product) throw new NotFoundException("Product not found");
 
-    const variants = await db
+    const rawVariants = await db
       .select({
         variant: productVariants,
         inv: inventory,
@@ -201,6 +201,11 @@ export class CatalogService {
       .from(productVariants)
       .leftJoin(inventory, eq(productVariants.id, inventory.variantId))
       .where(eq(productVariants.productId, product.id));
+
+    const variants = rawVariants.map((row) => ({
+      variant: row.variant,
+      inv: row.inv ?? { variantId: row.variant.id, quantity: 0, lowStockThreshold: 10 },
+    }));
 
     const images = await db
       .select()

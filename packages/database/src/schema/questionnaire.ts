@@ -21,9 +21,9 @@ export const questionnaireTemplates = pgTable(
   "questionnaire_templates",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    treatmentId: uuid("treatment_id")
-      .notNull()
-      .references(() => treatments.id, { onDelete: "cascade" }),
+    treatmentId: uuid("treatment_id").references(() => treatments.id, {
+      onDelete: "cascade",
+    }),
     title: varchar("title", { length: 255 }).notNull(),
     version: integer("version").default(1).notNull(),
     isActive: boolean("is_active").default(true).notNull(),

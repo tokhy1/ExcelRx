@@ -17,6 +17,11 @@ interface ConsultationDetail {
   id: string; status: string; clinicalNotes: string | null; rejectionReason: string | null;
   createdAt: string; patientEmail: string; patientFirstName: string; patientLastName: string;
   treatmentName: string; answers: Array<{ question: string; answer: string }>;
+  medicalHistory: {
+    conditions: string[];
+    allergies: string[];
+    currentMedications: string[];
+  } | null;
 }
 
 export default function ConsultationsPage() {
@@ -198,6 +203,21 @@ export default function ConsultationsPage() {
                   <div><span className="text-text-muted">Status:</span> <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColor(detailModal.data.status)}`}>{detailModal.data.status}</span></div>
                   <div><span className="text-text-muted">Date:</span> {new Date(detailModal.data.createdAt).toLocaleString("en-GB")}</div>
                 </div>
+                {detailModal.data.medicalHistory ? (
+                  <div className="text-sm">
+                    <h4 className="text-sm font-semibold mb-2">Medical History</h4>
+                    <div className="space-y-1.5">
+                      <div><span className="text-text-muted font-medium">Conditions:</span>{" "}
+                        <span className="text-text-secondary">{detailModal.data.medicalHistory.conditions.join(", ") || "None reported"}</span></div>
+                      <div><span className="text-text-muted font-medium">Allergies:</span>{" "}
+                        <span className="text-text-secondary">{detailModal.data.medicalHistory.allergies.join(", ") || "None reported"}</span></div>
+                      <div><span className="text-text-muted font-medium">Current Medications:</span>{" "}
+                        <span className="text-text-secondary">{detailModal.data.medicalHistory.currentMedications.join(", ") || "None reported"}</span></div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-sm"><span className="text-text-muted font-medium">Medical History:</span> <span className="text-text-secondary">No medical history on file</span></div>
+                )}
                 {detailModal.data.clinicalNotes && (
                   <div className="text-sm"><span className="text-text-muted font-medium">Clinical Notes:</span><p className="mt-1 text-text-secondary">{detailModal.data.clinicalNotes}</p></div>
                 )}

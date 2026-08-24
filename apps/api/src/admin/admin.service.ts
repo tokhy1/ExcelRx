@@ -1178,6 +1178,11 @@ export class AdminService {
       })
       .returning();
 
+    await db
+      .insert(inventory)
+      .values({ variantId: variant!.id, quantity: 0, lowStockThreshold: 10 })
+      .onConflictDoNothing();
+
     await this.auditService.log({
       actorId: currentUser.sub,
       action: AUDIT_ACTIONS.ADMIN_VARIANT_CREATED,
@@ -1369,21 +1374,28 @@ export class AdminService {
       arr.push({ id: link.productId, name: link.productName });
     }
 
-    const activeQuestionnaires = treatmentIds.length > 0
+    const linkedQuestionnaires = treatmentIds.length > 0
       ? await db
-          .select({ treatmentId: questionnaireTemplates.treatmentId, title: questionnaireTemplates.title, version: questionnaireTemplates.version })
+          .select({
+            treatmentId: questionnaireTemplates.treatmentId,
+            questionnaireId: questionnaireTemplates.id,
+            title: questionnaireTemplates.title,
+            version: questionnaireTemplates.version,
+          })
           .from(questionnaireTemplates)
-          .where(and(inArray(questionnaireTemplates.treatmentId, treatmentIds), eq(questionnaireTemplates.isActive, true)))
+          .where(inArray(questionnaireTemplates.treatmentId, treatmentIds))
       : [];
-    const questionnaireByTreatment = new Map(activeQuestionnaires.map((q) => [q.treatmentId, q]));
+    const questionnaireByTreatment = new Map(
+      linkedQuestionnaires.map((q) => [q.treatmentId, q]),
+    );
 
     return treatmentList.map((t) => ({
       ...t,
       productIds: (productsByTreatment[t.id] || []).map((p) => p.id),
       productNames: (productsByTreatment[t.id] || []).map((p) => p.name || p.id),
-      questionnaireId: questionnaireByTreatment.get(t.id)?.treatmentId ? null : null,
-      questionnaireTitle: questionnaireByTreatment.get(t.id)?.title || null,
-      questionnaireVersion: questionnaireByTreatment.get(t.id)?.version || null,
+      questionnaireId: questionnaireByTreatment.get(t.id)?.questionnaireId ?? null,
+      questionnaireTitle: questionnaireByTreatment.get(t.id)?.title ?? null,
+      questionnaireVersion: questionnaireByTreatment.get(t.id)?.version ?? null,
     }));
   }
 
@@ -1404,6 +1416,17 @@ export class AdminService {
       await db.insert(treatmentProducts).values(
         productIds.map((productId) => ({ treatmentId: treatment!.id, productId })),
       );
+    }
+
+    if (questionnaireId) {
+      await db
+        .update(questionnaireTemplates)
+        .set({ treatmentId: null, updatedAt: new Date() })
+        .where(eq(questionnaireTemplates.treatmentId, treatment!.id));
+      await db
+        .update(questionnaireTemplates)
+        .set({ treatmentId: treatment!.id, updatedAt: new Date() })
+        .where(eq(questionnaireTemplates.id, questionnaireId));
     }
 
     await this.auditService.log({
@@ -1439,6 +1462,19 @@ export class AdminService {
         await db.insert(treatmentProducts).values(
           productIds.map((productId) => ({ treatmentId, productId })),
         );
+      }
+    }
+
+    if (questionnaireId !== undefined) {
+      await db
+        .update(questionnaireTemplates)
+        .set({ treatmentId: null, updatedAt: new Date() })
+        .where(eq(questionnaireTemplates.treatmentId, treatmentId));
+      if (questionnaireId) {
+        await db
+          .update(questionnaireTemplates)
+          .set({ treatmentId, updatedAt: new Date() })
+          .where(eq(questionnaireTemplates.id, questionnaireId));
       }
     }
 

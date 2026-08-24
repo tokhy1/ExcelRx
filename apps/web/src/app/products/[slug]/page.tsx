@@ -19,8 +19,22 @@ export default async function ProductDetailPage({
     notFound();
   }
 
-  const totalStock = product.variants.reduce((sum: number, v: any) => sum + (v.inv?.quantity || 0), 0);
-  const stockStatus = totalStock > 10 ? "in-stock" : totalStock > 0 ? "low-stock" : "out-of-stock";
+  const anyInStock = product.variants.some(
+    (v: any) => (v.inv?.quantity ?? 0) > (v.inv?.lowStockThreshold ?? 0),
+  );
+  const anyLow = product.variants.some((v: any) => {
+    const q = v.inv?.quantity ?? 0;
+    const t = v.inv?.lowStockThreshold ?? 0;
+    return q > 0 && q <= t;
+  });
+  const stockStatus =
+    product.variants.length === 0
+      ? "out-of-stock"
+      : anyInStock
+        ? "in-stock"
+        : anyLow
+          ? "low-stock"
+          : "out-of-stock";
 
   return (
     <div className="bg-surface-warm min-h-screen">
