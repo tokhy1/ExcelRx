@@ -915,7 +915,6 @@ All Phase 3 tasks are checked off (**0 remaining**). A full runtime smoke test o
 - [ ] **P1** — Persist cart in localStorage for returning users
 - [ ] **P1** — Cart validation (check stock, prescription requirements)
 - [ ] **P1** — Integrate cart with existing checkout page (reuse Stripe Elements)
-- [ ] **P1** — Saved payment methods (Stripe Elements) *(moved from Phase 3 User Dashboard — store PCI-compliant card for faster repeat checkout)*
 
 ## Day 11–12: UI/UX & Responsive Design
 
