@@ -1394,7 +1394,7 @@ export class AdminService {
       productIds: (productsByTreatment[t.id] || []).map((p) => p.id),
       productNames: (productsByTreatment[t.id] || []).map((p) => p.name || p.id),
       questionnaireId: questionnaireByTreatment.get(t.id)?.questionnaireId ?? null,
-      questionnaireTitle: questionnaireByTreatment.get(t.id)?.title ?? null,
+      questionnaireName: questionnaireByTreatment.get(t.id)?.title ?? null,
       questionnaireVersion: questionnaireByTreatment.get(t.id)?.version ?? null,
     }));
   }

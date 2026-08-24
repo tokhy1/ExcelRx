@@ -10,7 +10,7 @@ interface Treatment {
   productIds?: string[]; productNames?: string[];
 }
 
-interface Questionnaire { id: string; name: string; }
+interface Questionnaire { id: string; title: string; }
 interface Product { id: string; name: string; }
 
 export default function TreatmentsPage() {
@@ -166,8 +166,8 @@ export default function TreatmentsPage() {
             <label htmlFor="tx-questionnaire" className="text-xs text-text-muted block mb-1">Questionnaire</label>
             <select id="tx-questionnaire" value={form.questionnaireId} onChange={(e) => setForm({ ...form, questionnaireId: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm">
               <option value="">No questionnaire</option>
-              {questionnaires.map((q) => (
-                <option key={q.id} value={q.id}>{q.name}</option>
+                  {questionnaires.map((q) => (
+                <option key={q.id} value={q.id}>{q.title}</option>
               ))}
             </select>
           </div>
