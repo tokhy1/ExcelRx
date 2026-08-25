@@ -587,6 +587,17 @@ Do not merely use an empty array as a blind workaround unless that is actually t
 
 Verify multiple questionnaire configurations.
 
+**RESOLVED** — Root cause was a `flagRules` **shape inconsistency**, not just a missing guard:
+- Backend (DTO + evaluator) expects an **array** `[{operator, value, action, message}]`.
+- Admin UI (`getFlagRuleDescription`, textarea placeholder/help) expected an **object** `{reject, refer, accept}`. An admin following the UI's own hint sent object format → DTO rejected (400) or, if stored, the evaluator mishandled it.
+
+Fixes (data validation + business logic, no blind workaround):
+- `apps/api/src/questionnaire/questionnaire.service.ts`: `evaluateAnswer` now normalizes `flagRules` via `normalizeFlagRules` — handles undefined/null/missing, incorrectly-serialized JSON strings (double-decode), legacy object `{reject,refer,accept}` (mapped to array with `in` operator), malformed array entries (only well-formed rules kept), and falls back to no-rules (safe) otherwise.
+- `apps/api/src/admin/dto/admin.dto.ts`: `CreateQuestionSchema`/`UpdateQuestionSchema` `flagRules` now uses `z.preprocess` to accept BOTH the canonical array and the legacy object shape, normalizing the latter to the array form on write. Truly malformed input still 400s.
+- `apps/admin/src/app/(dashboard)/questionnaires/page.tsx`: UI aligned to the canonical array format (`getFlagRuleDescription`, placeholder, help text, error message).
+
+Verified end-to-end (real `POST /consultations/:id/questionnaire` pipeline, 7 configs, 0× 500): array/reject→rejected, array/refer→info_required, null→reviewing, incorrectly-serialized string→rejected, legacy object→rejected, malformed+valid→rejected, pure-malformed→reviewing. DTO: object→normalized array (201), malformed string→400, array→201.
+
 Then STOP.
 
 ---
@@ -619,6 +630,18 @@ Do not expose secrets.
 Determine why the system can generate a `clientSecret` while the frontend still reports configuration failure.
 
 Verify the payment flow end-to-end in the correct environment.
+
+**RESOLVED** — Root cause: the frontend reported "Payment system is not configured" / "Missing NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY" because the publishable key was stored under the **server** name `STRIPE_PUBLISHABLE_KEY` in the root `.env.local`, while Next.js only exposes `NEXT_PUBLIC_*` vars to the browser. The web app correctly reads env from the monorepo **root** (compose `env_file: ../.env.local`; `apps/web/next.config.ts` loads root `.env.local`), but the root file lacked the client-side `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`. So the backend (reading `STRIPE_SECRET_KEY`/`STRIPE_PUBLISHABLE_KEY`) could still create a PaymentIntent + `clientSecret`, while the browser never received the publishable key.
+
+Fixes:
+- Root `.env.local`: added `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` (= same publishable key already used by the backend), so the web app's single root source of truth now carries the client var.
+- `apps/web/next.config.ts`: made repo-root resolution robust (tries several candidates in case the TS config is compiled elsewhere) and explicitly forwards `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` via the `env` key so the client always receives it.
+- Recreated the `excelrx-dev-web` container so its `Config.Env` is regenerated from the current root `.env.local` (the `.next` volume otherwise caches the stale compiled config).
+
+Verified:
+- `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` is now SET in the next-server process (presence checked, value not exposed).
+- Backend `POST /payments/intent` returns a real Stripe test-mode `clientSecret` + order (totals correct) → backend config (secret key) confirmed working.
+- Code review of `payments.service.ts`/`payments.controller.ts`: Stripe env validated at startup (`main.ts`), PaymentIntent idempotency (Stripe `Idempotency-Key` + DB `orders.idempotency_key` unique), webhook `constructEvent` with raw body + `processedWebhooks` idempotency, DB/order synchronization on `handlePaymentSucceeded`, and error handling (transaction rollback, logging) all present. Test order cleaned up.
 
 Then STOP.
 

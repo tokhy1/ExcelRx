@@ -1,12 +1,24 @@
 import path from "node:path";
+import fs from "node:fs";
 import dotenv from "dotenv";
 import type { NextConfig } from "next";
 
 // ─── Load env from monorepo root ────────────────────────────
 // Next.js only reads .env files from its own project root (apps/web/).
-// We load from the monorepo root so all apps share a single .env.local.
-// Precedence: .env → .env.local (later calls override earlier ones).
-const repoRoot = path.resolve(__dirname, "../..");
+// We load from the monorepo root so all apps share a single source of truth.
+// next.config.ts may be compiled/executed from a different directory, so we
+// resolve the repo root robustly across several candidates.
+const repoRootCandidates = [
+  path.resolve(__dirname, "../.."),
+  path.resolve(__dirname, "../../.."),
+  process.cwd(),
+  path.resolve(process.cwd(), ".."),
+  "/app",
+];
+const repoRoot =
+  repoRootCandidates.find((c) => fs.existsSync(path.join(c, ".env.local"))) ??
+  repoRootCandidates[0];
+
 const runtimeNodeEnv = process.env.NODE_ENV;
 dotenv.config({ path: path.resolve(repoRoot, ".env") });
 dotenv.config({ path: path.resolve(repoRoot, ".env.local"), override: true });
@@ -27,9 +39,12 @@ const nextConfig: NextConfig = {
 
   // Pass server-side env vars loaded from the monorepo root into Next.js.
   // NEXT_PUBLIC_* vars are automatically available on the client.
-  // Non-prefixed vars below are only available server-side (middleware, SSR, API routes).
+  // We also forward the Stripe publishable key explicitly so the client always
+  // receives it regardless of Next.js' own .env discovery.
   env: {
     FEATURE_PUBLIC_LAUNCH: process.env.FEATURE_PUBLIC_LAUNCH ?? "false",
+    NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY:
+      process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? "",
   },
 };
 

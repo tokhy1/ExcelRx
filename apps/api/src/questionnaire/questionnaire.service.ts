@@ -67,14 +67,75 @@ export class QuestionnaireService {
     return { template, questions };
   }
 
+  /**
+   * Normalize flag rules from any persisted/incoming shape into a clean FlagRule[].
+   * Handles every failure mode from the bug report:
+   *  - undefined / null / missing            -> []
+   *  - incorrectly serialized (JSON string)  -> parsed then normalized
+   *  - wrong type (legacy object shape)       -> mapped to the canonical array
+   *  - malformed (bad array entries)          -> only well-formed rules kept
+   * Returns [] (no rules) as the safe default for anything unusable.
+   */
+  private normalizeFlagRules(input: unknown): FlagRule[] {
+    if (input == null) return [];
+
+    let rules: unknown = input;
+
+    if (typeof rules === "string") {
+      let parsed: unknown = rules.trim();
+      if ((parsed as string).length === 0) return [];
+      // A jsonb string value is double-encoded; keep parsing until it is no longer a string.
+      for (let i = 0; i < 3; i++) {
+        if (typeof parsed !== "string") break;
+        try {
+          parsed = JSON.parse(parsed as string);
+        } catch {
+          return [];
+        }
+      }
+      rules = parsed;
+    }
+
+    if (!Array.isArray(rules)) {
+      if (
+        rules &&
+        typeof rules === "object" &&
+        ("reject" in rules || "refer" in rules || "accept" in rules)
+      ) {
+        const mapped: FlagRule[] = [];
+        const collect = (values: unknown, action: "reject" | "refer" | "flag") => {
+          if (Array.isArray(values)) {
+            for (const v of values) mapped.push({ operator: "in", value: [v], action });
+          }
+        };
+        collect((rules as Record<string, unknown>).reject, "reject");
+        collect((rules as Record<string, unknown>).refer, "refer");
+        collect((rules as Record<string, unknown>).accept, "flag");
+        return mapped;
+      }
+      return [];
+    }
+
+    return rules
+      .filter((r): r is Record<string, unknown> => !!r && typeof r === "object")
+      .filter((r) => typeof r.operator === "string" && typeof r.action === "string")
+      .map((r) => ({
+        operator: r.operator as FlagRule["operator"],
+        value: r.value,
+        action: r.action as FlagRule["action"],
+        message: typeof r.message === "string" ? r.message : undefined,
+      }));
+  }
+
   /** Evaluate a single answer against flag rules */
   evaluateAnswer(
     answer: any,
     flagRules: FlagRule[] | null,
   ): { isFlagged: boolean; action?: "reject" | "refer" | "flag"; message?: string } {
-    if (!flagRules || !Array.isArray(flagRules) || flagRules.length === 0) return { isFlagged: false };
+    const rules = this.normalizeFlagRules(flagRules);
+    if (rules.length === 0) return { isFlagged: false };
 
-    for (const rule of flagRules) {
+    for (const rule of rules) {
       let match = false;
       switch (rule.operator) {
         case "equals": match = String(answer) === String(rule.value); break;
@@ -132,7 +193,7 @@ export class QuestionnaireService {
 
         const result = this.evaluateAnswer(
           answer.value,
-          (question.flagRules ?? []) as unknown as FlagRule[],
+          (question.flagRules as FlagRule[] | null) ?? null,
         );
 
         const [response] = await tx

@@ -130,12 +130,39 @@ export const CreateQuestionSchema = z.object({
   options: z.array(z.unknown()).optional(),
   isRequired: z.boolean().default(true),
   orderIndex: z.number().int().nonnegative().optional(),
-  flagRules: z.array(z.object({
-    operator: z.enum(["equals", "not_equals", "in", "gt", "lt", "gte", "lte"]),
-    value: z.any(),
-    action: z.enum(["reject", "refer", "flag"]),
-    message: z.string().optional(),
-  })).optional().nullable(),
+  flagRules: z.preprocess(
+    (val) => {
+      if (val == null) return null;
+      if (
+        !Array.isArray(val) &&
+        typeof val === "object" &&
+        ("reject" in val || "refer" in val || "accept" in val)
+      ) {
+        const out: Array<{ operator: string; value: unknown; action: string }> = [];
+        const collect = (values: unknown, action: string) => {
+          if (Array.isArray(values)) {
+            for (const v of values) out.push({ operator: "in", value: v, action });
+          }
+        };
+        collect((val as Record<string, unknown>).reject, "reject");
+        collect((val as Record<string, unknown>).refer, "refer");
+        collect((val as Record<string, unknown>).accept, "flag");
+        return out;
+      }
+      return val;
+    },
+    z
+      .array(
+        z.object({
+          operator: z.enum(["equals", "not_equals", "in", "gt", "lt", "gte", "lte"]),
+          value: z.any(),
+          action: z.enum(["reject", "refer", "flag"]),
+          message: z.string().optional(),
+        }),
+      )
+      .optional()
+      .nullable(),
+  ),
 });
 
 export type CreateQuestionDto = z.infer<typeof CreateQuestionSchema>;

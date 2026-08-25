@@ -120,7 +120,7 @@ export default function QuestionnairesPage() {
       try {
         flagRules = JSON.parse(questionForm.flagRules);
       } catch {
-        setMessage("Invalid flag rules JSON. Use format: {\"reject\":[\"value1\"],\"refer\":[\"value2\"]}");
+        setMessage("Invalid flag rules JSON. Use an array: [{\"operator\":\"equals\",\"value\":\"Yes\",\"action\":\"reject\",\"message\":\"Not suitable\"}]");
         return;
       }
     }
@@ -205,18 +205,14 @@ export default function QuestionnairesPage() {
   }
 
   const getFlagRuleDescription = (flagRules: any) => {
-    if (!flagRules) return null;
-    const parts: string[] = [];
-    if (flagRules.reject && flagRules.reject.length > 0) {
-      parts.push(`Reject if: ${flagRules.reject.join(", ")}`);
-    }
-    if (flagRules.refer && flagRules.refer.length > 0) {
-      parts.push(`Refer to doctor if: ${flagRules.refer.join(", ")}`);
-    }
-    if (flagRules.accept && flagRules.accept.length > 0) {
-      parts.push(`Auto-accept if: ${flagRules.accept.join(", ")}`);
-    }
-    return parts.join(" | ") || null;
+    if (!Array.isArray(flagRules) || flagRules.length === 0) return null;
+    const parts = flagRules.map((r: any) => {
+      const action =
+        r.action === "reject" ? "Reject" : r.action === "refer" ? "Refer" : r.action === "flag" ? "Flag" : String(r.action || "flag");
+      const op = r.operator ? ` ${r.operator} ` : " ";
+      return `${action} if answer${op}${JSON.stringify(r.value)}${r.message ? ` — ${r.message}` : ""}`;
+    });
+    return parts.join(" | ");
   };
 
   const typeLabels: Record<string, string> = {
@@ -349,12 +345,12 @@ export default function QuestionnairesPage() {
                   <textarea
                     value={questionForm.flagRules}
                     onChange={(e) => setQuestionForm({ ...questionForm, flagRules: e.target.value })}
-                    placeholder={'{\n  "reject": ["Yes"],\n  "refer": ["Maybe"],\n  "accept": ["No"]\n}'}
+                    placeholder={'[\n  { "operator": "equals", "value": "Yes", "action": "reject", "message": "Not suitable" }\n]'}
                     rows={4}
                     className="w-full mt-1 px-3 py-2 border rounded-lg text-sm font-mono"
                   />
                   <p className="text-xs text-text-muted mt-1">
-                    <strong>reject</strong> = consultation rejected | <strong>refer</strong> = needs doctor review | <strong>accept</strong> = auto-approved
+                    Array of rules. <strong>operator</strong> = equals | not_equals | in | gt | lt | gte | lte · <strong>value</strong> = compared value · <strong>action</strong> = reject | refer | flag · optional <strong>message</strong>.
                   </p>
                 </div>
                 <div className="flex gap-2">
