@@ -43,8 +43,8 @@ const nextConfig: NextConfig = {
   // receives it regardless of Next.js' own .env discovery.
   env: {
     FEATURE_PUBLIC_LAUNCH: process.env.FEATURE_PUBLIC_LAUNCH ?? "false",
-    NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY:
-      process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY ?? "",
+    STRIPE_PUBLISHABLE_KEY:
+      process.env.STRIPE_PUBLISHABLE_KEY ?? "",
   },
 };
 

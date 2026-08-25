@@ -161,7 +161,7 @@ export default async function ProductDetailPage({
 
             {product.isPrescriptionOnly ? (
               <Link
-                href={`/treatments/${product.slug}/consult`}
+                href={product.treatmentSlug ? `/treatments/${product.treatmentSlug}/consult` : "/treatments"}
                 className="btn-primary w-full text-base py-3.5 mb-3 text-center block"
               >
                 Start Free Consultation

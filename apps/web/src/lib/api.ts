@@ -44,6 +44,7 @@ export interface ProductDetail {
   createdAt: string;
   updatedAt: string;
   category: { id: string; name: string; slug: string } | null;
+  treatmentSlug?: string | null;
   variants: Array<{
     variant: {
       id: string;

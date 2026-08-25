@@ -309,7 +309,7 @@ if (!detected || !ALLOWED_MIMES.includes(detected.mime)) {
 
 #### Task 2.2 — Validate Stripe Configuration at Startup
 
-**Problem:** Frontend can show "Payment system is not configured" when `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` is missing. No startup validation exists.
+**Problem:** Frontend can show "Payment system is not configured" when `STRIPE_PUBLISHABLE_KEY` is missing. No startup validation exists.
 
 **Files to modify:**
 - `apps/api/src/main.ts` — add Stripe env check on bootstrap

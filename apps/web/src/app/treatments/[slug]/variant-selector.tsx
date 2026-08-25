@@ -14,6 +14,7 @@ interface Variant {
   compareAtPrice: string | null;
   status: string;
   productName: string;
+  isPrescriptionOnly?: boolean;
 }
 
 export function VariantSelector({ productSlugs, slug }: { productSlugs: string[]; slug: string }) {
@@ -41,6 +42,7 @@ export function VariantSelector({ productSlugs, slug }: { productSlugs: string[]
             allVariants.push({
               ...v,
               productName: productDetail.name,
+              isPrescriptionOnly: productDetail.isPrescriptionOnly,
             });
           }
         } catch {
@@ -132,12 +134,21 @@ export function VariantSelector({ productSlugs, slug }: { productSlugs: string[]
         })}
       </div>
       <div className="mt-6">
-        <Link
-          href={`/checkout?variantId=${selectedVariantId}`}
-          className="btn-primary text-base px-8 py-3.5 mb-3 inline-flex"
-        >
-          Buy Now
-        </Link>
+        {variants.some((v) => v.isPrescriptionOnly) ? (
+          <Link
+            href={`/treatments/${slug}/consult`}
+            className="btn-primary text-base px-8 py-3.5 mb-3 inline-flex"
+          >
+            Start Free Consultation
+          </Link>
+        ) : (
+          <Link
+            href={`/checkout?variantId=${selectedVariantId}`}
+            className="btn-primary text-base px-8 py-3.5 mb-3 inline-flex"
+          >
+            Buy Now
+          </Link>
+        )}
         <p className="text-sm text-text-muted">
           Free, confidential, and no obligation. Reviewed by UK-registered doctors.
         </p>

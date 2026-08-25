@@ -11,6 +11,7 @@ import {
   products,
   productVariants,
   consultations,
+  prescriptions,
   treatmentProducts,
   invoices,
   inventory,
@@ -133,6 +134,26 @@ export class PaymentsService {
           throw new BadRequestException(`Variant ${item.variantId} not found`);
         }
       }
+    }
+
+    // --- POM gate (INV-03) ---
+    // Prescription-only (POM) medicines may ONLY be purchased through a completed,
+    // doctor-approved consultation that issued a prescription covering the
+    // purchased product. This enforces UK pharmacy compliance (HMR 2012 / MHRA /
+    // GPhC). The web UI also routes POMs to the consultation flow, but the API is
+    // the authoritative guard: a crafted direct-checkout request is rejected here.
+    const pomVariants = variantRecords.filter((v) => v.isPrescriptionOnly);
+    if (pomVariants.length > 0) {
+      if (!dto.consultationId) {
+        throw new BadRequestException(
+          "Prescription-only items require a completed consultation. Please start a consultation before purchasing.",
+        );
+      }
+      await this.assertConsultationAuthorizesPrescription(
+        dto.consultationId,
+        dto.userId,
+        pomVariants,
+      );
     }
 
     const vatRates = await this.getVatRates();
@@ -301,6 +322,63 @@ export class PaymentsService {
       .map((i) => `${i.variantId}:${i.quantity}`)
       .sort()
       .join("|");
+  }
+
+  /**
+   * INV-03 — POM purchase authorization.
+   * Ensures a prescription-only item is only purchasable by the patient who owns
+   * an approved consultation that produced a prescription covering that product.
+   */
+  private async assertConsultationAuthorizesPrescription(
+    consultationId: string,
+    userId: string,
+    pomVariants: Array<{ productId: string }>,
+  ) {
+    const [consultation] = await db
+      .select({
+        id: consultations.id,
+        patientId: consultations.patientId,
+        treatmentId: consultations.treatmentId,
+        status: consultations.status,
+      })
+      .from(consultations)
+      .where(eq(consultations.id, consultationId))
+      .limit(1);
+
+    if (!consultation) {
+      throw new BadRequestException("Consultation not found");
+    }
+    if (consultation.patientId !== userId) {
+      throw new BadRequestException("This consultation does not belong to the current user");
+    }
+    if (consultation.status !== "approved") {
+      throw new BadRequestException(
+        `Consultation is "${consultation.status}", not approved. A prescription can only be issued for an approved consultation.`,
+      );
+    }
+
+    const [prescription] = await db
+      .select({ id: prescriptions.id })
+      .from(prescriptions)
+      .where(eq(prescriptions.consultationId, consultationId))
+      .limit(1);
+
+    if (!prescription) {
+      throw new BadRequestException("No prescription has been issued for this consultation");
+    }
+
+    const linked = await db
+      .select({ productId: treatmentProducts.productId })
+      .from(treatmentProducts)
+      .where(eq(treatmentProducts.treatmentId, consultation.treatmentId));
+
+    const allowedProductIds = new Set(linked.map((l) => l.productId));
+    const uncovered = pomVariants.filter((v) => !allowedProductIds.has(v.productId));
+    if (uncovered.length > 0) {
+      throw new BadRequestException(
+        "The prescription for this consultation does not cover the selected prescription-only product(s)",
+      );
+    }
   }
 
   private async returnExistingOrder(orderId: string, orderNumber: string, status: string, total: any) {

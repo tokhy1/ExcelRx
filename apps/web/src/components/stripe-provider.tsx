@@ -6,7 +6,7 @@ import { Elements } from "@stripe/react-stripe-js";
 import { useState, useEffect } from "react";
 
 const stripePromise = (() => {
-  const key = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY;
+  const key = process.env.STRIPE_PUBLISHABLE_KEY;
   if (!key) return null;
   return loadStripe(key);
 })();
@@ -39,8 +39,8 @@ export function StripeProvider({
         <div className="text-center">
           <p className="text-text-primary font-semibold">Payment system is not configured</p>
           <p className="text-text-secondary text-sm mt-1">
-            {!process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
-              ? "Missing NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY environment variable."
+            {!process.env.STRIPE_PUBLISHABLE_KEY
+              ? "Missing STRIPE_PUBLISHABLE_KEY environment variable."
               : "Failed to initialize Stripe. Please check your configuration."}
           </p>
         </div>

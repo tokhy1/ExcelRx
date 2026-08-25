@@ -217,6 +217,13 @@ export class CatalogService {
       ? (await db.select().from(categories).where(eq(categories.id, product.categoryId)).limit(1))[0]
       : null;
 
+    const [linkedTreatment] = await db
+      .select({ slug: treatments.slug })
+      .from(treatmentProducts)
+      .innerJoin(treatments, eq(treatmentProducts.treatmentId, treatments.id))
+      .where(eq(treatmentProducts.productId, product.id))
+      .limit(1);
+
     const imageList =
       images.length > 0
         ? images
@@ -224,7 +231,7 @@ export class CatalogService {
             const u = resolveMetaImageUrl(product.metadata);
             return u ? [{ id: "meta", url: u, altText: product.name }] : [];
           })();
-    return { ...product, variants, images: imageList, image: imageList[0]?.url ?? null, category };
+    return { ...product, variants, images: imageList, image: imageList[0]?.url ?? null, category, treatmentSlug: linkedTreatment?.slug ?? null };
   }
 
   async getFeaturedProducts(limit: number = 8) {

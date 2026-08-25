@@ -18,7 +18,7 @@
 | Consultation detail broken | Admin UI calls missing `/admin/consultations/:id`; user detail expects `answers`, API returns raw `responses` | Implement detail endpoint and normalized response with question text |
 | Questionnaire flag rules unsafe/inconsistent | Admin UI suggests object-shaped rules; API evaluator expects array of rule objects; no robust validation | Standardize flag-rule schema, validate server-side, migrate/normalize existing bad data |
 | Coupons, reviews, menus still exist despite removal requirement | They are implemented across UI/API/schema/seeds/payments/CMS/header | Remove complete dependency chains safely |
-| Stripe configuration is environment-fragile | Frontend requires `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`; backend validates only secret/webhook at runtime; PaymentIntent flow is not deterministically checked | Deterministic startup/config checks and complete payment verification flow |
+| Stripe configuration is environment-fragile | Frontend requires `STRIPE_PUBLISHABLE_KEY`; backend validates only secret/webhook at runtime; PaymentIntent flow is not deterministically checked | Deterministic startup/config checks and complete payment verification flow |
 | File uploads are insufficiently secured | Upload validation trusts client MIME and allows SVG; no magic-number check/access policy/orphan cleanup | Centralized upload policy with server-side validation and safe public/private URL handling |
 
 ### High
@@ -664,7 +664,7 @@
 
 - Validate required Stripe envs at app startup or health/readiness:
   - API: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`
-  - Web: `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`
+  - Web: `STRIPE_PUBLISHABLE_KEY`
 - Detect mismatched test/live modes between publishable and secret keys.
 - Document local env setup in root `.env.example` and README.
 - Provide clear admin/health status for payment config without exposing secrets.
