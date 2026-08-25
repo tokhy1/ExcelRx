@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FeatureFlag } from "./feature-flag";
 
 export function Footer() {
   return (
@@ -56,7 +57,7 @@ export function Footer() {
             </h4>
             <ul className="space-y-2.5">
               <li><Link href="/about" className="text-sm text-text-secondary hover:text-primary transition-colors">About Us</Link></li>
-              <li><Link href="/blog" className="text-sm text-text-secondary hover:text-primary transition-colors">Health Blog</Link></li>
+              <li><FeatureFlag name="blog"><Link href="/blog" className="text-sm text-text-secondary hover:text-primary transition-colors">Health Blog</Link></FeatureFlag></li>
               <li><a href="mailto:support@excelrx.com" className="text-sm text-text-secondary hover:text-primary transition-colors">Contact Us</a></li>
               <li><a href="tel:+442012345678" className="text-sm text-text-secondary hover:text-primary transition-colors">020 1234 5678</a></li>
             </ul>

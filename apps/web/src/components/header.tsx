@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AuthButtons, MobileMenuToggle } from "./auth-buttons";
 import { NavLink } from "./nav-link";
+import { FeatureFlag } from "./feature-flag";
 
 const navItems = [
   { id: "treatments", url: "/treatments", label: "Treatments" },
@@ -34,9 +35,15 @@ export async function Header() {
           </Link>
 
           <nav className="hidden lg:flex items-center gap-1">
-            {navItems.map((item: any) => (
-              <NavLink key={item.id} href={item.url} label={item.label} />
-            ))}
+            {navItems.map((item: any) =>
+              item.id === "blog" ? (
+                <FeatureFlag key={item.id} name="blog">
+                  <NavLink href={item.url} label={item.label} />
+                </FeatureFlag>
+              ) : (
+                <NavLink key={item.id} href={item.url} label={item.label} />
+              ),
+            )}
           </nav>
 
           <div className="hidden lg:flex items-center gap-2 sm:gap-3">

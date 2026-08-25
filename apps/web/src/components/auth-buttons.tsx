@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useAuth, authActions } from "@/lib/auth-store";
 import { apiFetch, fetchCsrfToken } from "@/lib/api-client";
+import { FeatureFlag } from "./feature-flag";
 
 export function AuthButtons() {
   const { user, status } = useAuth();
@@ -179,7 +180,7 @@ export function MobileMenuToggle() {
               <nav className="space-y-1">
                 <Link href="/products" onClick={() => setOpen(false)} className="block p-3 rounded-lg hover:bg-surface-warm text-text-secondary transition-colors">Products</Link>
                 <Link href="/treatments" onClick={() => setOpen(false)} className="block p-3 rounded-lg hover:bg-surface-warm text-text-secondary transition-colors">Treatments</Link>
-                <Link href="/blog" onClick={() => setOpen(false)} className="block p-3 rounded-lg hover:bg-surface-warm text-text-secondary transition-colors">Blog</Link>
+                <FeatureFlag name="blog"><Link href="/blog" onClick={() => setOpen(false)} className="block p-3 rounded-lg hover:bg-surface-warm text-text-secondary transition-colors">Blog</Link></FeatureFlag>
                 <Link href="/about" onClick={() => setOpen(false)} className="block p-3 rounded-lg hover:bg-surface-warm text-text-secondary transition-colors">About</Link>
               </nav>
             </div>

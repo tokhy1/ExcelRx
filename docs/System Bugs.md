@@ -687,6 +687,18 @@ Verify:
 
 Do not unnecessarily expand Blog scope.
 
+**RESOLVED** — Root cause: two pieces of blog post metadata were never populated:
+- **Publish Date**: `createBlogPost` stored `status` but never set `published_at`, so a post created directly as `published` had `published_at = NULL` (only `updateBlogPost`'s publish path set it). The user web guards `post.publishedAt`, so published-at-creation posts showed no date.
+- **Read Time**: `readingTimeMinutes` was only stored if the admin explicitly supplied it via the API; the admin UI has no input for it, so it was always `NULL` and never rendered on the user web.
+
+Fixes (minimal, no Blog scope expansion — SEO `seoMetadata` persistence/rendering intentionally left out as the web does not consume it for blogs):
+- `apps/api/src/admin/admin.service.ts`:
+  - Added `computeReadingTime(content)` — extracts plain text from markdown `body` / HTML / string, strips markup, and derives minutes at ~200 wpm (min 1).
+  - `createBlogPost`: sets `published_at = now()` when `status === "published"`, and `readingTimeMinutes = dto.readingTimeMinutes ?? computeReadingTime(dto.content)`.
+  - `updateBlogPost`: when `content` changes and `readingTimeMinutes` is not explicitly provided, recomputes read time (publish-date behavior unchanged).
+
+Verified: creating a published post (300 words) yields `publishedAt` set and `readingTimeMinutes = 2`; draft→publish via PATCH sets `publishedAt`; the user `/blog/<slug>` page now renders "X min read" and the publish date ("25 August 2026"). Persistence confirmed via the public `/cms/blog/posts` API. Test posts removed.
+
 Then STOP.
 
 ---
@@ -708,6 +720,18 @@ Determine:
 Fix the system completely if it is a valid feature.
 
 Do not merely make one endpoint return 200.
+
+**RESOLVED** — Root cause: the feature-flag system was only half-built. Admin CRUD (`/admin/feature-flags`, role-guarded), the `feature_flags` table, and the DTOs all existed and worked, but **nothing consumed the flags** — there was no public read endpoint and zero frontend code, so toggling a flag had no effect anywhere ("Feature Flags Not Working").
+
+Fix (complete vertical slice, not a stub endpoint):
+- **Backend (public read)**: `apps/api/src/app.controller.ts` — added `@Public() @Get("/feature-flags")` returning `[{ key, enabled, description }]` from the `feature_flags` table, so the frontend can read flags. Admin CRUD remains SuperAdmin-guarded.
+- **Runtime evaluation (server)**: `apps/web/src/lib/feature-flags.ts` — `getFeatureFlags()` + `isFeatureEnabled(key)` (fail-open: missing flag or API error → enabled, so nothing breaks by default).
+- **Runtime evaluation (client)**: `apps/web/src/components/feature-flag.tsx` — `<FeatureFlag name="...">` wrapper that fetches flags and conditionally renders (fail-open).
+- **Frontend behavior (wired end-to-end)**: the **Blog** feature is now flag-gated as the demonstration:
+  - Nav links wrapped: `components/header.tsx`, `components/footer.tsx`, `components/auth-buttons.tsx` (mobile menu).
+  - Route guarded server-side: `app/blog/page.tsx` and `app/blog/[slug]/page.tsx` call `isFeatureEnabled("blog")` and `notFound()` when disabled.
+
+Verified: with a `blog` flag **disabled** the public `/feature-flags` API returns it, the nav link hides, and `/blog` + `/blog/<slug>` return 404; with it **enabled** the blog is fully visible. Fail-open confirmed (deleting/misconfiguring the flag leaves the site working). A `blog` feature flag (enabled) remains in the DB as a working example; remove it anytime — the site stays functional via fail-open.
 
 Then STOP.
 

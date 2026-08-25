@@ -1,4 +1,6 @@
 import { getBlogPosts, getBlogCategories } from "@/lib/api";
+import { isFeatureEnabled } from "@/lib/feature-flags";
+import { notFound } from "next/navigation";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
@@ -8,6 +10,7 @@ export default async function BlogPage({
 }: {
   searchParams: Promise<{ page?: string; category?: string; tag?: string }>;
 }) {
+  if (!(await isFeatureEnabled("blog"))) notFound();
   const params = await searchParams;
   const page = params.page ? parseInt(params.page, 10) : 1;
   const [posts, categories] = await Promise.all([

@@ -1,4 +1,5 @@
 import { getBlogPost } from "@/lib/api";
+import { isFeatureEnabled } from "@/lib/feature-flags";
 import { sanitizeHtml } from "@/lib/sanitize-html";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -33,6 +34,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
+  if (!(await isFeatureEnabled("blog"))) return { title: "Post Not Found" };
   try {
     const post = await getBlogPost(slug);
     return { title: post.title, description: post.excerpt || "" };
@@ -47,6 +49,7 @@ export default async function BlogPostPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
+  if (!(await isFeatureEnabled("blog"))) notFound();
   let post;
   try {
     post = await getBlogPost(slug);

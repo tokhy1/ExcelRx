@@ -1956,7 +1956,31 @@ export class AdminService {
     return { ...post, tags };
   }
 
+  private computeReadingTime(content?: unknown): number | null {
+    if (!content) return null;
+    let text = "";
+    if (typeof content === "string") {
+      text = content;
+    } else if (typeof content === "object") {
+      const c = content as Record<string, unknown>;
+      if (typeof c.body === "string") text = c.body;
+      else if (typeof c.html === "string") text = c.html;
+      else text = JSON.stringify(c);
+    }
+    const plain = text
+      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/`[^`]*`/g, " ")
+      .replace(/<\/?[^>]+>/g, " ")
+      .replace(/[#>*_~`\-]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    const words = plain ? plain.split(/\s+/).filter(Boolean).length : 0;
+    if (words === 0) return null;
+    return Math.max(1, Math.round(words / 200));
+  }
+
   async createBlogPost(dto: adminDto.CreateBlogPostDto, currentUser: JwtPayload) {
+    const isPublished = dto.status === "published";
     const [post] = await db
       .insert(blogPosts)
       .values({
@@ -1966,7 +1990,8 @@ export class AdminService {
         excerpt: dto.excerpt || null,
         categoryId: dto.categoryId || null,
         status: dto.status || "draft",
-        readingTimeMinutes: dto.readingTimeMinutes || null,
+        publishedAt: isPublished ? new Date() : null,
+        readingTimeMinutes: dto.readingTimeMinutes ?? this.computeReadingTime(dto.content),
         authorId: currentUser.sub,
       })
       .returning();
@@ -1992,6 +2017,7 @@ export class AdminService {
     if (dto.status !== undefined) updateData.status = dto.status;
     if (dto.status === "published") updateData.publishedAt = new Date();
     if (dto.readingTimeMinutes !== undefined) updateData.readingTimeMinutes = dto.readingTimeMinutes;
+    else if (dto.content !== undefined) updateData.readingTimeMinutes = this.computeReadingTime(dto.content);
     const [updated] = await db.update(blogPosts).set(updateData).where(eq(blogPosts.id, postId)).returning();
     if (!updated) throw new NotFoundException("Blog post not found");
 
