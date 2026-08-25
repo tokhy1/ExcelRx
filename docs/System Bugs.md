@@ -661,6 +661,14 @@ Determine where synchronization breaks.
 
 Fix the integration.
 
+**RESOLVED** — Root cause: the admin blog editor stores post content as `{ format: "markdown", body }` (markdown), but the user-facing blog detail page (`apps/web/src/app/blog/[slug]/page.tsx`) only rendered content when `content.html` (an HTML object) or a plain string was present. Markdown content (`format: "markdown"`, `body`) matched neither branch, so the post body was silently dropped — the list/excerpt/title rendered, but the **content itself was blank** on the user web ("Blog Admin Content Not Appearing in User Web").
+
+Fixes (data rendering, no blind workaround):
+- `apps/web/package.json` (+ `pnpm-lock.yaml`): added `marked` (`^18.0.9`) for markdown→HTML rendering, linked into the `excelrx-dev-web` container's `node_modules`.
+- `apps/web/src/app/blog/[slug]/page.tsx`: added a `renderPostContent` helper handling all three content shapes — `content.html` (sanitized), markdown `{ format: "markdown", body }` (converted via `marked` then sanitized with the existing `sanitize-html`), and a plain string — with a safe "No content available" fallback. The list page (`/blog`) and the CMS public API (`/cms/blog/posts`) were already correct; admin create/edit were already persisting `status`/`publishedAt` correctly.
+
+Verified: a newly created published post with a markdown body now renders its `<h1>…</h1>` body on `/blog/<slug>`; existing real posts (HTML/markdown) still render; the `/blog` list is unaffected.
+
 Then STOP.
 
 ---

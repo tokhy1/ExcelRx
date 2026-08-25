@@ -3,6 +3,27 @@ import { sanitizeHtml } from "@/lib/sanitize-html";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
+import { marked } from "marked";
+
+function renderPostContent(content: unknown): ReactNode {
+  if (!content) return <p className="text-text-secondary">No content available.</p>;
+  if (typeof content === "string") {
+    if (!content.trim()) return <p className="text-text-secondary">No content available.</p>;
+    return <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(content) }} />;
+  }
+  if (typeof content === "object") {
+    const c = content as Record<string, unknown>;
+    if (typeof c.html === "string" && c.html.trim()) {
+      return <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(c.html) }} />;
+    }
+    if (c.format === "markdown" && typeof c.body === "string" && c.body.trim()) {
+      const html = marked.parse(c.body, { async: false }) as string;
+      return <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(html) }} />;
+    }
+  }
+  return <p className="text-text-secondary">No content available.</p>;
+}
 
 export const dynamic = "force-dynamic";
 
@@ -73,15 +94,7 @@ export default async function BlogPostPage({
         </div>
 
         <div className="prose prose-lg max-w-none text-text-primary prose-headings:font-display prose-headings:text-text-primary prose-a:text-primary prose-a:no-underline hover:prose-a:underline">
-          {post.content && typeof post.content === "object" && post.content.html && (
-            <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(post.content.html) }} />
-          )}
-          {post.content && typeof post.content === "string" && (
-            <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(post.content) }} />
-          )}
-          {!post.content && (
-            <p className="text-text-secondary">No content available.</p>
-          )}
+          {renderPostContent(post.content)}
         </div>
       </article>
     </div>
