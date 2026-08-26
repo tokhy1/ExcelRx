@@ -2,8 +2,33 @@ import { getCatalogTreatment } from "@/lib/api";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { VariantSelector } from "./variant-selector";
+import type { Metadata } from "next";
+import { JsonLd } from "@/components/json-ld";
+
+const SITE_URL = process.env.FRONTEND_URL ?? "http://localhost:8080";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  try {
+    const treatment = await getCatalogTreatment(slug);
+    if (!treatment) return {};
+    return {
+      title: treatment.name,
+      description:
+        treatment.description ??
+        `Start a free online consultation for ${treatment.name} at ExcelRx, a GPhC-registered UK online pharmacy.`,
+      alternates: { canonical: `/treatments/${slug}` },
+    };
+  } catch {
+    return {};
+  }
+}
 
 export default async function TreatmentDetailPage({
   params,
@@ -20,8 +45,29 @@ export default async function TreatmentDetailPage({
 
   const productSlugs = treatment.products?.map((tp: any) => tp.product?.slug).filter(Boolean) || [];
 
+  const breadcrumbLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_URL}/` },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: "Treatments",
+        item: `${SITE_URL}/treatments`,
+      },
+      {
+        "@type": "ListItem",
+        position: 3,
+        name: treatment.name,
+        item: `${SITE_URL}/treatments/${slug}`,
+      },
+    ],
+  };
+
   return (
     <div className="bg-surface-warm min-h-screen">
+      <JsonLd data={breadcrumbLd} />
       <div className="container-page py-8 sm:py-12">
         <nav className="flex items-center gap-2 text-sm text-text-secondary mb-8">
           <Link href="/treatments" className="hover:text-primary transition-colors">Treatments</Link>

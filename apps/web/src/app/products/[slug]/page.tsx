@@ -5,8 +5,33 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProductPurchase } from "@/components/product-purchase";
 import { Badge } from "@excelrx/ui";
+import type { Metadata } from "next";
+import { JsonLd } from "@/components/json-ld";
+
+const SITE_URL = process.env.FRONTEND_URL ?? "http://localhost:8080";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  try {
+    const product = await getCatalogProduct(slug);
+    if (!product) return {};
+    return {
+      title: product.name,
+      description:
+        product.description ??
+        `Buy ${product.name} at ExcelRx, a GPhC-registered UK online pharmacy.`,
+      alternates: { canonical: `/products/${slug}` },
+    };
+  } catch {
+    return {};
+  }
+}
 
 export default async function ProductDetailPage({
   params,
@@ -38,8 +63,59 @@ export default async function ProductDetailPage({
           ? "low-stock"
           : "out-of-stock";
 
+  const productImage = product.images?.[0]?.url;
+  const productPriceRaw = product.variants?.[0]?.variant?.price;
+  const productPrice = (() => {
+    const n = parseFloat(productPriceRaw ?? "");
+    return isNaN(n) ? "0.00" : n;
+  })();
+  const productAvailability =
+    stockStatus === "out-of-stock"
+      ? "https://schema.org/OutOfStock"
+      : "https://schema.org/InStock";
+
+  const productLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.name,
+    description: product.description ?? "",
+    ...(productImage ? { image: productImage } : {}),
+    brand: { "@type": "Brand", name: "ExcelRx" },
+    offers: {
+      "@type": "Offer",
+      priceCurrency: "GBP",
+      price: productPrice,
+      availability: productAvailability,
+      url: `${SITE_URL}/products/${product.slug}`,
+    },
+  };
+
+  const breadcrumbLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_URL}/` },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: product.category?.name ?? "Products",
+        item: product.category?.slug
+          ? `${SITE_URL}/products?category=${product.category.slug}`
+          : `${SITE_URL}/products`,
+      },
+      {
+        "@type": "ListItem",
+        position: 3,
+        name: product.name,
+        item: `${SITE_URL}/products/${product.slug}`,
+      },
+    ],
+  };
+
   return (
     <div className="bg-surface-warm min-h-screen">
+      <JsonLd data={productLd} />
+      <JsonLd data={breadcrumbLd} />
       <div className="container-page py-8 sm:py-12">
         <nav className="flex items-center gap-2 text-sm text-text-secondary mb-8">
           <Link href="/products" className="hover:text-primary transition-colors">Products</Link>
@@ -61,6 +137,7 @@ export default async function ProductDetailPage({
                   src={product.images[0].url}
                   alt={product.images[0].altText || product.name}
                   className="w-full h-full object-cover"
+                  loading="lazy"
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center">

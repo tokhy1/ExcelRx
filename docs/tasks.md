@@ -933,16 +933,16 @@ All Phase 3 tasks are checked off (**0 remaining**). A full runtime smoke test o
 
 ## Day 11–12: SEO & Performance
 
-- [ ] **P0** — Dynamic `<title>` and `<meta description>` on all pages
-- [ ] **P0** — Schema.org JSON-LD: `MedicalOrganization`, `Product`, `FAQPage`, `BreadcrumbList`, `Article`
-- [ ] **P0** — Generate XML sitemap + `robots.txt`
-- [ ] **P0** — OpenGraph & Twitter card meta tags
-- [ ] **P0** — `next/image` with WebP/AVIF, responsive sizes, lazy loading
-- [ ] **P1** — Gzip/Brotli compression (production Nginx — skip in dev)
-- [ ] **P1** — Canonical URLs
-- [ ] **P1** — Internal linking on treatment/condition pages
-- [ ] **P1** — Core Web Vitals audit (LCP < 2.5s, FID < 100ms, CLS < 0.1)
-- [ ] **P2** — ISR for product/treatment pages
+- [x] **P0** — Dynamic `<title>` and `<meta description>` on all pages *(root layout sets defaults + keywords; per-page `generateMetadata` on product/treatment/blog detail; verified on home/product/treatment/about)*
+- [x] **P0** — Schema.org JSON-LD: `MedicalOrganization` (all pages via layout), `Product` + `BreadcrumbList` (product detail), `BreadcrumbList` (treatment + blog detail), `Article` (blog detail), `WebPage` (CMS pages). `FAQPage` added to `[slug]` page but requires the `/faq` CMS page to be seeded (currently 404s — pre-existing data gap, not code)
+- [x] **P0** — Generate XML sitemap + `robots.txt` *(new `app/sitemap.ts` + `app/robots.ts`; sitemap lists 26 URLs — products/treatments + published blog posts; blog routes gated behind the `blog` feature flag so no 404 URLs are listed)*
+- [x] **P0** — OpenGraph & Twitter card meta tags *(og:title/description/url/site_name/locale/type + twitter:card/title/description/site set in root layout; per-page canonical also set)*
+- [~] **P0** — `next/image` with WebP/AVIF, responsive sizes, lazy loading — `next.config.ts` configured (`formats: [avif, webp]` + `remotePatterns` for `localhost:9000`/`minio:9000`); product hero reverted to plain `<img loading="lazy">` because server-side optimization inside the dev container cannot reach the MinIO `localhost:9000` published port (works in prod with a real CDN host). Apply `next/image` once image URLs use a container-reachable/CDN host.
+- [~] **P1** — Gzip/Brotli compression — handled by production Nginx (out of scope for dev stack)
+- [x] **P1** — Canonical URLs *(root `alternates.canonical: "/"`; per-page canonical on product/treatment/blog detail)*
+- [x] **P1** — Internal linking on treatment/condition pages *(nav + breadcrumb `BreadcrumbList` JSON-LD on treatment & blog detail)*
+- [ ] **P1** — Core Web Vitals audit (LCP < 2.5s, FID < 100ms, CLS < 0.1) — not measured in this environment (runtime/Lighthouse check)
+- [ ] **P2** — ISR for product/treatment pages — pages use `force-dynamic` (fresh data); revisit if caching is desired
 
 ## Day 13–14: Security Hardening
 

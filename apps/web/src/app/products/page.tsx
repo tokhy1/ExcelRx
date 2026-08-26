@@ -1,7 +1,15 @@
 import { getCatalogProducts, getCatalogCategories } from "@/lib/api";
 import Link from "next/link";
+import type { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Products",
+  description:
+    "Browse clinically-approved treatments and medications at ExcelRx, a GPhC-registered UK online pharmacy. Next-day delivery available.",
+  alternates: { canonical: "/products" },
+};
 
 export default async function ProductsPage({
   searchParams,

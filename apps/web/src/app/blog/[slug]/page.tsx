@@ -6,6 +6,9 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { marked } from "marked";
+import { JsonLd } from "@/components/json-ld";
+
+const SITE_URL = process.env.FRONTEND_URL ?? "http://localhost:8080";
 
 function renderPostContent(content: unknown): ReactNode {
   if (!content) return <p className="text-text-secondary">No content available.</p>;
@@ -37,7 +40,11 @@ export async function generateMetadata({
   if (!(await isFeatureEnabled("blog"))) return { title: "Post Not Found" };
   try {
     const post = await getBlogPost(slug);
-    return { title: post.title, description: post.excerpt || "" };
+    return {
+      title: post.title,
+      description: post.excerpt || post.seo?.description || "",
+      alternates: { canonical: `/blog/${slug}` },
+    };
   } catch {
     return { title: "Post Not Found" };
   }
@@ -57,8 +64,39 @@ export default async function BlogPostPage({
     notFound();
   }
 
+  const articleLd = {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: post.title,
+    description: post.excerpt ?? "",
+    datePublished: post.publishedAt,
+    publisher: { "@type": "Organization", name: "ExcelRx" },
+  };
+
+  const breadcrumbLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_URL}/` },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: "Blog",
+        item: `${SITE_URL}/blog`,
+      },
+      {
+        "@type": "ListItem",
+        position: 3,
+        name: post.title,
+        item: `${SITE_URL}/blog/${slug}`,
+      },
+    ],
+  };
+
   return (
     <div className="bg-surface-warm min-h-screen">
+      <JsonLd data={articleLd} />
+      <JsonLd data={breadcrumbLd} />
       <article className="max-w-3xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
         <nav className="flex items-center gap-2 text-sm text-text-secondary mb-6">
           <Link href="/blog" className="hover:text-primary transition-colors">Blog</Link>

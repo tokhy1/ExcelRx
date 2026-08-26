@@ -2,8 +2,16 @@ import { getBlogPosts, getBlogCategories } from "@/lib/api";
 import { isFeatureEnabled } from "@/lib/feature-flags";
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import type { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Health Blog",
+  description:
+    "Expert insights, medication guides, and the latest in pharmacy healthcare from the ExcelRx clinical team.",
+  alternates: { canonical: "/blog" },
+};
 
 export default async function BlogPage({
   searchParams,

@@ -2,6 +2,9 @@ import { getCmsPage } from "@/lib/api";
 import { sanitizeHtml } from "@/lib/sanitize-html";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import { JsonLd } from "@/components/json-ld";
+
+const SITE_URL = process.env.FRONTEND_URL ?? "http://localhost:8080";
 
 export const dynamic = "force-dynamic";
 
@@ -66,6 +69,7 @@ export async function generateMetadata({
     return {
       title: page.seo?.title || page.title,
       description: page.seo?.description || "",
+      alternates: { canonical: `/${slug}` },
       openGraph: { title: page.seo?.title || page.title, description: page.seo?.description || "", images: page.seo?.ogImageUrl ? [page.seo.ogImageUrl] : [] },
     };
   } catch {
@@ -86,8 +90,42 @@ export default async function CmsPage({
     notFound();
   }
 
+  const webPageLd = {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    name: page.title,
+    description: page.seo?.description || "",
+    url: `${SITE_URL}/${slug}`,
+  };
+
+  const faqLd =
+    slug === "faq"
+      ? (() => {
+          const faqs: Array<{ q: string; a: string }> = [];
+          for (const block of page.blocks || []) {
+            if (block.type === "faq" && Array.isArray(block.data?.faqs)) {
+              for (const f of block.data.faqs) {
+                if (f?.q && f?.a) faqs.push({ q: f.q, a: f.a });
+              }
+            }
+          }
+          if (faqs.length === 0) return null;
+          return {
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            mainEntity: faqs.map((f) => ({
+              "@type": "Question",
+              name: f.q,
+              acceptedAnswer: { "@type": "Answer", text: f.a },
+            })),
+          };
+        })()
+      : null;
+
   return (
     <div className="bg-surface-warm min-h-screen">
+      <JsonLd data={webPageLd} />
+      {faqLd && <JsonLd data={faqLd} />}
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
         {page.blocks && page.blocks.length > 0 ? (
           page.blocks.sort((a: any, b: any) => a.orderIndex - b.orderIndex).map(renderBlock)

@@ -36,6 +36,16 @@ const nextConfig: NextConfig = {
     ignoreDuringBuilds: true,
   },
   transpilePackages: ["@excelrx/ui", "@excelrx/types", "@excelrx/utils"],
+  images: {
+    // Serve modern formats; next/image lazy-loads by default.
+    formats: ["image/avif", "image/webp"],
+    remotePatterns: [
+      { protocol: "http", hostname: "localhost", port: "9000" },
+      { protocol: "https", hostname: "localhost", port: "9000" },
+      { protocol: "http", hostname: "minio", port: "9000" },
+      { protocol: "https", hostname: "minio", port: "9000" },
+    ],
+  },
 
   // Pass server-side env vars loaded from the monorepo root into Next.js.
   // NEXT_PUBLIC_* vars are automatically available on the client.

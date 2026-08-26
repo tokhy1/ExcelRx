@@ -1,7 +1,15 @@
 import { getCatalogTreatments } from "@/lib/api";
 import Link from "next/link";
+import type { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Treatments",
+  description:
+    "Start a free, confidential online consultation with a UK-registered doctor at ExcelRx. GPhC-registered online pharmacy, discreet delivery.",
+  alternates: { canonical: "/treatments" },
+};
 
 export default async function TreatmentsPage() {
   const treatments = await getCatalogTreatments();
