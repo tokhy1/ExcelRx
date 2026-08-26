@@ -28,6 +28,7 @@ import {
   consultations,
   doctors,
   pharmacists,
+  featureFlags,
 } from "./schema";
 
 // ═══════════════════════════════════════════════════════════════
@@ -206,6 +207,13 @@ async function seedCms() {
   await db.insert(cmsPages).values({ title: "Privacy Policy", slug: "privacy-policy", content: { html: "<h2>Privacy Policy</h2><p>We take your privacy seriously. This policy explains how we collect, use, and protect your personal data.</p>" }, status: "published", publishedAt: new Date() }).onConflictDoUpdate({ target: cmsPages.slug, set: { title: "Privacy Policy" } }).returning();
   await db.insert(cmsPages).values({ title: "Terms & Conditions", slug: "terms", content: { html: "<h2>Terms & Conditions</h2><p>Please read these terms carefully before using our service.</p>" }, status: "published", publishedAt: new Date() }).onConflictDoUpdate({ target: cmsPages.slug, set: { title: "Terms & Conditions" } }).returning();
 
+  // FAQ page (drives the FAQPage JSON-LD in [slug]/page.tsx)
+  const faqPage = await db.insert(cmsPages).values({ title: "FAQ", slug: "faq", content: { html: "<h2>Frequently Asked Questions</h2><p>Answers to the most common questions about our online pharmacy service.</p>" }, status: "published", publishedAt: new Date() }).onConflictDoUpdate({ target: cmsPages.slug, set: { title: "FAQ", status: "published" } }).returning().then(r => r[0]);
+  if (faqPage) {
+    await db.delete(cmsBlocks).where(eq(cmsBlocks.pageId, faqPage.id));
+    await db.insert(cmsBlocks).values({ pageId: faqPage.id, type: "faq", data: { title: "Frequently Asked Questions", faqs: [{ q: "Is ExcelRx a registered pharmacy?", a: "Yes. ExcelRx is a GPhC-registered online pharmacy. Our pharmacists and doctors are UK-licensed." }, { q: "How does the online consultation work?", a: "Complete a free medical questionnaire reviewed by one of our UK-registered doctors. If approved, your treatment is dispatched discreetly." }, { q: "How quickly will my order arrive?", a: "Approved orders are typically dispatched the same day and delivered within 1-3 working days." }, { q: "Is my data kept private?", a: "Absolutely. We are fully GDPR-compliant and your medical data is handled by our clinical team only." }] }, orderIndex: 0 });
+  }
+
   console.info("→ Seeding blog content...");
   const [catHealth] = await db.insert(blogCategories).values({ name: "Health Guides", slug: "health-guides" }).onConflictDoUpdate({ target: blogCategories.slug, set: { name: "Health Guides" } }).returning();
   await db.insert(blogCategories).values({ name: "Medication Info", slug: "medication-info" }).onConflictDoUpdate({ target: blogCategories.slug, set: { name: "Medication Info" } }).returning();
@@ -219,6 +227,16 @@ async function seedCms() {
     await db.insert(blogPosts).values({ title: "Online Pharmacy Safety: What to Look For", slug: "online-pharmacy-safety", content: { html: "<p>When choosing an online pharmacy, safety should be your top priority.</p>" }, excerpt: "Essential tips for identifying a safe and legitimate online pharmacy in the UK.", categoryId: catHealth.id, status: "published", publishedAt: new Date(), readingTimeMinutes: 3 }).onConflictDoUpdate({ target: blogPosts.slug, set: { title: "Online Pharmacy Safety: What to Look For" } }).returning();
   }
   console.info("✓ CMS seed complete");
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Part 3b — Feature Flags
+// ═══════════════════════════════════════════════════════════════
+
+async function seedFeatureFlags() {
+  console.info("→ Seeding feature flags...");
+  await db.insert(featureFlags).values({ key: "blog", enabled: true, description: "Enables the health blog section" }).onConflictDoUpdate({ target: featureFlags.key, set: { enabled: true, description: "Enables the health blog section" } });
+  console.info("✓ Feature flags seed complete");
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -631,6 +649,7 @@ async function main() {
     // 2. Development/demo data
     await seedCatalog();
     await seedCms();
+    await seedFeatureFlags();
     await seedQuestionnaires();
     // 3. Test data for dashboard testing
     await seedTestUsers();
