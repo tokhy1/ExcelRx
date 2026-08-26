@@ -140,7 +140,7 @@ function ConsultationsContent() {
                     View →
                   </Link>
                 </div>
-                {cons.status === "approved" && (!hasOrder || ["payment_failed", "refunded"].includes(cons.order?.status)) && (
+                {cons.status === "approved" && (!hasOrder || (cons.order?.status && ["payment_failed", "refunded"].includes(cons.order.status))) && (
                   <div className="mt-3 p-3 bg-success/5 border border-success/20 rounded-xl">
                     <p className="text-sm text-success font-medium mb-2">
                       Your consultation has been approved. You can now proceed to order your treatment.

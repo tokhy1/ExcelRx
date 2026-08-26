@@ -6,6 +6,7 @@ import { useAuth, authActions } from "@/lib/auth-store";
 import { apiFetch } from "@/lib/api-client";
 import { AuthGuard } from "@/components/auth-guard";
 import { ApiError } from "@/lib/api-client";
+import { NotificationPreferences } from "@/components/notification-preferences";
 
 interface Session {
   id: string;
@@ -157,6 +158,9 @@ function ProfileTab({ user }: { user: NonNullable<ReturnType<typeof useAuth>["us
 
       {/* Change password */}
       <ChangePasswordForm />
+
+      {/* Notification preferences */}
+      <NotificationPreferences />
     </div>
   );
 }

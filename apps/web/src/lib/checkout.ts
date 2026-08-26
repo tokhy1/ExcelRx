@@ -43,3 +43,35 @@ export function clearCheckoutIdempotencyKeys(): void {
   }
   toRemove.forEach((k) => window.sessionStorage.removeItem(k));
 }
+
+/**
+ * Idempotency key for a CART-based checkout.
+ *
+ * The key is stable for the EXACT cart contents (sorted variantId:qty pairs +
+ * userId), so retries / StrictMode remounts / double-clicks within one purchase
+ * attempt reuse the SAME order (dedup). Changing anything in the cart produces a
+ * DIFFERENT identity and therefore a NEW key — preventing Stripe's
+ * "keys can only be used with the same parameters" error (BUG-26) while never
+ * reusing a finished key for a new purchase. The random key is stored in
+ * sessionStorage per cart signature and cleared on successful payment via
+ * `clearCheckoutIdempotencyKeys`.
+ */
+export function getCheckoutIdempotencyKeyForCart(
+  items: Array<{ variantId: string; quantity: number }>,
+  userId: string,
+): string {
+  const signature = items
+    .map((i) => `${i.variantId}:${i.quantity}`)
+    .sort()
+    .join("|");
+  const identity = `cart__${userId || "none"}__${signature}`;
+  const storageKey = `checkout_idem_${identity}`;
+  if (typeof window !== "undefined") {
+    const existing = window.sessionStorage.getItem(storageKey);
+    if (existing) return existing;
+    const key = `cko_${crypto.randomUUID()}`;
+    window.sessionStorage.setItem(storageKey, key);
+    return key;
+  }
+  return `cko_${Math.random().toString(36).slice(2)}`;
+}

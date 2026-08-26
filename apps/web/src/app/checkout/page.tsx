@@ -4,7 +4,8 @@ import { useState, useEffect, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth-store";
 import { apiFetch, getApiUrl } from "@/lib/api-client";
-import { getCheckoutIdempotencyKey, clearCheckoutIdempotencyKeys } from "@/lib/checkout";
+import { getCheckoutIdempotencyKey, getCheckoutIdempotencyKeyForCart, clearCheckoutIdempotencyKeys } from "@/lib/checkout";
+import { useCartStore, useCartHydrated } from "@/lib/cart-store";
 import { AuthGuard } from "@/components/auth-guard";
 import { StripeProvider } from "@/components/stripe-provider";
 import {
@@ -63,6 +64,10 @@ function CheckoutContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAuth();
+  const cartMode = searchParams?.get("cart") === "1";
+  const cartItems = useCartStore((s) => s.items);
+  const clearCart = useCartStore((s) => s.clear);
+  const cartHydrated = useCartHydrated();
 
   const variantId = searchParams?.get("variantId") || "";
   const quantity = parseInt(searchParams?.get("quantity") || "1");
@@ -81,31 +86,49 @@ function CheckoutContent() {
   const intentRef = useRef<IntentResponse | null>(null);
 
   useEffect(() => {
-    if (!variantId && !consultationId) {
+    // For cart checkout we must wait until the persisted cart has rehydrated
+    // from localStorage before reading its contents.
+    if (cartMode && !cartHydrated) return;
+    if (!cartMode && !variantId && !consultationId) {
       setError("No product or consultation selected. Please go back and choose a treatment.");
       setLoading(false);
       return;
     }
+    if (cartMode && cartItems.length === 0) {
+      setError("Your cart is empty. Please add a product before checking out.");
+      setLoading(false);
+      return;
+    }
     createIntent();
-  }, [variantId, consultationId, quantity]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartMode, cartHydrated, variantId, consultationId, quantity, cartItems.length]);
 
   const createIntent = async () => {
     const reqId = ++latestReqRef.current;
     try {
       const body: any = {};
 
-      if (variantId) {
+      if (cartMode) {
+        body.items = cartItems.map((i) => ({ variantId: i.variantId, quantity: i.quantity }));
+      } else if (variantId) {
         body.items = [{ variantId, quantity }];
       }
       if (consultationId) {
         body.consultationId = consultationId;
       }
 
+      const idempotencyKey = cartMode
+        ? getCheckoutIdempotencyKeyForCart(
+            cartItems.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
+            user?.id || "",
+          )
+        : getCheckoutIdempotencyKey(consultationId, variantId, quantity);
+
       const data = await apiFetch<IntentResponse>("/payments/intent", {
         method: "POST",
         body: JSON.stringify({
           ...body,
-          idempotencyKey: getCheckoutIdempotencyKey(consultationId, variantId, quantity),
+          idempotencyKey,
         }),
       });
 
@@ -174,6 +197,8 @@ function CheckoutContent() {
         total={total}
         firstItem={firstItem}
         quantity={quantity}
+        cartMode={cartMode}
+        onPaid={() => { if (cartMode) clearCart(); }}
       />
     </StripeProvider>
   );
@@ -188,6 +213,8 @@ function CheckoutForm({
   total,
   firstItem,
   quantity,
+  cartMode,
+  onPaid,
 }: {
   intent: IntentResponse;
   subtotal: number;
@@ -197,6 +224,8 @@ function CheckoutForm({
   total: number;
   firstItem?: IntentResponse["items"][0];
   quantity: number;
+  cartMode: boolean;
+  onPaid?: () => void;
 }) {
   const router = useRouter();
   const stripe = useStripe();
@@ -254,7 +283,6 @@ function CheckoutForm({
           payment_method: { card: cardElement, billing_details: billingDetails },
           return_url: `${window.location.origin}/checkout/success?orderId=${intent.orderId}&orderNumber=${intent.orderNumber}`,
         },
-        { redirect: "if_required" },
       );
 
       if (confirmError) {
@@ -275,6 +303,9 @@ function CheckoutForm({
         // later re-checkout of the same consultation starts a NEW purchase with a
         // NEW key (reusing the old key would make Stripe reject it).
         clearCheckoutIdempotencyKeys();
+        // For cart checkouts, also empty the cart so another user/session never
+        // sees this purchase's items (BUG-22) and a fresh purchase starts empty.
+        onPaid?.();
         router.push(
           `/checkout/success?orderId=${intent.orderId}&orderNumber=${intent.orderNumber}`,
         );

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AuthButtons, MobileMenuToggle } from "./auth-buttons";
 import { NavLink } from "./nav-link";
 import { FeatureFlag } from "./feature-flag";
+import { CartBadge } from "./cart-badge";
 
 const navItems = [
   { id: "treatments", url: "/treatments", label: "Treatments" },
@@ -47,6 +48,7 @@ export async function Header() {
           </nav>
 
           <div className="hidden lg:flex items-center gap-2 sm:gap-3">
+            <CartBadge className="px-2" />
             <AuthButtons />
             <Link
               href="/products"

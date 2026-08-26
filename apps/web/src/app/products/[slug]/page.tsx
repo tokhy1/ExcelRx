@@ -3,6 +3,7 @@ import {
 } from "@/lib/api";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ProductPurchase } from "@/components/product-purchase";
 
 export const dynamic = "force-dynamic";
 
@@ -119,65 +120,19 @@ export default async function ProductDetailPage({
               </div>
             )}
 
-            {product.variants.length > 0 && (
-              <div className="space-y-3 mb-8">
-                <h3 className="font-display text-sm font-semibold text-text-primary uppercase tracking-wider mb-4">
-                  Available Options
-                </h3>
-                {product.variants.map(({ variant, inv }: any) => {
-                  const available = inv?.quantity > 0;
-                  return (
-                    <div
-                      key={variant.id}
-                      className={`flex items-center justify-between p-4 rounded-xl border transition-all cursor-pointer ${
-                        available
-                          ? "border-gray-200 hover:border-primary/40 hover:shadow-soft"
-                          : "border-gray-100 opacity-50"
-                      }`}
-                    >
-                      <div>
-                        <p className="font-medium text-text-primary">
-                          {[variant.strength, variant.packSize, variant.sku].filter(Boolean).join(" ")}
-                        </p>
-                        <p className="text-xs text-text-muted mt-0.5">
-                          {available ? (inv.quantity <= inv.lowStockThreshold ? `Only ${inv.quantity} left` : "In stock") : "Out of stock"}
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-xl font-bold text-primary">
-                          &pound;{(() => { const val = parseFloat(variant.price); return isNaN(val) ? "0.00" : val.toFixed(2); })()}
-                        </p>
-                        {variant.compareAtPrice && (
-                          <p className="text-sm text-text-muted line-through">
-                            &pound;{(() => { const val = parseFloat(variant.compareAtPrice); return isNaN(val) ? "0.00" : val.toFixed(2); })()}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {product.isPrescriptionOnly ? (
-              <Link
-                href={product.treatmentSlug ? `/treatments/${product.treatmentSlug}/consult` : "/treatments"}
-                className="btn-primary w-full text-base py-3.5 mb-3 text-center block"
-              >
-                Start Free Consultation
-              </Link>
+            {product.variants.length > 0 ? (
+              <ProductPurchase
+                productSlug={product.slug}
+                productName={product.name}
+                isPrescriptionOnly={product.isPrescriptionOnly}
+                treatmentSlug={product.treatmentSlug}
+                imageUrl={product.images[0]?.url}
+                variants={product.variants}
+              />
             ) : (
-              <Link
-                href={`/checkout?variantId=${product.variants[0]?.variant?.id || ""}&quantity=1`}
-                className="btn-primary w-full text-base py-3.5 mb-3 text-center block"
-              >
-                Add to Cart
-              </Link>
-            )}
-            {product.isPrescriptionOnly && (
-              <p className="text-xs text-text-muted text-center">
-                Free consultation, no obligation. Approved by UK-registered doctors.
-              </p>
+              <div className="p-4 bg-error/10 border border-error/20 rounded-xl text-sm text-error mb-3">
+                This product is currently unavailable.
+              </div>
             )}
 
             <div className="mt-8 pt-6 border-t border-gray-100 grid grid-cols-3 gap-4">

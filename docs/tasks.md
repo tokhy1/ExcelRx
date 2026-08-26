@@ -907,14 +907,17 @@ All Phase 3 tasks are checked off (**0 remaining**). A full runtime smoke test o
 
 > **Enhancement:** Add shopping cart and direct checkout for OTC (over-the-counter) products without requiring consultation. Currently, only prescription products have a complete purchase flow (via consultations).
 
-- [ ] **P1** — Shopping cart state management (Zustand store for cart items)
-- [ ] **P1** — "Add to Cart" / "Buy Now" buttons on product pages (OTC products only)
-- [ ] **P1** — Cart page with item list, quantity controls, remove items
-- [ ] **P1** — Direct checkout flow for OTC products (no consultation required)
-- [ ] **P1** — Cart badge in header showing item count
-- [ ] **P1** — Persist cart in localStorage for returning users
-- [ ] **P1** — Cart validation (check stock, prescription requirements)
-- [ ] **P1** — Integrate cart with existing checkout page (reuse Stripe Elements)
+- [x] **P1** — Shopping cart state management (Zustand store for cart items) — `apps/web/src/lib/cart-store.ts` (persist + hydration-safe hooks)
+- [x] **P1** — "Add to Cart" / "Buy Now" buttons on product pages (OTC products only) — `apps/web/src/components/product-purchase.tsx` (variant select fixes BUG-27)
+- [x] **P1** — Cart page with item list, quantity controls, remove items — `apps/web/src/app/cart/page.tsx`
+- [x] **P1** — Direct checkout flow for OTC products (no consultation required) — `checkout?cart=1` reuses Stripe Elements
+- [x] **P1** — Cart badge in header showing item count — `apps/web/src/components/cart-badge.tsx` (desktop + mobile menu)
+- [x] **P1** — Persist cart in localStorage for returning users — Zustand `persist` (key `excelrx-cart`)
+- [x] **P1** — Cart validation (check stock, prescription requirements) — backend stock guard in `payments.service.ts`; POM stays consultation-gated
+- [x] **P1** — Integrate cart with existing checkout page (reuse Stripe Elements) — `apps/web/src/app/checkout/page.tsx` cart mode
+- [x] **P2** — Notification preferences UI — `apps/web/src/components/notification-preferences.tsx` wired into `/account` (PATCH `/users/me/notification-preferences`)
+- [x] **P1** — Logout clears cart (BUG-22) — `auth-store.ts clearAuth()` calls `cart-store.clear()`
+> 🔄 *Saved payment methods (Stripe Customer + SetupIntent) — **EXCLUDED** from this pass per user request; remains a Phase 4 backlog item.*
 
 ## Day 11–12: UI/UX & Responsive Design
 

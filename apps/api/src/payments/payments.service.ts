@@ -152,6 +152,26 @@ export class PaymentsService {
       }
     }
 
+    // --- Stock guard (prevents overselling) ---
+    // The requested quantity for any variant must not exceed available
+    // inventory. Inventory is decremented later, at payment success; this is the
+    // authoritative pre-charge check so we never take payment for stock we
+    // cannot fulfil.
+    const invRows = await db
+      .select({ variantId: inventory.variantId, quantity: inventory.quantity })
+      .from(inventory)
+      .where(inArray(inventory.variantId, variantIds));
+    const invByVariant = new Map(invRows.map((r) => [r.variantId, r.quantity]));
+    for (const item of dto.items) {
+      const available = invByVariant.get(item.variantId) ?? 0;
+      if (item.quantity > available) {
+        const v = variantRecords.find((vr) => vr.id === item.variantId);
+        throw new BadRequestException(
+          `Only ${available} of "${v?.productName ?? "this item"}" in stock. Please reduce the quantity.`,
+        );
+      }
+    }
+
     // --- POM gate (INV-03) ---
     // Prescription-only (POM) medicines may ONLY be purchased through a completed,
     // doctor-approved consultation that issued a prescription covering the
