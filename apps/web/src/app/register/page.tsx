@@ -20,6 +20,7 @@ export default function RegisterPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [consents, setConsents] = useState({ data: false, gp: false });
 
   const update = (field: string, value: string) =>
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -38,6 +39,10 @@ export default function RegisterPage() {
     }
     if (!/[A-Z]/.test(form.password) || !/[a-z]/.test(form.password) || !/[0-9]/.test(form.password) || !/[^A-Za-z0-9]/.test(form.password)) {
       setError("Password must contain uppercase, lowercase, a number, and a special character");
+      return;
+    }
+    if (!consents.data || !consents.gp) {
+      setError("Please provide your consent to continue");
       return;
     }
 
@@ -149,6 +154,28 @@ export default function RegisterPage() {
             <label htmlFor="confirmPassword" className="block text-sm font-medium text-text-primary mb-1.5">Confirm password <span className="text-error">*</span></label>
             <input id="confirmPassword" type="password" required value={form.confirmPassword} onChange={(e) => update("confirmPassword", e.target.value)} className="input-field" placeholder="Repeat your password" autoComplete="new-password" />
           </div>
+
+          <label className="flex items-start gap-2 text-sm text-text-secondary cursor-pointer">
+            <input
+              type="checkbox"
+              required
+              checked={consents.data}
+              onChange={(e) => setConsents((p) => ({ ...p, data: e.target.checked }))}
+              className="rounded border-gray-300 text-primary focus:ring-primary mt-0.5"
+            />
+            <span>I consent to ExcelRx processing my personal data to create and manage my account and provide pharmacy services, as described in the <Link href="/privacy-policy" className="text-primary hover:underline">Privacy Policy</Link>.</span>
+          </label>
+
+          <label className="flex items-start gap-2 text-sm text-text-secondary cursor-pointer">
+            <input
+              type="checkbox"
+              required
+              checked={consents.gp}
+              onChange={(e) => setConsents((p) => ({ ...p, gp: e.target.checked }))}
+              className="rounded border-gray-300 text-primary focus:ring-primary mt-0.5"
+            />
+            <span>I consent to my GP being contacted by ExcelRx if clinically necessary for my care (for example, to verify prescriptions or medical history).</span>
+          </label>
 
           <label className="flex items-start gap-2 text-sm text-text-secondary cursor-pointer">
             <input type="checkbox" required className="rounded border-gray-300 text-primary focus:ring-primary mt-0.5" />

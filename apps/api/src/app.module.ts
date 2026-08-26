@@ -17,6 +17,7 @@ import { SettingsModule } from "./settings/settings.module";
 import { PrescriptionsModule } from "./prescriptions/prescriptions.module";
 import { NotificationModule } from "./notifications/notification.module";
 import { SupportModule } from "./support/support.module";
+import { DsarModule } from "./dsar/dsar.module";
 import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { PermissionsGuard } from "./common/guards/permissions.guard";
 import { AppThrottlerGuard } from "./common/guards/app-throttler.guard";
@@ -50,6 +51,7 @@ import { AppThrottlerGuard } from "./common/guards/app-throttler.guard";
     SettingsModule,
     NotificationModule,
     SupportModule,
+    DsarModule,
   ],
   controllers: [AppController],
   providers: [

@@ -71,3 +71,23 @@ export const notificationPreferences = pgTable("notification_preferences", {
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
 });
+
+/**
+ * Data Subject Access Requests (DSAR) — GDPR Articles 15/16/17/21.
+ * Users can request access to, rectification of, erasure of, or object to
+ * processing of their personal data. The table is created in dev via seed
+ * SQL (see seed-dev.ts) to avoid running a migration on the dev database.
+ */
+export const dsarRequests = pgTable("dsar_requests", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  type: varchar("type", { length: 20 }).notNull(), // access | erasure | rectification | objection | portability
+  status: varchar("status", { length: 20 }).default("pending").notNull(),
+  notes: text("notes"),
+  requestedAt: timestamp("requested_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true, mode: "date" }),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+});

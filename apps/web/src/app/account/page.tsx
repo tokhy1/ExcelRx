@@ -26,7 +26,7 @@ export default function AccountPage() {
 
 function AccountContent() {
   const { user, accessToken } = useAuth();
-  const [activeTab, setActiveTab] = useState<"profile" | "security">("profile");
+  const [activeTab, setActiveTab] = useState<"profile" | "security" | "privacy">("profile");
   const [sessions, setSessions] = useState<Session[]>([]);
   const [loadingSessions, setLoadingSessions] = useState(false);
 
@@ -99,7 +99,7 @@ function AccountContent() {
       <div className="border-b border-gray-100 bg-white">
         <div className="container-page">
           <nav className="flex gap-0">
-            {(["profile", "security"] as const).map((tab) => (
+            {(["profile", "security", "privacy"] as const).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
@@ -126,6 +126,7 @@ function AccountContent() {
             onLogoutAll={handleLogoutAll}
           />
         )}
+        {activeTab === "privacy" && <PrivacyTab />}
       </div>
     </div>
   );
@@ -550,6 +551,106 @@ function MfaSection() {
           </form>
         </div>
       )}
+    </div>
+  );
+}
+
+/* ── Privacy & Data (GDPR / DSAR) ── */
+function PrivacyTab() {
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState<"export" | "delete" | "">("");
+
+  const handleDownload = async () => {
+    setLoading("export");
+    setMessage("");
+    setError("");
+    try {
+      const data = await apiFetch<any>("/users/me/data-export");
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `excelrx-my-data-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setMessage("Your personal data has been downloaded as a JSON file.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to download your data.");
+    } finally {
+      setLoading("");
+    }
+  };
+
+  const handleDeleteRequest = async () => {
+    if (
+      !window.confirm(
+        "Request permanent deletion of your account and personal data? This cannot be undone, and our pharmacy team will review the request before acting.",
+      )
+    ) {
+      return;
+    }
+    setLoading("delete");
+    setMessage("");
+    setError("");
+    try {
+      await apiFetch("/users/me/dsar", {
+        method: "POST",
+        body: JSON.stringify({ type: "erasure" }),
+      });
+      setMessage(
+        "Your deletion request has been submitted. Our team will process it within 30 days, as required by GDPR.",
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to submit your request.");
+    } finally {
+      setLoading("");
+    }
+  };
+
+  return (
+    <div className="grid gap-6 max-w-2xl">
+      <div className="bg-white rounded-2xl shadow-card p-6">
+        <h2 className="font-display text-lg font-bold text-text-primary mb-1">Your Data &amp; Privacy</h2>
+        <p className="text-sm text-text-secondary mb-4">
+          Under UK GDPR you can access the personal data we hold about you and request its
+          deletion. You can also review our{" "}
+          <Link href="/privacy-policy" className="text-primary hover:underline">Privacy Policy</Link> and{" "}
+          <Link href="/cookie-policy" className="text-primary hover:underline">Cookie Policy</Link>.
+        </p>
+        {message && (
+          <div className="p-3 bg-success/10 border border-success/20 rounded-xl text-sm text-success mb-4">{message}</div>
+        )}
+        {error && (
+          <div className="p-3 bg-error/10 border border-error/20 rounded-xl text-sm text-error mb-4">{error}</div>
+        )}
+
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 bg-surface-warm rounded-xl">
+            <div>
+              <p className="text-sm font-medium text-text-primary">Download my data</p>
+              <p className="text-xs text-text-muted">Get a copy of all personal data we hold about you.</p>
+            </div>
+            <button onClick={handleDownload} disabled={loading === "export"} className="btn-outline text-sm py-2 px-4 shrink-0">
+              {loading === "export" ? "Preparing..." : "Download"}
+            </button>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 bg-surface-warm rounded-xl">
+            <div>
+              <p className="text-sm font-medium text-text-primary">Request account deletion</p>
+              <p className="text-xs text-text-muted">Ask us to erase your account and personal data.</p>
+            </div>
+            <button onClick={handleDeleteRequest} disabled={loading === "delete"} className="btn-outline text-sm py-2 px-4 shrink-0 text-error border-error/30 hover:bg-error/5">
+              {loading === "delete" ? "Submitting..." : "Request deletion"}
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

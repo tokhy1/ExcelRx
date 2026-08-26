@@ -12,7 +12,7 @@
  * Run with:  pnpm db:seed-dev
  */
 
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import * as argon2 from "argon2";
 import * as crypto from "node:crypto";
 import { db } from "./client";
@@ -603,6 +603,25 @@ async function seedTestConsultations() {
 
   console.info(`  ✅ Seeded ${consultationSeeds.length} test consultations`);
 }
+async function ensureDsarTable() {
+  // `id` has no DB default on purpose: it is generated in app code (crypto.randomUUID)
+  // so the CREATE TABLE does not depend on gen_random_uuid() availability.
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS dsar_requests (
+      id uuid PRIMARY KEY,
+      user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      type varchar(20) NOT NULL,
+      status varchar(20) NOT NULL DEFAULT 'pending',
+      notes text,
+      requested_at timestamptz NOT NULL DEFAULT now(),
+      resolved_at timestamptz,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    );
+  `);
+  console.info("  ✅ Ensured dsar_requests table exists");
+}
+
 async function seedAdminUser() {
   const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, "admin@excelrx.com")).limit(1);
 
@@ -641,6 +660,8 @@ async function main() {
   console.info("=== ExcelRx Development Seed ===");
   console.info("Seeding: roles + permissions + catalog + CMS + questionnaires + test data");
   try {
+    // 0. Ensure compliance tables exist (DSAR) without a migration on dev DB
+    await ensureDsarTable();
     // 1. Production-essential data first
     const roleMap = await seedRoles();
     const permMap = await seedPermissions();
