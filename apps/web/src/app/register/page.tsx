@@ -112,7 +112,7 @@ export default function RegisterPage() {
             <div className="p-3 bg-error/10 border border-error/20 rounded-xl text-sm text-error">{error}</div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="firstName" className="block text-sm font-medium text-text-primary mb-1.5">First name <span className="text-error">*</span></label>
               <input id="firstName" type="text" required value={form.firstName} onChange={(e) => update("firstName", e.target.value)} className="input-field" placeholder="John" />
@@ -128,7 +128,7 @@ export default function RegisterPage() {
             <input id="email" type="email" required value={form.email} onChange={(e) => update("email", e.target.value)} className="input-field" placeholder="you@example.com" autoComplete="email" />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="phone" className="block text-sm font-medium text-text-primary mb-1.5">Phone <span className="text-error">*</span></label>
               <input id="phone" type="tel" required value={form.phone} onChange={(e) => update("phone", e.target.value)} className="input-field" placeholder="+44 20 1234 5678" pattern="^\+?[\d\s\-()]{7,20}$" />

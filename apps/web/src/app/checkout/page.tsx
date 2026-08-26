@@ -8,6 +8,7 @@ import { getCheckoutIdempotencyKey, getCheckoutIdempotencyKeyForCart, clearCheck
 import { useCartStore, useCartHydrated } from "@/lib/cart-store";
 import { AuthGuard } from "@/components/auth-guard";
 import { StripeProvider } from "@/components/stripe-provider";
+import { TrustSignals } from "@/components/trust-signals";
 import {
   CardElement,
   useStripe,
@@ -437,6 +438,8 @@ function CheckoutForm({
               Your payment is processed securely by Stripe.
               {firstItem?.isPrescriptionOnly && " Medicines are non-returnable once dispensed."}
             </p>
+
+            <TrustSignals className="mt-4 justify-center" />
           </form>
         </div>
       </div>

@@ -1,4 +1,7 @@
-import React from "react";
+"use client";
+
+import React, { useEffect } from "react";
+import { createPortal } from "react-dom";
 
 export function Button({
   children,
@@ -91,9 +94,11 @@ export function Card({
 export function Badge({
   children,
   variant = "default",
+  className = "",
 }: {
   children: React.ReactNode;
   variant?: "default" | "success" | "warning" | "error" | "prescription";
+  className?: string;
 }) {
   const variants: Record<string, string> = {
     default: "bg-gray-100 text-[#5a5a5a]",
@@ -105,7 +110,7 @@ export function Badge({
 
   return (
     <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${variants[variant]}`}
+      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${variants[variant]} ${className}`}
     >
       {children}
     </span>
@@ -117,5 +122,97 @@ export function Skeleton({ className = "" }: { className?: string }) {
     <div
       className={`animate-pulse bg-gray-200 rounded ${className}`}
     />
+  );
+}
+
+export function Alert({
+  children,
+  variant = "info",
+  className = "",
+}: {
+  children: React.ReactNode;
+  variant?: "info" | "success" | "warning" | "error";
+  className?: string;
+}) {
+  const variants: Record<string, string> = {
+    info: "bg-primary/10 border-primary/20 text-primary",
+    success: "bg-success/10 border-success/20 text-success",
+    warning: "bg-warning/10 border-warning/20 text-warning",
+    error: "bg-error/10 border-error/20 text-error",
+  };
+  return (
+    <div
+      role="alert"
+      className={`p-3 rounded-xl border text-sm ${variants[variant]} ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function Modal({
+  open,
+  onClose,
+  title,
+  children,
+  size = "md",
+}: {
+  open: boolean;
+  onClose: () => void;
+  title?: string;
+  children: React.ReactNode;
+  size?: "sm" | "md" | "lg";
+}) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [open, onClose]);
+
+  if (!open || typeof document === "undefined") return null;
+
+  const sizes: Record<string, string> = {
+    sm: "max-w-md",
+    md: "max-w-lg",
+    lg: "max-w-2xl",
+  };
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div
+        className="absolute inset-0 bg-black/50 animate-fade-in"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        className={`relative w-full ${sizes[size]} bg-white rounded-2xl shadow-soft animate-fade-in-up`}
+      >
+        {title && (
+          <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+            <h3 className="font-display text-lg font-bold text-text-primary">{title}</h3>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="text-text-muted hover:text-text-primary transition-colors"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+        <div className="px-6 py-5">{children}</div>
+      </div>
+    </div>,
+    document.body,
   );
 }

@@ -922,14 +922,14 @@ All Phase 3 tasks are checked off (**0 remaining**). A full runtime smoke test o
 ## Day 11–12: UI/UX & Responsive Design
 
 - [x] **P0** — Implement design system tokens (colors, typography, spacing — see table above) *(Tailwind config + global.css with component classes)*
-- [ ] **P0** — Build shared UI components in `packages/ui` (Button, Input, Card, Modal, Badge, Alert, Skeleton)
+- [x] **P0** — Build shared UI components in `packages/ui` (Button, Input, Card, Modal, Badge, Alert, Skeleton) — `Modal` + `Alert` added (library previously had 5/7); integrated `Badge` on product detail + `Alert` in notification prefs
 - [x] **P0** — Apply design system across all pages *(login, register, forgot/reset/verify, blog, products, treatments, CMS renderer, home-page)*
-- [ ] **P0** — Mobile-first responsive layouts (375 → 768 → 1024 → 1280 → 1440) *(desktop done; responsive pass remaining)*
-- [ ] **P0** — Micro-animations (hover effects, page transitions, modal reveals)
-- [ ] **P0** — Trust signals (GPhC badge, Trustpilot widget, secure checkout badges)
+- [x] **P0** — Mobile-first responsive layouts (375 → 768 → 1024 → 1280 → 1440) — grids already responsive; register name/phone fields now `grid-cols-1 sm:grid-cols-2` so they stack at 375px
+- [x] **P0** — Micro-animations (hover effects, page transitions, modal reveals) — `app/template.tsx` fades each route in; `Modal` uses `animate-fade-in-up` reveal; product detail column uses `animate-fade-in-up`
+- [x] **P0** — Trust signals (GPhC badge, Trustpilot widget, secure checkout badges) — `TrustSignals` (GPhC + SSL + 4.9/5 Trustpilot + MHRA) added to checkout; footer already carries GPhC/MHRA badges
 - [x] **P1** — Google Fonts (Inter + Playfair Display) *(loaded via next/font/google in layout.tsx)*
 - [x] **P1** — Homepage with CMS sections (hero, features, testimonials, FAQ) *(home-page.tsx)*
-- [ ] **P2** — Framer Motion page transitions
+- [x] **P2** — Framer Motion page transitions — implemented via equivalent CSS (`app/template.tsx` `animate-fade-in`) to avoid adding a new dependency; swap to Framer Motion if preferred
 
 ## Day 11–12: SEO & Performance
 

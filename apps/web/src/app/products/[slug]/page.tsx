@@ -4,6 +4,7 @@ import {
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ProductPurchase } from "@/components/product-purchase";
+import { Badge } from "@excelrx/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -80,12 +81,12 @@ export default async function ProductDetailPage({
             )}
           </div>
 
-          <div>
+          <div className="animate-fade-in-up">
             <div className="flex items-start gap-3 mb-3">
               <h1 className="font-display text-display-sm sm:text-display-md font-bold text-text-primary leading-tight">
                 {product.name}
               </h1>
-              {product.isPrescriptionOnly && <span className="badge-pom mt-1">POM</span>}
+              {product.isPrescriptionOnly && <Badge variant="prescription" className="mt-1">POM</Badge>}
             </div>
 
             {stockStatus === "in-stock" && (

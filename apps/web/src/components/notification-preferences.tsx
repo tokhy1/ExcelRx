@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { apiFetch, ApiError } from "@/lib/api-client";
+import { Alert } from "@excelrx/ui";
 
 interface Prefs {
   emailNotifications: boolean;
@@ -74,10 +75,10 @@ export function NotificationPreferences() {
       <p className="text-sm text-text-secondary mb-4">Choose what we can contact you about. You can change this any time.</p>
 
       {success && (
-        <div className="p-3 bg-success/10 border border-success/20 rounded-xl text-sm text-success mb-4">{success}</div>
+        <Alert variant="success" className="mb-4">{success}</Alert>
       )}
       {error && (
-        <div className="p-3 bg-error/10 border border-error/20 rounded-xl text-sm text-error mb-4">{error}</div>
+        <Alert variant="error" className="mb-4">{error}</Alert>
       )}
 
       <div className="space-y-3">
