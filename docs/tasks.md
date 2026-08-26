@@ -944,6 +944,12 @@ All Phase 3 tasks are checked off (**0 remaining**). A full runtime smoke test o
 - [ ] **P1** — Core Web Vitals audit (LCP < 2.5s, FID < 100ms, CLS < 0.1) — not measured in this environment (runtime/Lighthouse check)
 - [ ] **P2** — ISR for product/treatment pages — pages use `force-dynamic` (fresh data); revisit if caching is desired
 
+## Day 15: Web App Security Headers & Cookie Consent (Part 4)
+
+- [x] **P0** — HTTP security headers on the web app (`next.config.ts` `headers()`): `Content-Security-Policy` (self + Stripe, `unsafe-inline` for Next.js, dev-only `unsafe-eval`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (camera/mic/geo disabled), and `Strict-Transport-Security` (prod only). Verified via `curl -I` on `:3000` and `:8080`.
+- [x] **P0** — `/cookie-policy` page (static route) with metadata + canonical + GDPR cookie-category content, so the footer and consent-banner links resolve (previously 404).
+- [x] **P0** — Granular cookie consent (`components/cookie-consent.tsx`): necessary/analytics/marketing categories with structured `localStorage` persistence, Accept all / Reject non-essential / Manage, plus a re-openable "Cookie Preferences" control. Supersedes the prior binary accept/decline.
+
 ## Day 13–14: Security Hardening
 
 - [x] **P0** — Set cookie flags: `HttpOnly; SameSite=Strict` (`Secure` flag only in prod) *(set in auth.controller.ts — refresh CSRF cookies)*

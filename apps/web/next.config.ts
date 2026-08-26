@@ -47,6 +47,53 @@ const nextConfig: NextConfig = {
     ],
   },
 
+  // ─── Security headers (applied to every route) ──────────────
+  // Hardening for the public web app: CSP, HSTS, frame/type sniffing,
+  // referrer, and permissions policies. These are safe for both dev and prod;
+  // CSP allows Next.js inline scripts/styles plus Stripe for checkout.
+  async headers() {
+    const isDev = process.env.NODE_ENV !== "production";
+    const csp = [
+      "default-src 'self'",
+      // Next.js requires inline scripts/styles; Stripe for checkout.
+      `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://js.stripe.com`,
+      "style-src 'self' 'unsafe-inline'",
+      // Product/minio images + Stripe assets.
+      "img-src 'self' data: blob: https://*.stripe.com http://localhost:9000 https://localhost:9000 http://minio:9000 https://minio:9000",
+      "font-src 'self' data:",
+      // API (nginx) + Stripe.
+      "connect-src 'self' http://localhost:8080 https://js.stripe.com",
+      "frame-src https://js.stripe.com https://hooks.stripe.com",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+    ].join("; ");
+
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: csp },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=()",
+          },
+          ...(isDev
+            ? []
+            : [
+                {
+                  key: "Strict-Transport-Security",
+                  value: "max-age=63072000; includeSubDomains; preload",
+                },
+              ]),
+        ],
+      },
+    ];
+  },
+
   // Pass server-side env vars loaded from the monorepo root into Next.js.
   // NEXT_PUBLIC_* vars are automatically available on the client.
   // We also forward the Stripe publishable key explicitly so the client always
