@@ -2,7 +2,9 @@ import {
   getCatalogProduct,
 } from "@/lib/api";
 import Link from "next/link";
+import Image from "next/image";
 import { notFound } from "next/navigation";
+import { optimizeImageUrl } from "@/lib/image";
 import { ProductPurchase } from "@/components/product-purchase";
 import { Badge } from "@excelrx/ui";
 import type { Metadata } from "next";
@@ -131,13 +133,15 @@ export default async function ProductDetailPage({
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16">
           <div>
-            <div className="aspect-square bg-gradient-to-br from-primary/5 to-secondary/10 rounded-2xl overflow-hidden shadow-card">
+            <div className="relative aspect-square bg-gradient-to-br from-primary/5 to-secondary/10 rounded-2xl overflow-hidden shadow-card">
               {product.images[0] ? (
-                <img
-                  src={product.images[0].url}
+                <Image
+                  src={optimizeImageUrl(product.images[0].url) ?? product.images[0].url}
                   alt={product.images[0].altText || product.name}
-                  className="w-full h-full object-cover"
-                  loading="lazy"
+                  fill
+                  priority
+                  sizes="(min-width: 1024px) 50vw, 100vw"
+                  className="object-cover"
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center">
@@ -150,8 +154,8 @@ export default async function ProductDetailPage({
             {product.images.length > 1 && (
               <div className="grid grid-cols-4 gap-2 mt-3">
                 {product.images.map((img) => (
-                  <div key={img.id} className="aspect-square bg-white rounded-xl overflow-hidden border border-gray-100">
-                    <img src={img.url} alt={img.altText || ""} className="w-full h-full object-cover" />
+                  <div key={img.id} className="relative aspect-square bg-white rounded-xl overflow-hidden border border-gray-100">
+                    <Image src={optimizeImageUrl(img.url) ?? img.url} alt={img.altText || ""} fill sizes="120px" className="object-cover" />
                   </div>
                 ))}
               </div>

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import Image from "next/image";
+import { optimizeImageUrl } from "@/lib/image";
 import {
   getFeaturedProducts,
   getCatalogTreatments,
@@ -309,10 +311,12 @@ export default async function HomePage() {
                 >
                   <div className="aspect-[4/3] bg-gradient-to-br from-primary/5 to-secondary/10 flex items-center justify-center relative overflow-hidden">
                     {product.image ? (
-                      <img
-                        src={product.image}
+                      <Image
+                        src={optimizeImageUrl(product.image) ?? product.image}
                         alt={product.name}
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        fill
+                        sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
+                        className="object-cover transition-transform duration-500 group-hover:scale-105"
                       />
                     ) : (
                       <svg className="w-16 h-16 text-primary/20" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1">

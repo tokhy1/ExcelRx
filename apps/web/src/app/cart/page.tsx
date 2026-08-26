@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
+import { optimizeImageUrl } from "@/lib/image";
 import { useRouter } from "next/navigation";
 import { useCartStore, useCartHydrated } from "@/lib/cart-store";
 
@@ -63,7 +65,7 @@ export default function CartPage() {
               <div key={item.variantId} className="bg-white rounded-2xl shadow-card p-4 sm:p-5 flex gap-4">
                 <div className="w-20 h-20 shrink-0 rounded-xl bg-gradient-to-br from-primary/5 to-secondary/10 overflow-hidden flex items-center justify-center">
                   {item.imageUrl ? (
-                    <img src={item.imageUrl} alt={item.productName} className="w-full h-full object-cover" />
+                    <Image src={optimizeImageUrl(item.imageUrl) ?? item.imageUrl} alt={item.productName} width={80} height={80} className="w-full h-full object-cover" />
                   ) : (
                     <svg className="w-8 h-8 text-primary/20" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
