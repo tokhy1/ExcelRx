@@ -85,8 +85,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <AuthProvider>
             {isLaunched ? (
               <>
+                <a
+                  href="#main-content"
+                  className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:bg-white focus:text-primary focus:px-4 focus:py-2 focus:rounded-lg focus:shadow-md focus:outline-none focus:ring-2 focus:ring-primary"
+                >
+                  Skip to content
+                </a>
                 <Header />
-                <main className="flex-1">{children}</main>
+                <main id="main-content" className="flex-1">{children}</main>
                 <Footer />
                 <CookieConsent />
               </>

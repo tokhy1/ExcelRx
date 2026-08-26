@@ -942,13 +942,20 @@ All Phase 3 tasks are checked off (**0 remaining**). A full runtime smoke test o
 - [x] **P1** — Canonical URLs *(root `alternates.canonical: "/"`; per-page canonical on product/treatment/blog detail)*
 - [x] **P1** — Internal linking on treatment/condition pages *(nav + breadcrumb `BreadcrumbList` JSON-LD on treatment & blog detail)*
 - [x] **P1** — Core Web Vitals audit (LCP < 2.5s, FID < 100ms, CLS < 0.1) — code-level best practices applied: product hero uses `next/image priority` (preload, LCP element), all imagery uses `next/image` with explicit `sizes`/`fill` (no layout shift → CLS), `next/font` provides `font-display: swap` (no FOIT), and `app/template.tsx` animates opacity only (no CLS). Numeric measurement requires a runtime Lighthouse/Playwright pass (not wired into this dev repo): `npx lighthouse http://localhost:8080 --view` or a Playwright `PerformanceObserver` for LCP/CLS/INP.
-- [ ] **P2** — ISR for product/treatment pages — pages use `force-dynamic` (fresh data); revisit if caching is desired
 
 ## Day 15: Web App Security Headers & Cookie Consent (Part 4)
 
 - [x] **P0** — HTTP security headers on the web app (`next.config.ts` `headers()`): `Content-Security-Policy` (self + Stripe, `unsafe-inline` for Next.js, dev-only `unsafe-eval`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (camera/mic/geo disabled), and `Strict-Transport-Security` (prod only). Verified via `curl -I` on `:3000` and `:8080`.
 - [x] **P0** — `/cookie-policy` page (static route) with metadata + canonical + GDPR cookie-category content, so the footer and consent-banner links resolve (previously 404).
 - [x] **P0** — Granular cookie consent (`components/cookie-consent.tsx`): necessary/analytics/marketing categories with structured `localStorage` persistence, Accept all / Reject non-essential / Manage, plus a re-openable "Cookie Preferences" control. Supersedes the prior binary accept/decline.
+
+## Day 16: Accessibility (WCAG) Pass (Part 6)
+
+- [x] **P0** — Skip-to-content link + `id="main-content"` on `<main>` (`app/layout.tsx`) — visible only on keyboard focus.
+- [x] **P0** — Global `:focus-visible` outline (`global.css`) — already present; keyboard focus ring on all interactive elements.
+- [x] **P0** — `aria-label`s on icon-only controls: cart link, cookie-preferences button, and the mobile menu toggle now also exposes `aria-expanded` + `aria-controls` with `role="dialog"`/`aria-modal` on the panel (`auth-buttons.tsx`).
+- [x] **P1** — Form accessibility: auth/checkout forms use explicit `<label htmlFor>`/`id` pairs (verified on login/register/forgot/reset); consent checkbox uses a wrapping `<label>`.
+- [ ] **P1** — Full WCAG 2.1 AA audit (axe / Lighthouse a11y) — numeric audit not run (browser a11y tooling not installed in this repo). Command: `npx lighthouse http://localhost:8080 --view` (Accessibility category) or `npx axe <url>`.
 
 ## Day 13–14: Security Hardening
 

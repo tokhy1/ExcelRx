@@ -115,6 +115,8 @@ export function MobileMenuToggle() {
         onClick={() => setOpen(!open)}
         className="p-2 -mr-2 text-text-secondary hover:text-primary transition-colors"
         aria-label="Toggle menu"
+        aria-expanded={open}
+        aria-controls="mobile-menu"
       >
         {open ? (
           <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
@@ -130,7 +132,13 @@ export function MobileMenuToggle() {
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="fixed inset-0 bg-black/20 backdrop-blur-sm" onClick={() => setOpen(false)} />
-          <div className="fixed right-0 top-0 bottom-0 w-72 bg-white shadow-2xl animate-slide-in-right">
+          <div
+            id="mobile-menu"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Main menu"
+            className="fixed right-0 top-0 bottom-0 w-72 bg-white shadow-2xl animate-slide-in-right"
+          >
             <div className="flex items-center justify-between p-4 border-b border-gray-50">
               <span className="font-display text-lg font-bold">Excel<span className="text-primary">Rx</span></span>
               <button onClick={() => setOpen(false)} className="p-1 text-text-secondary hover:text-primary">
