@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
+import { clearCheckoutIdempotencyKeys } from "@/lib/checkout";
 
 interface OrderData {
   id: string;
@@ -24,6 +25,11 @@ function SuccessContent() {
       setLoading(false);
       return;
     }
+    // The purchase tied to this checkout idempotency key is now complete. Clear
+    // the key (it was also cleared on submit) so that re-checking-out the same
+    // consultation starts a fresh purchase with a fresh key — reusing the old
+    // key would make Stripe reject it as already used with different params.
+    clearCheckoutIdempotencyKeys();
     // Finalize the order server-side (idempotent). This guarantees the order
     // leaves payment_pending even if the Stripe webhook was delayed or lost.
     apiFetch<{ orderId: string; status: string }>(`/payments/confirm`, {

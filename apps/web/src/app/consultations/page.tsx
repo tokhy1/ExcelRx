@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
 import { AuthGuard } from "@/components/auth-guard";
+import { getConsultationDisplayStatus } from "@/lib/consultation-status";
 
 interface Consultation {
   id: string;
@@ -22,27 +23,6 @@ interface Consultation {
     createdAt: string;
   } | null;
 }
-
-const STATUS_CONFIG: Record<string, { label: string; color: string; icon: string }> = {
-  pending: { label: "Pending", color: "bg-warning/10 text-warning", icon: "M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" },
-  reviewing: { label: "Under Review", color: "bg-primary/10 text-primary", icon: "M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" },
-  approved: { label: "Approved", color: "bg-success/10 text-success", icon: "M5 13l4 4L19 7" },
-  rejected: { label: "Rejected", color: "bg-error/10 text-error", icon: "M6 18L18 6M6 6l12 12" },
-  info_required: { label: "More Info Needed", color: "bg-secondary/10 text-secondary-dark", icon: "M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" },
-};
-
-const ORDER_STATUS_LABELS: Record<string, { label: string; color: string }> = {
-  payment_pending: { label: "Payment Pending", color: "bg-warning/10 text-warning" },
-  paid: { label: "Paid", color: "bg-success/10 text-success" },
-  processing: { label: "Processing", color: "bg-primary/10 text-primary" },
-  dispensed: { label: "Dispensed", color: "bg-primary/10 text-primary" },
-  shipped: { label: "Shipped", color: "bg-secondary/10 text-secondary-dark" },
-  delivered: { label: "Delivered", color: "bg-success/10 text-success" },
-  completed: { label: "Completed", color: "bg-success/10 text-success" },
-  cancelled: { label: "Cancelled", color: "bg-error/10 text-error" },
-  refunded: { label: "Refunded", color: "bg-error/10 text-error" },
-  rejected: { label: "Rejected", color: "bg-error/10 text-error" },
-};
 
 export default function ConsultationsPage() {
   return (
@@ -127,18 +107,19 @@ function ConsultationsContent() {
           ) : (
             <div className="space-y-3">
               {consultations.map((cons) => {
-                const config = STATUS_CONFIG[cons.status] ?? STATUS_CONFIG.pending!;
+                const config = getConsultationDisplayStatus(cons);
                 const hasOrder = cons.order && cons.order.id;
-                const orderStatusConfig = hasOrder ? ORDER_STATUS_LABELS[cons.order!.status] : null;
                 return (
                   <div key={cons.id} className="bg-white rounded-2xl shadow-card p-5 hover:shadow-card-hover transition-shadow">
                     <div className="flex items-start justify-between">
                       <div className="flex-1">
                         <div className="flex items-center gap-3 mb-2">
                           <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${config.color}`}>
-                            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                              <path strokeLinecap="round" strokeLinejoin="round" d={config.icon} />
-                            </svg>
+                            {config.icon && (
+                              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                                <path strokeLinecap="round" strokeLinejoin="round" d={config.icon} />
+                              </svg>
+                            )}
                             {config.label}
                           </span>
                           <span className="text-xs text-text-muted">
@@ -197,9 +178,6 @@ function ConsultationsContent() {
                             </p>
                           </div>
                           <div className="flex items-center gap-3">
-                            <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${orderStatusConfig?.color ?? "bg-gray-100 text-gray-600"}`}>
-                              {orderStatusConfig?.label ?? cons.order!.status}
-                            </span>
                             <Link
                               href={`/account`}
                               className="text-sm text-primary hover:underline font-medium"

@@ -1,97 +1,97 @@
 {
-  "version": "7",
-  "dialect": "postgresql",
-  "entries": [
-    {
-      "idx": 0,
-      "version": "7",
-      "when": 1784973353499,
-      "tag": "0000_swift_pandemic",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1785034650740,
-      "tag": "0001_lumpy_black_bird",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1785088875621,
-      "tag": "0002_amusing_beast",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1785217611489,
-      "tag": "0003_clammy_tattoo",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1785395528688,
-      "tag": "0004_grey_pandemic",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "7",
-      "when": 1785525859242,
-      "tag": "0005_sour_malice",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "7",
-      "when": 1785774291139,
-      "tag": "0006_broad_tana_nile",
-      "breakpoints": true
-    },
-    {
-      "idx": 7,
-      "version": "7",
-      "when": 1786226627593,
-      "tag": "0007_commerce_schema",
-      "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "7",
-      "when": 1786841821646,
-      "tag": "0008_breezy_genesis",
-      "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "7",
-      "when": 1755336000000,
-      "tag": "0009_default_settings",
-      "breakpoints": true
-    },
-    {
-      "idx": 10,
-      "version": "7",
-      "when": 1787040000000,
-      "tag": "0010_impersonated_sessions",
-      "breakpoints": true
-    },
-    {
-      "idx": 11,
-      "version": "7",
-      "when": 1787040001000,
-      "tag": "0011_coupon_usage_user_unique",
-      "breakpoints": true
-    },
-    {
-      "idx": 12,
-      "version": "7",
-      "when": 1787248788790,
-      "tag": "0012_remove_dead_features",
-      "breakpoints": true
-    }
-  ]
+    "version":  "7",
+    "dialect":  "postgresql",
+    "entries":  [
+                    {
+                        "idx":  0,
+                        "version":  "7",
+                        "when":  1784973353499,
+                        "tag":  "0000_swift_pandemic",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  1,
+                        "version":  "7",
+                        "when":  1785034650740,
+                        "tag":  "0001_lumpy_black_bird",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  2,
+                        "version":  "7",
+                        "when":  1785088875621,
+                        "tag":  "0002_amusing_beast",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  3,
+                        "version":  "7",
+                        "when":  1785217611489,
+                        "tag":  "0003_clammy_tattoo",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  4,
+                        "version":  "7",
+                        "when":  1785395528688,
+                        "tag":  "0004_grey_pandemic",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  5,
+                        "version":  "7",
+                        "when":  1785525859242,
+                        "tag":  "0005_sour_malice",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  6,
+                        "version":  "7",
+                        "when":  1785774291139,
+                        "tag":  "0006_broad_tana_nile",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  7,
+                        "version":  "7",
+                        "when":  1786226627593,
+                        "tag":  "0007_commerce_schema",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  8,
+                        "version":  "7",
+                        "when":  1786841821646,
+                        "tag":  "0008_breezy_genesis",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  9,
+                        "version":  "7",
+                        "when":  1755336000000,
+                        "tag":  "0009_default_settings",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  10,
+                        "version":  "7",
+                        "when":  1787040000000,
+                        "tag":  "0010_impersonated_sessions",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  11,
+                        "version":  "7",
+                        "when":  1787040001000,
+                        "tag":  "0011_coupon_usage_user_unique",
+                        "breakpoints":  true
+                    },
+                    {
+                        "idx":  12,
+                        "version":  "7",
+                        "when":  1787248788790,
+                        "tag":  "0012_remove_dead_features",
+                        "breakpoints":  true
+                    }
+                ]
 }

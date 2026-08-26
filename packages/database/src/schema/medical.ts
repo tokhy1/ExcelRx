@@ -10,7 +10,7 @@ import {
   boolean,
 } from "drizzle-orm/pg-core";
 import { users } from "./auth";
-import { treatments } from "./catalog";
+import { treatments, productVariants } from "./catalog";
 
 /**
  * Doctors — registered prescribers with GMC verification.
@@ -79,6 +79,13 @@ export const consultations = pgTable(
     treatmentId: uuid("treatment_id")
       .notNull()
       .references(() => treatments.id, { onDelete: "cascade" }),
+    // The specific product variant the patient selected before starting the
+    // consultation. Persisted so payment always uses the patient's actual
+    // selection (resolved authoritatively server-side) rather than a default.
+    // Nullable: old consultations and non-variant flows may not set it.
+    selectedVariantId: uuid("selected_variant_id").references(() => productVariants.id, {
+      onDelete: "set null",
+    }),
     status: varchar("status", { length: 50 }).default("pending").notNull(),
     clinicalNotes: text("clinical_notes"),
     rejectionReason: text("rejection_reason"),

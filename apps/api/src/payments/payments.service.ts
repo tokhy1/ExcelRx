@@ -1,5 +1,6 @@
-import { Injectable, BadRequestException, Logger } from "@nestjs/common";
+import { Injectable, BadRequestException, ConflictException, Logger } from "@nestjs/common";
 import Stripe from "stripe";
+import { randomUUID } from "crypto";
 import { db } from "@excelrx/database";
 import {
   orders,
@@ -67,13 +68,20 @@ export class PaymentsService {
     // The unique index on orders.idempotency_key is a hard DB-level guarantee,
     // and the Stripe Idempotency-Key header prevents duplicate PaymentIntents
     // (and therefore duplicate charges) at Stripe.
-    // Resolve a stable idempotency key. Prefer the client-supplied key, then a
-    // consultation key, then a deterministic cart-contents key. Deriving one
-    // server-side means duplicate creation is prevented even if the client
-    // fails to send a key (e.g. stale frontend build).
+    // Resolve a stable idempotency key. Prefer the client-supplied key. A
+    // client key is the only safe stable identity for a purchase: it is generated
+    // once per checkout attempt and cleared after a successful payment, so the
+    // SAME attempt retries with the SAME key (dedup) while a genuinely NEW
+    // purchase gets a NEW key (no Stripe conflict). If the client omits a key
+    // (e.g. stale build), we must NOT derive a stable per-consultation key —
+    // that would be reused across separate purchases of the same consultation
+    // and trigger Stripe's "keys can only be used with the same parameters"
+    // error. So the fallback is a fresh, single-use key per request: it cannot
+    // collide with a prior Stripe PaymentIntent, at the cost of losing server
+    // dedup for un-keyed clients (the frontend always sends a key).
     const effectiveKey = dto.idempotencyKey
-      || (dto.consultationId ? `consultation:${dto.consultationId}` : null)
-      || (dto.items && dto.items.length ? `cart:${dto.userId}:${this.hashItems(dto.items)}` : null);
+      || (dto.consultationId ? `consultation:${dto.consultationId}:${randomUUID()}` : null)
+      || (dto.items && dto.items.length ? `cart:${dto.userId}:${this.hashItems(dto.items)}:${randomUUID()}` : null);
 
     if (effectiveKey) {
       const [existingOrder] = await db
@@ -94,10 +102,18 @@ export class PaymentsService {
           return this.returnExistingOrder(existingOrder.id, existingOrder.orderNumber, existingOrder.status, existingOrder.total);
         }
         // A prior order for this key already finished (paid, refunded, failed...).
-        // Release its claim so a genuine new purchase can be created, while the
-        // new order reuses the same key — the unique index + select still block
-        // any accidental double-submit of THIS purchase.
-        await db.update(orders).set({ idempotencyKey: null }).where(eq(orders.id, existingOrder.id));
+        // That means the SAME idempotency key is being reused for a DIFFERENT
+        // purchase. Idempotency keys are single-use per purchase: Stripe rejects
+        // reusing a key whose PaymentIntent already completed with a different
+        // request ("Keys for idempotent requests can only be used with the same
+        // parameters"). A genuine retry of the SAME purchase is still
+        // payment_pending and is returned above. Reaching here indicates the
+        // client reused a finished key for a new purchase — reject clearly so it
+        // starts a fresh checkout (new key) instead of crashing Stripe or
+        // creating duplicate charges.
+        throw new ConflictException(
+          "This checkout session has already been completed. Please start a new checkout to place another order.",
+        );
       }
     }
 
@@ -154,6 +170,16 @@ export class PaymentsService {
         dto.userId,
         pomVariants,
       );
+    }
+
+    // --- Double-charge protection: a consultation may yield only ONE purchased
+    // order. The idempotency key is single-use per checkout *attempt*; a fresh
+    // attempt (new tab, hard refresh, or post-payment key clear) gets a new key
+    // and would otherwise create a second order and charge the card again. This
+    // authoritative guard blocks that.
+    if (dto.consultationId) {
+      const existingPurchase = await this.resolveDuplicateConsultationOrder(dto.consultationId);
+      if (existingPurchase) return existingPurchase;
     }
 
     const vatRates = await this.getVatRates();
@@ -249,11 +275,17 @@ export class PaymentsService {
 
       let paymentIntent;
       try {
-        paymentIntent = await this.stripe.paymentIntents.create(
-          {
-            amount: finalAmount,
-            currency: "gbp",
-            metadata: {
+      paymentIntent = await this.stripe.paymentIntents.create(
+        {
+          amount: finalAmount,
+          currency: "gbp",
+          // BUG-22: disable Stripe Link and wallet methods. Stripe Link saves a
+          // customer's card keyed by email in the browser, so on a shared device a
+          // different logged-in user who enters the same email is offered the
+          // previous user's saved card. We collect card details only — the app
+          // never stores card data, and card-only avoids cross-account leakage.
+          payment_method_types: ["card"],
+          metadata: {
               orderId: claimed.id,
               orderNumber,
               userId: dto.userId,
@@ -381,6 +413,58 @@ export class PaymentsService {
     }
   }
 
+  /**
+   * Double-charge protection for consultation (prescription) purchases.
+   * A single consultation must produce at most ONE purchased order. Re-entering
+   * checkout for the same consultation — in a new browser tab, after a hard
+   * refresh, or after the client's idempotency key is cleared post-payment —
+   * issues a new key, so the per-key idempotency check cannot catch it. This
+   * guard is the authoritative backstop that prevents a second order (and a
+   * second card charge) from being created against an already-purchased
+   * consultation.
+   */
+  private async resolveDuplicateConsultationOrder(
+    consultationId: string,
+  ): Promise<any | null> {
+    const existing = await db
+      .select({
+        id: orders.id,
+        orderNumber: orders.orderNumber,
+        status: orders.status,
+        total: orders.total,
+      })
+      .from(orders)
+      .where(eq(orders.consultationId, consultationId));
+
+    if (existing.length === 0) return null;
+
+    // An in-flight payment exists: reuse it so a second checkout session does
+    // not spawn a duplicate order. The client confirms the same PaymentIntent.
+    const pending = existing.find((o) => o.status === "payment_pending");
+    if (pending) {
+      return this.returnExistingOrder(pending.id, pending.orderNumber, pending.status, pending.total);
+    }
+
+    const PURCHASED = [
+      "paid",
+      "processing",
+      "dispensed",
+      "shipped",
+      "delivered",
+      "completed",
+      "partially_refunded",
+    ];
+    const purchased = existing.find((o) => PURCHASED.includes(o.status));
+    if (purchased) {
+      throw new ConflictException(
+        `This consultation has already been purchased (Order #${purchased.orderNumber}). A new consultation is required to place another order.`,
+      );
+    }
+
+    // Remaining orders are only payment_failed / refunded — allow a fresh purchase.
+    return null;
+  }
+
   private async returnExistingOrder(orderId: string, orderNumber: string, status: string, total: any) {
     const [payment] = await db
       .select()
@@ -480,13 +564,34 @@ export class PaymentsService {
 
   private async resolveVariantFromConsultation(consultationId: string) {
     const [consultation] = await db
-      .select({ treatmentId: consultations.treatmentId })
+      .select({
+        treatmentId: consultations.treatmentId,
+        selectedVariantId: consultations.selectedVariantId,
+      })
       .from(consultations)
       .where(eq(consultations.id, consultationId))
       .limit(1);
 
     if (!consultation) {
       throw new BadRequestException("Consultation not found");
+    }
+
+    // The patient's actual selection takes precedence. Resolve it authoritatively
+    // from the DB (never trust a client-supplied price); fall back to the
+    // treatment's default (first product, cheapest active variant) only when no
+    // variant was selected at consultation time.
+    if (consultation.selectedVariantId) {
+      const [variant] = await db
+        .select()
+        .from(productVariants)
+        .where(
+          and(
+            eq(productVariants.id, consultation.selectedVariantId),
+            eq(productVariants.status, "active"),
+          ),
+        )
+        .limit(1);
+      if (variant) return variant;
     }
 
     const [tp] = await db

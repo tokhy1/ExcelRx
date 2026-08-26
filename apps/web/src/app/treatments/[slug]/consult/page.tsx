@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useState, useEffect, Suspense } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
 import { AuthGuard } from "@/components/auth-guard";
@@ -32,7 +32,9 @@ const QUESTION_TYPE_LABELS: Record<string, string> = {
 export default function TreatmentConsultPage() {
   return (
     <AuthGuard>
-      <TreatmentConsultContent />
+      <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center">Loading…</div>}>
+        <TreatmentConsultContent />
+      </Suspense>
     </AuthGuard>
   );
 }
@@ -40,6 +42,10 @@ export default function TreatmentConsultPage() {
 function TreatmentConsultContent() {
   const params = useParams<{ slug: string }>();
   const slug = params.slug;
+  const searchParams = useSearchParams();
+  // The variant the patient selected on the treatment page. Carried through to
+  // the consultation so payment uses the actual selection, not a default.
+  const selectedVariantId = searchParams?.get("variantId") || "";
   const router = useRouter();
 
   const [treatmentName, setTreatmentName] = useState("");
@@ -107,7 +113,10 @@ function TreatmentConsultContent() {
       const treatment = await apiFetch<{ id: string }>(`/catalog/treatments/${slug}`);
       const consultation = await apiFetch<{ id: string }>("/consultations", {
         method: "POST",
-        body: JSON.stringify({ treatmentId: treatment.id }),
+        body: JSON.stringify({
+          treatmentId: treatment.id,
+          selectedVariantId: selectedVariantId || undefined,
+        }),
       });
       const payload = questions.map((q) => ({
         questionId: q.id,

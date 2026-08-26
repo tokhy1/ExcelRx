@@ -1,13 +1,14 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth-store";
 import { apiFetch, getApiUrl } from "@/lib/api-client";
+import { getCheckoutIdempotencyKey, clearCheckoutIdempotencyKeys } from "@/lib/checkout";
 import { AuthGuard } from "@/components/auth-guard";
 import { StripeProvider } from "@/components/stripe-provider";
 import {
-  PaymentElement,
+  CardElement,
   useStripe,
   useElements,
   AddressElement,
@@ -15,21 +16,6 @@ import {
 import Link from "next/link";
 
 const API_URL = getApiUrl();
-
-// Stable per-checkout idempotency key so that retries, React StrictMode
-// double-invokes, and navigation remounts reuse the SAME server-side order
-// instead of creating duplicate payments.
-function getCheckoutIdempotencyKey(consultationId: string, variantId: string): string {
-  const storageKey = `checkout_idem_${consultationId || variantId || "cart"}`;
-  if (typeof window !== "undefined") {
-    const existing = window.sessionStorage.getItem(storageKey);
-    if (existing) return existing;
-    const key = `cko_${crypto.randomUUID()}`;
-    window.sessionStorage.setItem(storageKey, key);
-    return key;
-  }
-  return `cko_${Math.random().toString(36).slice(2)}`;
-}
 
 interface IntentResponse {
   clientSecret: string;
@@ -86,6 +72,14 @@ function CheckoutContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // Guard against race conditions: the effect can fire createIntent more than
+  // once (React StrictMode, re-renders, or a transient param state). If a later
+  // request fails (e.g. a transient call that momentarily lacks consultationId),
+  // its error must NOT clobber a valid intent already received, otherwise the
+  // pay button disappears even though checkout is ready.
+  const latestReqRef = useRef(0);
+  const intentRef = useRef<IntentResponse | null>(null);
+
   useEffect(() => {
     if (!variantId && !consultationId) {
       setError("No product or consultation selected. Please go back and choose a treatment.");
@@ -96,9 +90,10 @@ function CheckoutContent() {
   }, [variantId, consultationId, quantity]);
 
   const createIntent = async () => {
+    const reqId = ++latestReqRef.current;
     try {
       const body: any = {};
-      
+
       if (variantId) {
         body.items = [{ variantId, quantity }];
       }
@@ -110,20 +105,32 @@ function CheckoutContent() {
         method: "POST",
         body: JSON.stringify({
           ...body,
-          idempotencyKey: getCheckoutIdempotencyKey(consultationId, variantId),
+          idempotencyKey: getCheckoutIdempotencyKey(consultationId, variantId, quantity),
         }),
       });
 
+      // Ignore responses from a superseded request.
+      if (latestReqRef.current !== reqId) return;
+
       if (!data.clientSecret) {
-        setError("Payment initialization failed: No client secret received. Please try again or contact support.");
+        // Only surface an error if we have no usable intent yet.
+        if (!intentRef.current) {
+          setError("Payment initialization failed: No client secret received. Please try again or contact support.");
+        }
       } else {
+        intentRef.current = data;
+        setError("");
         setIntent(data);
       }
     } catch (err: unknown) {
+      // Ignore stale responses and never clobber a valid intent.
+      if (latestReqRef.current !== reqId) return;
       console.error("Checkout error:", err);
-      setError((err as Error).message || "Failed to load checkout. Please try again.");
+      if (!intentRef.current) {
+        setError((err as Error).message || "Failed to load checkout. Please try again.");
+      }
     } finally {
-      setLoading(false);
+      if (latestReqRef.current === reqId) setLoading(false);
     }
   };
 
@@ -206,21 +213,49 @@ function CheckoutForm({
     setError("");
 
     try {
-      const { error: submitError } = await elements.submit();
-      if (submitError) {
-        setError(submitError.message || "Validation error");
+      // The page mounts a legacy CardElement (not a Payment Element), so the
+      // correct Stripe API is confirmCardPayment with the CardElement instance.
+      // (stripe.confirmPayment requires a mounted Payment/Express Checkout
+      // Element and would throw "elements should have a mounted Payment Element".)
+      const cardElement = elements.getElement(CardElement);
+      if (!cardElement) {
+        setError("Card details are missing. Please re-enter your card.");
         setProcessing(false);
         return;
       }
 
-      const { error: confirmError } = await stripe.confirmPayment({
-        clientSecret: intent.clientSecret,
-        elements,
-        confirmParams: {
+      // Capture the delivery address from the AddressElement and pass it as
+      // billing/shipping details so the payment method is complete.
+      const addressElement = elements.getElement(AddressElement);
+      const billingDetails: Record<string, unknown> = {};
+      if (addressElement) {
+        try {
+          const { value } = await addressElement.getValue();
+          if (value && value.name) {
+            billingDetails.name = value.name;
+            if (value.phone) billingDetails.phone = value.phone;
+            billingDetails.address = {
+              line1: value.address?.line1,
+              line2: value.address?.line2,
+              city: value.address?.city,
+              state: value.address?.state,
+              postal_code: value.address?.postal_code,
+              country: value.address?.country,
+            };
+          }
+        } catch {
+          // Address not yet filled; Stripe will surface a clear validation error.
+        }
+      }
+
+      const { error: confirmError } = await stripe.confirmCardPayment(
+        intent.clientSecret,
+        {
+          payment_method: { card: cardElement, billing_details: billingDetails },
           return_url: `${window.location.origin}/checkout/success?orderId=${intent.orderId}&orderNumber=${intent.orderNumber}`,
         },
-        redirect: "if_required",
-      });
+        { redirect: "if_required" },
+      );
 
       if (confirmError) {
         setError(confirmError.message || "Payment failed. Please try again.");
@@ -236,6 +271,10 @@ function CheckoutForm({
         } catch {
           // Non-fatal: the webhook will still reconcile the order.
         }
+        // This purchase is complete: clear the checkout idempotency key so a
+        // later re-checkout of the same consultation starts a NEW purchase with a
+        // NEW key (reusing the old key would make Stripe reject it).
+        clearCheckoutIdempotencyKeys();
         router.push(
           `/checkout/success?orderId=${intent.orderId}&orderNumber=${intent.orderNumber}`,
         );
@@ -333,10 +372,17 @@ function CheckoutForm({
 
             <div className="bg-white rounded-2xl shadow-card p-6 sm:p-8 mb-6">
               <h2 className="text-lg font-semibold text-text-primary mb-4">Payment Details</h2>
-              <PaymentElement
+              <CardElement
                 options={{
-                  layout: "tabs",
-                  wallets: { applePay: "never", googlePay: "never" },
+                  style: {
+                    base: {
+                      fontSize: "16px",
+                      color: "#1a1a1a",
+                      "::placeholder": { color: "#a0a0a0" },
+                      iconColor: "#1a5c3a",
+                    },
+                    invalid: { color: "#ef4444" },
+                  },
                 }}
               />
             </div>

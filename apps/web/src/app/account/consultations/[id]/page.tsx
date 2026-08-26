@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
+import { getConsultationDisplayStatus } from "@/lib/consultation-status";
 
 interface QuestionAnswer {
   questionId: string;
@@ -21,15 +22,14 @@ interface Consultation {
   createdAt: string;
   reviewedAt: string | null;
   answers?: QuestionAnswer[];
+  order?: {
+    id: string;
+    orderNumber: string;
+    status: string;
+    total: string;
+    createdAt: string;
+  } | null;
 }
-
-const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
-  pending: { label: "Pending", color: "bg-warning/10 text-warning" },
-  reviewing: { label: "Under Review", color: "bg-primary/10 text-primary" },
-  approved: { label: "Approved", color: "bg-success/10 text-success" },
-  rejected: { label: "Rejected", color: "bg-error/10 text-error" },
-  info_required: { label: "More Info Needed", color: "bg-secondary/10 text-secondary-dark" },
-};
 
 export default function ConsultationDetailPage() {
   const params = useParams();
@@ -40,6 +40,7 @@ export default function ConsultationDetailPage() {
 
 function ConsultationDetailContent({ consultationId }: { consultationId: string }) {
   const [consultation, setConsultation] = useState<Consultation | null>(null);
+  const [order, setOrder] = useState<Consultation["order"]>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -53,6 +54,12 @@ function ConsultationDetailContent({ consultationId }: { consultationId: string 
     try {
       const data = await apiFetch<Consultation>(`/consultations/${consultationId}`);
       setConsultation(data);
+      try {
+        const o = await apiFetch<Consultation["order"]>(`/orders/by-consultation/${consultationId}`);
+        setOrder(o);
+      } catch {
+        setOrder(null);
+      }
     } catch (err: unknown) {
       setError((err as Error).message || "Failed to load consultation");
     } finally {
@@ -83,7 +90,7 @@ function ConsultationDetailContent({ consultationId }: { consultationId: string 
     );
   }
 
-  const config = STATUS_CONFIG[consultation.status] ?? STATUS_CONFIG.pending!;
+  const config = getConsultationDisplayStatus({ status: consultation.status, order });
 
   return (
     <div className="py-6 lg:py-8 space-y-6">
@@ -144,14 +151,21 @@ function ConsultationDetailContent({ consultationId }: { consultationId: string 
         <Link href="/account/consultations" className="btn-secondary flex-1 justify-center">
           Back to Consultations
         </Link>
-        {consultation.status === "approved" && (
+        {consultation.status === "approved" && order && order.id && !["payment_failed", "refunded"].includes(order.status) ? (
+          <Link
+            href={`/account/orders/${order.id}`}
+            className="btn-primary flex-1 justify-center"
+          >
+            View Order {order.orderNumber} →
+          </Link>
+        ) : consultation.status === "approved" ? (
           <Link
             href={`/checkout?consultationId=${consultation.id}`}
             className="btn-primary flex-1 justify-center"
           >
             Proceed to Payment →
           </Link>
-        )}
+        ) : null}
       </div>
     </div>
   );

@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
+import { getConsultationDisplayStatus } from "@/lib/consultation-status";
 
 interface Consultation {
   id: string;
@@ -13,15 +14,14 @@ interface Consultation {
   rejectionReason: string | null;
   createdAt: string;
   reviewedAt: string | null;
+  order?: {
+    id: string;
+    orderNumber: string;
+    status: string;
+    total: string;
+    createdAt: string;
+  } | null;
 }
-
-const STATUS_CONFIG: Record<string, { label: string; color: string; icon: string }> = {
-  pending: { label: "Pending", color: "bg-warning/10 text-warning", icon: "M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" },
-  reviewing: { label: "Under Review", color: "bg-primary/10 text-primary", icon: "M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" },
-  approved: { label: "Approved", color: "bg-success/10 text-success", icon: "M5 13l4 4L19 7" },
-  rejected: { label: "Rejected", color: "bg-error/10 text-error", icon: "M6 18L18 6M6 6l12 12" },
-  info_required: { label: "More Info Needed", color: "bg-secondary/10 text-secondary-dark", icon: "M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" },
-};
 
 export default function AccountConsultationsPage() {
   return <ConsultationsContent />;
@@ -41,7 +41,20 @@ function ConsultationsContent() {
     setError("");
     try {
       const data = await apiFetch<Consultation[]>("/consultations");
-      setConsultations(data || []);
+      const consultationList = data || [];
+
+      const withOrders = await Promise.all(
+        consultationList.map(async (cons) => {
+          try {
+            const order = await apiFetch<Consultation["order"]>(`/orders/by-consultation/${cons.id}`);
+            return { ...cons, order };
+          } catch {
+            return { ...cons, order: null };
+          }
+        }),
+      );
+
+      setConsultations(withOrders);
     } catch (err: unknown) {
       setError((err as Error).message || "Failed to load consultations");
     } finally {
@@ -87,16 +100,19 @@ function ConsultationsContent() {
       ) : (
         <div className="space-y-3">
           {consultations.map((cons) => {
-            const config = STATUS_CONFIG[cons.status] ?? STATUS_CONFIG.pending!;
+            const config = getConsultationDisplayStatus(cons);
+            const hasOrder = cons.order && cons.order.id;
             return (
               <div key={cons.id} className="bg-white rounded-2xl shadow-card p-5 hover:shadow-card-hover transition-shadow">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-3 mb-2 flex-wrap">
                       <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${config.color}`}>
-                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                          <path strokeLinecap="round" strokeLinejoin="round" d={config.icon} />
-                        </svg>
+                        {config.icon && (
+                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                            <path strokeLinecap="round" strokeLinejoin="round" d={config.icon} />
+                          </svg>
+                        )}
                         {config.label}
                       </span>
                       <span className="text-xs text-text-muted">
@@ -124,7 +140,7 @@ function ConsultationsContent() {
                     View →
                   </Link>
                 </div>
-                {cons.status === "approved" && (
+                {cons.status === "approved" && (!hasOrder || ["payment_failed", "refunded"].includes(cons.order?.status)) && (
                   <div className="mt-3 p-3 bg-success/5 border border-success/20 rounded-xl">
                     <p className="text-sm text-success font-medium mb-2">
                       Your consultation has been approved. You can now proceed to order your treatment.
@@ -135,6 +151,26 @@ function ConsultationsContent() {
                     >
                       Proceed to Payment →
                     </Link>
+                  </div>
+                )}
+                {hasOrder && (
+                  <div className="mt-3 p-3 bg-primary/5 border border-primary/20 rounded-xl">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-medium text-text-primary">
+                          Order {cons.order!.orderNumber}
+                        </p>
+                        <p className="text-xs text-text-secondary mt-0.5">
+                          {new Date(cons.order!.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} — £{Number(cons.order!.total).toFixed(2)}
+                        </p>
+                      </div>
+                      <Link
+                        href={`/account/orders/${cons.order!.id}`}
+                        className="text-sm text-primary hover:underline font-medium"
+                      >
+                        View →
+                      </Link>
+                    </div>
                   </div>
                 )}
               </div>

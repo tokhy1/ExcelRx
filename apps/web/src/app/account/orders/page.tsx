@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
+import { ORDER_STATUS_LABELS } from "@excelrx/utils/client";
 
 interface OrderItem {
   id: string;
@@ -22,18 +23,7 @@ interface Order {
   updatedAt: string;
 }
 
-const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
-  payment_pending: { label: "Payment Pending", color: "bg-warning/10 text-warning" },
-  paid: { label: "Paid", color: "bg-success/10 text-success" },
-  processing: { label: "Processing", color: "bg-primary/10 text-primary" },
-  dispensed: { label: "Dispensed", color: "bg-primary/10 text-primary" },
-  shipped: { label: "Shipped", color: "bg-secondary/10 text-secondary-dark" },
-  delivered: { label: "Delivered", color: "bg-success/10 text-success" },
-  completed: { label: "Completed", color: "bg-success/10 text-success" },
-  cancelled: { label: "Cancelled", color: "bg-error/10 text-error" },
-  refunded: { label: "Refunded", color: "bg-error/10 text-error" },
-  rejected: { label: "Rejected", color: "bg-error/10 text-error" },
-};
+const STATUS_CONFIG = ORDER_STATUS_LABELS;
 
 export default function OrdersPage() {
   return <OrdersContent />;

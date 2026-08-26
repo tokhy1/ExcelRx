@@ -14,8 +14,21 @@ import {
   users,
   treatments,
 } from "@excelrx/database";
-import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
 import type { JwtPayload } from "../common/decorators/current-user.decorator";
+
+// Order statuses that mean payment has been completed and the prescription is
+// eligible for pharmacy dispensing. Anything before "paid" (e.g. payment_pending,
+// payment_failed, cancelled) must NOT be visible or dispensable by pharmacy.
+const PHARMACY_ELIGIBLE_ORDER_STATUSES = [
+  "paid",
+  "processing",
+  "partially_refunded",
+  "dispensed",
+  "shipped",
+  "delivered",
+  "completed",
+];
 
 export function prescriptionValidUntil(issuedAt: Date): Date {
   const validUntil = new Date(issuedAt);
@@ -123,6 +136,21 @@ export class PrescriptionsService {
         throw new BadRequestException(`Prescription is ${prescription.status}, not awaiting dispensing`);
       }
 
+      // BUG-21: never dispense before the customer has paid. The order is created
+      // at checkout with status "payment_pending" and only becomes paid on
+      // successful payment — pharmacy must not act on unpaid orders.
+      const [linkedOrder] = await tx
+        .select({ id: orders.id, status: orders.status })
+        .from(orders)
+        .where(eq(orders.consultationId, prescription.consultationId))
+        .limit(1);
+
+      if (!linkedOrder || !PHARMACY_ELIGIBLE_ORDER_STATUSES.includes(linkedOrder.status)) {
+        throw new BadRequestException(
+          "Cannot dispense this prescription: the associated order has not been paid yet.",
+        );
+      }
+
       const [updated] = await tx
         .update(prescriptions)
         .set({
@@ -137,7 +165,15 @@ export class PrescriptionsService {
       const [order] = await tx
         .select({ id: orders.id, status: orders.status })
         .from(orders)
-        .where(and(eq(orders.consultationId, prescription.consultationId), eq(orders.status, "processing")))
+        .where(
+          and(
+            eq(orders.consultationId, prescription.consultationId),
+            // BUG-23: the order is normally "paid" when a pharmacist dispenses
+            // ("processing" is never set by the current flow). Update it to
+            // "dispensed" from either state so the order status actually advances.
+            inArray(orders.status, ["paid", "processing"]),
+          ),
+        )
         .limit(1);
 
       if (order) {
@@ -197,7 +233,30 @@ export class PrescriptionsService {
         .where(eq(pharmacists.userId, currentUser.sub))
         .limit(1);
       if (pharmacist) {
-        conditions.push(or(eq(prescriptions.pharmacistId, pharmacist.id), isNull(prescriptions.pharmacistId)) as any);
+        // BUG-21: pharmacy may only see prescriptions whose linked order has been
+        // paid. Combine the assignment check (theirs or unassigned) with the payment
+        // requirement using AND, so an unpaid prescription (created at checkout,
+        // before payment) never reaches the dispensing queue after doctor approval.
+        const pharmacistAssignment = or(
+          eq(prescriptions.pharmacistId, pharmacist.id),
+          isNull(prescriptions.pharmacistId),
+        );
+        conditions.push(
+          (and(
+            pharmacistAssignment,
+            exists(
+              db
+                .select({ id: orders.id })
+                .from(orders)
+                .where(
+                  and(
+                    eq(orders.consultationId, prescriptions.consultationId),
+                    inArray(orders.status, PHARMACY_ELIGIBLE_ORDER_STATUSES),
+                  ),
+                ),
+            ),
+          ) as any),
+        );
       }
     }
 

@@ -22,9 +22,9 @@ export class ConsultationController {
   @HttpCode(HttpStatus.CREATED)
   async create(
     @CurrentUser() user: JwtPayload,
-    @Body() body: { treatmentId: string },
+    @Body() body: { treatmentId: string; selectedVariantId?: string },
   ) {
-    return this.consultationService.create(user.sub, body.treatmentId);
+    return this.consultationService.create(user.sub, body.treatmentId, body.selectedVariantId);
   }
 
   @UseGuards(JwtAuthGuard)

@@ -51,6 +51,7 @@ import { AUDIT_ACTIONS } from "@excelrx/database";
 import { AuditService } from "../audit/audit.module";
 import { JwtService } from "@nestjs/jwt";
 import { assertAssignableRoles, validateUserUpdateSecurity } from "./admin-security.util";
+import { formatQuestionnaireAnswer } from "../lib/questionnaire-display";
 import { randomUUID } from "node:crypto";
 import type * as adminDto from "./dto/admin.dto";
 
@@ -963,16 +964,24 @@ export class AdminService {
 
     const questionIds = responses.map((r) => r.questionId);
     const questions = questionIds.length > 0
-      ? await db.select({ id: questionnaireQuestions.id, questionText: questionnaireQuestions.questionText })
+      ? await db.select({
+          id: questionnaireQuestions.id,
+          questionText: questionnaireQuestions.questionText,
+          type: questionnaireQuestions.type,
+          options: questionnaireQuestions.options,
+        })
           .from(questionnaireQuestions)
           .where(inArray(questionnaireQuestions.id, questionIds))
       : [];
-    const questionMap = new Map(questions.map((q) => [q.id, q.questionText]));
+    const questionMap = new Map(questions.map((q) => [q.id, q]));
 
-    const answers = responses.map((r) => ({
-      question: questionMap.get(r.questionId) || "Unknown question",
-      answer: typeof r.answerValue === "object" ? JSON.stringify(r.answerValue) : String(r.answerValue ?? ""),
-    }));
+    const answers = responses.map((r) => {
+      const q = questionMap.get(r.questionId);
+      return {
+        question: q?.questionText || "Unknown question",
+        answer: formatQuestionnaireAnswer(q ?? {}, r.answerValue),
+      };
+    });
 
     let doctorInfo: { id: string; firstName: string | null; lastName: string | null } | null = null;
     if (consultation.doctorId) {

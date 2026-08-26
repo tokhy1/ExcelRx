@@ -1,17 +1,46 @@
 import { Injectable, NotFoundException, BadRequestException } from "@nestjs/common";
 import { db } from "@excelrx/database";
-import { consultations, doctors, prescriptions, questionnaireResponses, questionnaireQuestions, medicalHistory, treatments } from "@excelrx/database";
-import { eq, desc, inArray } from "@excelrx/database";
+import { formatQuestionnaireAnswer } from "../lib/questionnaire-display";
+import { consultations, doctors, prescriptions, questionnaireResponses, questionnaireQuestions, medicalHistory, treatments, productVariants, treatmentProducts } from "@excelrx/database";
+import { eq, desc, inArray, and } from "@excelrx/database";
 
 @Injectable()
 export class ConsultationService {
   /** Start a new consultation for a treatment */
-  async create(patientId: string, treatmentId: string) {
+  async create(patientId: string, treatmentId: string, selectedVariantId?: string) {
+    // Resolve the patient's selected variant authoritatively: it must be an
+    // active variant of a product that is actually offered for this treatment.
+    // This prevents a client from associating an arbitrary variant with the
+    // consultation. The price is later computed server-side from this variant.
+    let resolvedVariantId: string | null = null;
+    if (selectedVariantId) {
+      const [allowed] = await db
+        .select({ id: productVariants.id })
+        .from(productVariants)
+        .innerJoin(treatmentProducts, eq(treatmentProducts.productId, productVariants.productId))
+        .where(
+          and(
+            eq(treatmentProducts.treatmentId, treatmentId),
+            eq(productVariants.id, selectedVariantId),
+            eq(productVariants.status, "active"),
+          ),
+        )
+        .limit(1);
+
+      if (!allowed) {
+        throw new BadRequestException(
+          "Selected variant is not available for this treatment",
+        );
+      }
+      resolvedVariantId = selectedVariantId;
+    }
+
     const [consultation] = await db
       .insert(consultations)
       .values({
         patientId,
         treatmentId,
+        selectedVariantId: resolvedVariantId,
         status: "pending",
       })
       .returning();
@@ -69,14 +98,17 @@ export class ConsultationService {
           where: inArray(questionnaireQuestions.id, questionIds),
         })
       : [];
-    const questionMap = new Map(questions.map((q) => [q.id, q.questionText]));
+    const questionMap = new Map(questions.map((q) => [q.id, q]));
 
-    const answers = responses.map((r) => ({
-      questionId: r.questionId,
-      questionText: questionMap.get(r.questionId) || "Unknown question",
-      answer: r.answerValue,
-      isFlagged: r.isFlagged,
-    }));
+    const answers = responses.map((r) => {
+      const q = questionMap.get(r.questionId);
+      return {
+        questionId: r.questionId,
+        questionText: q?.questionText || "Unknown question",
+        answer: formatQuestionnaireAnswer(q ?? {}, r.answerValue),
+        isFlagged: r.isFlagged,
+      };
+    });
 
     const [patientHistory] = await db
       .select()

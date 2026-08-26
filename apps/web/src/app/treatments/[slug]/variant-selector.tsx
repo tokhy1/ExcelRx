@@ -136,7 +136,7 @@ export function VariantSelector({ productSlugs, slug }: { productSlugs: string[]
       <div className="mt-6">
         {variants.some((v) => v.isPrescriptionOnly) ? (
           <Link
-            href={`/treatments/${slug}/consult`}
+            href={`/treatments/${slug}/consult?variantId=${selectedVariantId}`}
             className="btn-primary text-base px-8 py-3.5 mb-3 inline-flex"
           >
             Start Free Consultation

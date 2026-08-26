@@ -24,7 +24,7 @@ import {
   cmsPages, cmsBlocks, seoMetadata,
   blogCategories, blogPosts, blogTags, blogPostTags,
   questionnaireTemplates, questionnaireQuestions, questionnaireResponses,
-  orders, orderItems, orderStatusHistory,
+  orders, orderItems, orderStatusHistory, payments, refunds,
   consultations,
   doctors,
   pharmacists,
@@ -374,55 +374,100 @@ async function seedTestOrders() {
 
   for (let i = 0; i < Math.min(orderNumbers.length, customerIds.length); i++) {
     const status = statuses[i % statuses.length];
-    const orderId = crypto.randomUUID();
+    const orderNumber = orderNumbers[i];
     const userId = customerIds[i];
 
-    // Insert order
-    const orderData = {
-      id: orderId,
-      orderNumber: orderNumbers[i],
-      userId,
-      status,
-      ...statusDetails[status],
-      currency: "GBP",
-      createdAt: new Date(Date.now() - (i * 2 * 24 * 60 * 60 * 1000)), // Different dates
-      updatedAt: new Date(Date.now() - (i * 2 * 24 * 60 * 60 * 1000)),
-    };
+    // Idempotent: reuse the existing order (by unique order number) so re-running
+    // the seed corrects/completes it instead of duplicating. An order is only
+    // ever created in a `payment_pending` state by the real checkout flow; seed
+    // data may place it directly into a terminal/fulfilled state, but doing so
+    // WITHOUT a backing `payments` row is an invalid domain state ("bought
+    // without payment"). So every non-cancelled seeded order must get a payment.
+    let orderId: string;
+    const [existing] = await db.select({ id: orders.id }).from(orders).where(eq(orders.orderNumber, orderNumber)).limit(1);
+    if (existing) {
+      orderId = existing.id;
+    } else {
+      orderId = crypto.randomUUID();
+      const orderData = {
+        id: orderId,
+        orderNumber,
+        userId,
+        status,
+        ...statusDetails[status],
+        currency: "GBP",
+        createdAt: new Date(Date.now() - (i * 2 * 24 * 60 * 60 * 1000)), // Different dates
+        updatedAt: new Date(Date.now() - (i * 2 * 24 * 60 * 60 * 1000)),
+      };
+      await db.insert(orders).values(orderData);
+    }
 
     try {
-      const inserted = await db.insert(orders).values(orderData).onConflictDoNothing().returning({ id: orders.id });
-      if (inserted.length === 0) continue;
-
-      // Insert order items
+      // Insert order items (skip if already present)
       const variantId = i % 3 === 0 ? "FIN-001-28" : i % 3 === 1 ? "MIN-005-1" : "SIL-050-4";
       const [variant] = await db.select({ id: productVariants.id }).from(productVariants).where(eq(productVariants.sku, variantId)).limit(1);
 
       if (variant) {
-        await db.insert(orderItems).values({
-          id: crypto.randomUUID(),
-          orderId,
-          variantId: variant.id,
-          productName: i % 3 === 0 ? "Finasteride 1mg Tablets" : i % 3 === 1 ? "Minoxidil 5% Solution" : "Sildenafil 50mg Tablets",
-          variantName: `v${variant.strength || ""} ${variant.packSize || ""}`,
-          quantity: 1,
-          unitPrice: i % 3 === 0 ? "19.99" : i % 3 === 1 ? "14.99" : "12.99",
-          totalPrice: i % 3 === 0 ? "19.99" : i % 3 === 1 ? "14.99" : "12.99",
-          isPrescriptionOnly: i % 3 === 0 ? 1 : 0,
-          vatRate: "20.00",
-        });
+        const [existingItem] = await db.select({ id: orderItems.id }).from(orderItems).where(eq(orderItems.orderId, orderId)).limit(1);
+        if (!existingItem) {
+          await db.insert(orderItems).values({
+            id: crypto.randomUUID(),
+            orderId,
+            variantId: variant.id,
+            productName: i % 3 === 0 ? "Finasteride 1mg Tablets" : i % 3 === 1 ? "Minoxidil 5% Solution" : "Sildenafil 50mg Tablets",
+            variantName: `v${variant.strength || ""} ${variant.packSize || ""}`,
+            quantity: 1,
+            unitPrice: i % 3 === 0 ? "19.99" : i % 3 === 1 ? "14.99" : "12.99",
+            totalPrice: i % 3 === 0 ? "19.99" : i % 3 === 1 ? "14.99" : "12.99",
+            isPrescriptionOnly: i % 3 === 0 ? 1 : 0,
+            vatRate: "20.00",
+          });
+        }
 
-        // Insert status history
-        await db.insert(orderStatusHistory).values({
-          id: crypto.randomUUID(),
-          orderId,
-          fromStatus: null,
-          toStatus: status,
-          note: "Order placed successfully",
-          createdAt: new Date(Date.now() - (i * 2 * 24 * 60 * 60 * 1000)),
-        });
+        // Insert status history (skip if already present)
+        const [existingHistory] = await db.select({ id: orderStatusHistory.id }).from(orderStatusHistory).where(eq(orderStatusHistory.orderId, orderId)).limit(1);
+        if (!existingHistory) {
+          await db.insert(orderStatusHistory).values({
+            id: crypto.randomUUID(),
+            orderId,
+            fromStatus: null,
+            toStatus: status,
+            note: "Order placed successfully",
+            createdAt: new Date(Date.now() - (i * 2 * 24 * 60 * 60 * 1000)),
+          });
+        }
+      }
+
+      // Payment record — required for every non-cancelled order. Without it the
+      // order is in an invalid "paid/fulfilled without payment" state, which
+      // makes payment-lifecycle operations (confirm/refund/pharmacy) fail.
+      if (status !== "cancelled") {
+        const [existingPayment] = await db.select({ id: payments.id }).from(payments).where(eq(payments.orderId, orderId)).limit(1);
+        if (!existingPayment) {
+          const [pay] = await db
+            .insert(payments)
+            .values({
+              orderId,
+              stripePaymentIntentId: `pi_seed_${orderNumber}`,
+              amount: statusDetails[status].total,
+              currency: "GBP",
+              status: "succeeded",
+            })
+            .returning({ id: payments.id });
+
+          if (status === "refunded") {
+            await db.insert(refunds).values({
+              paymentId: pay.id,
+              stripeRefundId: `re_seed_${orderNumber}`,
+              amount: statusDetails[status].total,
+              reason: "Customer refund (seed data)",
+              status: "succeeded",
+            });
+          }
+        }
       }
     } catch (err) {
-      console.warn(`Failed to create order ${orderNumbers[i]}:`, err.message);
+      console.warn(`Failed to create order ${orderNumber}:`, err.message);
     }
   }
 
