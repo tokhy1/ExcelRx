@@ -23,10 +23,6 @@ import {
   auditLogs,
   featureFlags,
   waitlistEmails,
-  cmsPages,
-  cmsBlocks,
-  cmsVersions,
-  cmsMedia,
   blogPosts,
   blogCategories,
   blogTags,
@@ -1849,83 +1845,13 @@ export class AdminService {
     return result;
   }
 
-  async listCmsPages(params: { limit?: number; offset?: number }) {
-    const [countResult] = await db.select({ count: sql<number>`count(*)` }).from(cmsPages);
-    const items = await db
-      .select()
-      .from(cmsPages)
-      .orderBy(desc(cmsPages.updatedAt))
-      .limit(params.limit || 20)
-      .offset(params.offset || 0);
-    return { items, total: Number(countResult?.count ?? 0) };
-  }
 
-  async getCmsPage(pageId: string) {
-    const [page] = await db.select().from(cmsPages).where(eq(cmsPages.id, pageId)).limit(1);
-    if (!page) throw new NotFoundException("Page not found");
-    const blocks = await db
-      .select()
-      .from(cmsBlocks)
-      .where(eq(cmsBlocks.pageId, pageId))
-      .orderBy(asc(cmsBlocks.orderIndex));
-    return { ...page, blocks };
-  }
 
-  async createCmsPage(dto: adminDto.CreateCmsPageDto, currentUser: JwtPayload) {
-    const [existing] = await db.select({ id: cmsPages.id }).from(cmsPages).where(eq(cmsPages.slug, dto.slug)).limit(1);
-    if (existing) throw new BadRequestException("Page slug already exists");
-    const [page] = await db
-      .insert(cmsPages)
-      .values({ title: dto.title, slug: dto.slug, content: dto.content || {}, status: dto.status || "draft" })
-      .returning();
 
-    await this.auditService.log({
-      actorId: currentUser.sub,
-      action: AUDIT_ACTIONS.ADMIN_CMS_PAGE_CREATED,
-      entityType: "cms_page",
-      entityId: page!.id,
-      newData: page! as unknown as Record<string, unknown>,
-    });
 
-    return page;
-  }
 
-  async updateCmsPage(pageId: string, dto: adminDto.UpdateCmsPageDto, currentUser: JwtPayload) {
-    const updateData: Record<string, unknown> = { updatedAt: new Date() };
-    if (dto.title !== undefined) updateData.title = dto.title;
-    if (dto.slug !== undefined) updateData.slug = dto.slug;
-    if (dto.content !== undefined) updateData.content = dto.content;
-    if (dto.status !== undefined) updateData.status = dto.status;
-    if (dto.status === "published") updateData.publishedAt = new Date();
-    const [updated] = await db.update(cmsPages).set(updateData).where(eq(cmsPages.id, pageId)).returning();
-    if (!updated) throw new NotFoundException("Page not found");
 
-    await this.auditService.log({
-      actorId: currentUser.sub,
-      action: AUDIT_ACTIONS.ADMIN_CMS_PAGE_UPDATED,
-      entityType: "cms_page",
-      entityId: updated!.id,
-      newData: updated! as unknown as Record<string, unknown>,
-    });
 
-    return updated;
-  }
-
-  async deleteCmsPage(pageId: string, currentUser: JwtPayload) {
-    await db.delete(seoMetadata).where(and(eq(seoMetadata.entityType, "cms_page"), eq(seoMetadata.entityId, pageId)));
-    await db.delete(cmsVersions).where(eq(cmsVersions.pageId, pageId));
-    await db.delete(cmsBlocks).where(eq(cmsBlocks.pageId, pageId));
-    await db.delete(cmsPages).where(eq(cmsPages.id, pageId));
-
-    await this.auditService.log({
-      actorId: currentUser.sub,
-      action: AUDIT_ACTIONS.ADMIN_CMS_PAGE_DELETED,
-      entityType: "cms_page",
-      entityId: pageId,
-    });
-
-    return { message: "Page deleted" };
-  }
 
   async listBlogPosts(params: { limit?: number; offset?: number; status?: string }) {
     const conditions: (SQL | undefined)[] = [];
@@ -2090,70 +2016,7 @@ export class AdminService {
     return cat;
   }
 
-  async createBlock(pageId: string, dto: adminDto.CreateBlockDto, currentUser: JwtPayload) {
-    const [maxOrder] = await db
-      .select({ maxIndex: sql<number>`COALESCE(MAX(${cmsBlocks.orderIndex}), -1)` })
-      .from(cmsBlocks)
-      .where(eq(cmsBlocks.pageId, pageId));
 
-    const [block] = await db
-      .insert(cmsBlocks)
-      .values({
-        pageId,
-        type: dto.type,
-        data: dto.data,
-        orderIndex: dto.orderIndex ?? (Number(maxOrder?.maxIndex ?? -1) + 1),
-      })
-      .returning();
-
-    await this.auditService.log({
-      actorId: currentUser.sub,
-      action: AUDIT_ACTIONS.ADMIN_CMS_BLOCK_CREATED,
-      entityType: "cms_block",
-      entityId: block!.id,
-      newData: block! as unknown as Record<string, unknown>,
-    });
-
-    return block;
-  }
-
-  async updateBlock(blockId: string, dto: adminDto.UpdateBlockDto, currentUser: JwtPayload) {
-    const updateData: Record<string, unknown> = {};
-    if (dto.type !== undefined) updateData.type = dto.type;
-    if (dto.data !== undefined) updateData.data = dto.data;
-    if (dto.orderIndex !== undefined) updateData.orderIndex = dto.orderIndex;
-
-    const [updated] = await db
-      .update(cmsBlocks)
-      .set(updateData)
-      .where(eq(cmsBlocks.id, blockId))
-      .returning();
-
-    if (!updated) throw new NotFoundException("Block not found");
-
-    await this.auditService.log({
-      actorId: currentUser.sub,
-      action: AUDIT_ACTIONS.ADMIN_CMS_BLOCK_UPDATED,
-      entityType: "cms_block",
-      entityId: updated!.id,
-      newData: updated! as unknown as Record<string, unknown>,
-    });
-
-    return updated;
-  }
-
-  async deleteBlock(blockId: string, currentUser: JwtPayload) {
-    await db.delete(cmsBlocks).where(eq(cmsBlocks.id, blockId));
-
-    await this.auditService.log({
-      actorId: currentUser.sub,
-      action: AUDIT_ACTIONS.ADMIN_CMS_BLOCK_DELETED,
-      entityType: "cms_block",
-      entityId: blockId,
-    });
-
-    return { message: "Block deleted" };
-  }
 
   async listQuestionnaires() {
     const templates = await db

@@ -171,18 +171,6 @@ export const UpdateQuestionSchema = NonEmptyUpdateSchema(CreateQuestionSchema);
 
 export type UpdateQuestionDto = z.infer<typeof UpdateQuestionSchema>;
 
-export const CreateBlockSchema = z.object({
-  type: z.string().min(1, "Block type is required"),
-  data: JsonObjectSchema,
-  orderIndex: z.number().int().nonnegative().optional(),
-});
-
-export type CreateBlockDto = z.infer<typeof CreateBlockSchema>;
-
-export const UpdateBlockSchema = NonEmptyUpdateSchema(CreateBlockSchema);
-
-export type UpdateBlockDto = z.infer<typeof UpdateBlockSchema>;
-
 export const CreateBlogPostSchema = z.object({
   title: z.string().min(1, "Title is required"),
   slug: SlugSchema,
@@ -214,19 +202,6 @@ export const CreateBlogCategorySchema = z.object({
 });
 
 export type CreateBlogCategoryDto = z.infer<typeof CreateBlogCategorySchema>;
-
-export const CreateCmsPageSchema = z.object({
-  title: z.string().min(1, "Title is required"),
-  slug: SlugSchema,
-  content: JsonObjectSchema.optional(),
-  status: PublishedStatusSchema.default("draft"),
-});
-
-export type CreateCmsPageDto = z.infer<typeof CreateCmsPageSchema>;
-
-export const UpdateCmsPageSchema = NonEmptyUpdateSchema(CreateCmsPageSchema);
-
-export type UpdateCmsPageDto = z.infer<typeof UpdateCmsPageSchema>;
 
 export const CreateFeatureFlagSchema = z.object({
   key: z.string().min(1).max(100),

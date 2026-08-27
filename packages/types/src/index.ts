@@ -6,4 +6,4 @@ export * from "./auth/login.dto";
 export * from "./auth/token.dto";
 export * from "./auth/mfa.dto";
 export * from "./catalog/catalog.schema";
-export * from "./cms/cms.schema";
+export * from "./blog/blog.schema";

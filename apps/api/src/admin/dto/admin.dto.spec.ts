@@ -2,9 +2,7 @@ import {
   CreateCategorySchema,
   CreateVariantSchema,
   UpdateBlogPostSchema,
-  UpdateBlockSchema,
   UpdateCategorySchema,
-  UpdateCmsPageSchema,
   UpdateProductSchema,
   UpdateQuestionSchema,
   UpdateQuestionnaireSchema,
@@ -48,18 +46,11 @@ describe("admin DTO schemas", () => {
     expect(() => UpdateCategorySchema.parse({ parentId: "not-a-uuid" })).toThrow();
   });
 
-  it("validates CMS and blog update payloads without accepting empty updates", () => {
-    expect(UpdateCmsPageSchema.parse({ content: { sections: [] }, status: "published" })).toEqual({
-      content: { sections: [] },
-      status: "published",
-    });
+  it("validates blog update payloads without accepting empty updates", () => {
     expect(UpdateBlogPostSchema.parse({ tags: ["Hair Loss"], status: "draft" })).toEqual({
       tags: ["Hair Loss"],
       status: "draft",
     });
-    expect(UpdateBlockSchema.parse({ data: { text: "Updated" } })).toEqual({ data: { text: "Updated" } });
-
-    expect(() => UpdateCmsPageSchema.parse({})).toThrow();
   });
 
   it("validates questionnaire updates and question types", () => {

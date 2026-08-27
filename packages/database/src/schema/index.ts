@@ -3,7 +3,7 @@ export * from "./rbac";
 export * from "./audit";
 export * from "./system";
 export * from "./catalog";
-export * from "./cms";
+export * from "./blog";
 export * from "./questionnaire";
 export * from "./medical";
 export * from "./commerce";

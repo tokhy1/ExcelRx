@@ -7,7 +7,7 @@ import { AuthModule } from "./auth/auth.module";
 import { WaitlistModule } from "./waitlist/waitlist.module";
 import { StorageModule } from "./storage/storage.module";
 import { CatalogModule } from "./catalog/catalog.module";
-import { CmsModule } from "./cms/cms.module";
+import { BlogModule } from "./blog/blog.module";
 import { QuestionnaireModule } from "./questionnaire/questionnaire.module";
 import { ConsultationModule } from "./consultation/consultation.module";
 import { PaymentsModule } from "./payments/payments.module";
@@ -41,7 +41,7 @@ import { AppThrottlerGuard } from "./common/guards/app-throttler.guard";
     AuthModule,
     WaitlistModule,
     CatalogModule,
-    CmsModule,
+    BlogModule,
     QuestionnaireModule,
     ConsultationModule,
     PaymentsModule,

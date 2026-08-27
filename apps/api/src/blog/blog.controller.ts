@@ -1,21 +1,11 @@
 import { Controller, Get, Param, Query } from "@nestjs/common";
-import { CmsService } from "./cms.service";
+import { BlogService } from "./blog.service";
 import { Public } from "../common/decorators/public.decorator";
 
 @Controller("cms")
 @Public()
-export class CmsController {
-  constructor(private readonly cmsService: CmsService) {}
-
-  @Get("pages/:slug")
-  async getPage(@Param("slug") slug: string) {
-    return this.cmsService.getPageBySlug(slug);
-  }
-
-  @Get("pages")
-  async getPages() {
-    return this.cmsService.getPublishedPages();
-  }
+export class BlogController {
+  constructor(private readonly blogService: BlogService) {}
 
   @Get("blog/posts")
   async getBlogPosts(
@@ -24,7 +14,7 @@ export class CmsController {
     @Query("category") category?: string,
     @Query("tag") tag?: string,
   ) {
-    return this.cmsService.getBlogPosts(
+    return this.blogService.getBlogPosts(
       page ? parseInt(page, 10) : 1,
       limit ? parseInt(limit, 10) : 10,
       category,
@@ -34,11 +24,11 @@ export class CmsController {
 
   @Get("blog/posts/:slug")
   async getBlogPost(@Param("slug") slug: string) {
-    return this.cmsService.getBlogPostBySlug(slug);
+    return this.blogService.getBlogPostBySlug(slug);
   }
 
   @Get("blog/categories")
   async getBlogCategories() {
-    return this.cmsService.getBlogCategories();
+    return this.blogService.getBlogCategories();
   }
 }

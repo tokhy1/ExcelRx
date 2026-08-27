@@ -1,10 +1,6 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { db } from "@excelrx/database";
 import {
-  cmsPages,
-  cmsBlocks,
-  cmsMedia,
-  cmsVersions,
   seoMetadata,
   blogPosts,
   blogCategories,
@@ -12,48 +8,9 @@ import {
   blogPostTags,
 } from "@excelrx/database";
 import { eq, and, asc, desc, isNull, count } from "drizzle-orm";
-import { StorageService } from "../storage/storage.service";
 
 @Injectable()
-export class CmsService {
-  constructor(private readonly storage: StorageService) {}
-
-  async getPageBySlug(slug: string) {
-    const [page] = await db
-      .select()
-      .from(cmsPages)
-      .where(and(eq(cmsPages.slug, slug), eq(cmsPages.status, "published"), isNull(cmsPages.deletedAt)))
-      .limit(1);
-    if (!page) throw new NotFoundException("Page not found");
-
-    const blocks = await db
-      .select()
-      .from(cmsBlocks)
-      .where(eq(cmsBlocks.pageId, page.id))
-      .orderBy(asc(cmsBlocks.orderIndex));
-
-    const [seo] = await db
-      .select()
-      .from(seoMetadata)
-      .where(and(eq(seoMetadata.entityType, "cms_page"), eq(seoMetadata.entityId, page.id)))
-      .limit(1);
-
-    return { ...page, blocks, seo: seo || null };
-  }
-
-  async getPublishedPages() {
-    return db
-      .select({
-        id: cmsPages.id,
-        title: cmsPages.title,
-        slug: cmsPages.slug,
-        publishedAt: cmsPages.publishedAt,
-      })
-      .from(cmsPages)
-      .where(and(eq(cmsPages.status, "published"), isNull(cmsPages.deletedAt)))
-      .orderBy(desc(cmsPages.publishedAt));
-  }
-
+export class BlogService {
   async getBlogPosts(
     page: number = 1,
     limit: number = 10,
@@ -124,25 +81,5 @@ export class CmsService {
 
   async getBlogCategories() {
     return db.select().from(blogCategories).orderBy(asc(blogCategories.name));
-  }
-
-  async uploadMedia(
-    buffer: Buffer,
-    originalname: string,
-    mimeType: string,
-  ) {
-    const { url } = await this.storage.uploadFile(buffer, originalname, mimeType, "cms");
-
-    const [media] = await db
-      .insert(cmsMedia)
-      .values({
-        filename: originalname,
-        url,
-        mimeType,
-        sizeBytes: buffer.length,
-      })
-      .returning();
-
-    return media!;
   }
 }

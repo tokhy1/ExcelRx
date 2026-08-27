@@ -25,13 +25,12 @@ export const navGroups: NavGroup[] = [
       { label: "Dashboard", href: "/", icon: "📊" },
     ],
   },
-  {
-    section: "Content",
-    items: [
-      { label: "CMS Pages", href: "/cms/pages", icon: "📄", roles: ["SuperAdmin", "Admin"] },
-      { label: "Blog Posts", href: "/blog/posts", icon: "✍️", roles: ["SuperAdmin", "Admin"] },
-    ],
-  },
+    {
+      section: "Content",
+      items: [
+        { label: "Blog Posts", href: "/blog/posts", icon: "✍️", roles: ["SuperAdmin", "Admin"] },
+      ],
+    },
   {
     section: "Commerce",
     items: [

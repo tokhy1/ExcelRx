@@ -79,25 +79,6 @@ export interface Treatment {
   status: string;
 }
 
-export interface CmsPage {
-  id: string;
-  title: string;
-  slug: string;
-  content: any;
-  status: string;
-  blocks: Array<{
-    id: string;
-    type: string;
-    data: any;
-    orderIndex: number;
-  }>;
-  seo: {
-    title: string;
-    description: string;
-    ogImageUrl: string;
-  } | null;
-}
-
 export interface BlogPost {
   id: string;
   title: string;
@@ -162,10 +143,6 @@ export async function getCatalogTreatment(slug: string) {
 
 export async function getCatalogCategories() {
   return fetchApi<Category[]>(`/catalog/categories`);
-}
-
-export async function getCmsPage(slug: string) {
-  return fetchApi<CmsPage>(`/cms/pages/${slug}`);
 }
 
 export async function getBlogPosts(params?: {

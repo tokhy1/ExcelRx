@@ -6,7 +6,7 @@ export * from "./schema/rbac";
 export * from "./schema/audit";
 export * from "./schema/system";
 export * from "./schema/catalog";
-export * from "./schema/cms";
+export * from "./schema/blog";
 export * from "./schema/questionnaire";
 export * from "./schema/medical";
 export * from "./schema/commerce";

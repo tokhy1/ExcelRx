@@ -48,10 +48,6 @@ jest.mock("@excelrx/database", () => {
     auditLogs: makeTable("auditLogs"),
     featureFlags: makeTable("featureFlags"),
     waitlistEmails: makeTable("waitlistEmails"),
-    cmsPages: makeTable("cmsPages"),
-    cmsBlocks: makeTable("cmsBlocks"),
-    cmsVersions: makeTable("cmsVersions"),
-    cmsMedia: makeTable("cmsMedia"),
     blogPosts: makeTable("blogPosts"),
     blogCategories: makeTable("blogCategories"),
     blogTags: makeTable("blogTags"),
@@ -184,11 +180,6 @@ describe("AdminService CMS cleanup", () => {
     expect(deletedTableNames()).toEqual(["seoMetadata", "blogPostTags", "blogPosts"]);
   });
 
-  it("deletes page SEO metadata, versions, and blocks before deleting a CMS page", async () => {
-    await new AdminService().deleteCmsPage("page-1", mockCurrentUser as any);
-
-    expect(deletedTableNames()).toEqual(["seoMetadata", "cmsVersions", "cmsBlocks", "cmsPages"]);
-  });
 });
 
 describe("AdminService impersonation", () => {

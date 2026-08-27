@@ -21,7 +21,6 @@ import {
   users, userAddresses, userRoles,
   categories, products, productVariants, productImages,
   treatments, treatmentProducts, inventory,
-  cmsPages, cmsBlocks, seoMetadata,
   blogCategories, blogPosts, blogTags, blogPostTags,
   questionnaireTemplates, questionnaireQuestions, questionnaireResponses,
   orders, orderItems, orderStatusHistory, payments, refunds,
@@ -189,32 +188,12 @@ async function seedCatalog() {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// Part 3 — CMS (pages, blocks, blog)
+// Part 3 — Blog
 // ═══════════════════════════════════════════════════════════════
 
-async function seedCms() {
-  console.info("→ Seeding CMS pages...");
-
-  const homePage = await db.insert(cmsPages).values({ title: "Home", slug: "home", content: { html: "<h2>Welcome to ExcelRx</h2><p>Your trusted online pharmacy.</p>" }, status: "published", publishedAt: new Date() }).onConflictDoUpdate({ target: cmsPages.slug, set: { title: "Home" } }).returning().then(r => r[0]);
-
-  if (homePage) {
-    await db.insert(cmsBlocks).values({ pageId: homePage.id, type: "hero", data: { heading: "Your Health, Delivered", subheading: "UK-registered doctors, free consultations, discreet delivery." }, orderIndex: 0 }).onConflictDoNothing();
-    await db.insert(cmsBlocks).values({ pageId: homePage.id, type: "faq", data: { title: "Frequently Asked Questions", faqs: [{ q: "How does the online consultation work?", a: "Complete a short medical questionnaire reviewed by one of our UK-registered doctors. If approved, your treatment is dispatched the same day." }, { q: "Are the medications genuine?", a: "Yes. All our medications are sourced from MHRA-approved suppliers and dispensed by GPhC-registered pharmacists." }, { q: "Is the consultation really free?", a: "Yes. The online consultation is completely free with no obligation to purchase." }] }, orderIndex: 1 }).onConflictDoNothing();
-    await db.insert(seoMetadata).values({ entityType: "cms_page", entityId: homePage.id, title: "ExcelRx — Online Pharmacy & Prescriptions", description: "Get expert medical consultations, prescriptions, and treatments delivered discreetly." }).onConflictDoNothing();
-  }
-
-  await db.insert(cmsPages).values({ title: "About Us", slug: "about", content: { html: "<h2>About ExcelRx</h2><p>We are a UK-regulated online pharmacy providing safe, convenient access to prescription treatments.</p>" }, status: "published", publishedAt: new Date() }).onConflictDoUpdate({ target: cmsPages.slug, set: { title: "About Us" } }).returning();
-  await db.insert(cmsPages).values({ title: "Privacy Policy", slug: "privacy-policy", content: { html: "<h2>Privacy Policy</h2><p>We take your privacy seriously. This policy explains how we collect, use, and protect your personal data.</p>" }, status: "published", publishedAt: new Date() }).onConflictDoUpdate({ target: cmsPages.slug, set: { title: "Privacy Policy" } }).returning();
-  await db.insert(cmsPages).values({ title: "Terms & Conditions", slug: "terms", content: { html: "<h2>Terms & Conditions</h2><p>Please read these terms carefully before using our service.</p>" }, status: "published", publishedAt: new Date() }).onConflictDoUpdate({ target: cmsPages.slug, set: { title: "Terms & Conditions" } }).returning();
-
-  // FAQ page (drives the FAQPage JSON-LD in [slug]/page.tsx)
-  const faqPage = await db.insert(cmsPages).values({ title: "FAQ", slug: "faq", content: { html: "<h2>Frequently Asked Questions</h2><p>Answers to the most common questions about our online pharmacy service.</p>" }, status: "published", publishedAt: new Date() }).onConflictDoUpdate({ target: cmsPages.slug, set: { title: "FAQ", status: "published" } }).returning().then(r => r[0]);
-  if (faqPage) {
-    await db.delete(cmsBlocks).where(eq(cmsBlocks.pageId, faqPage.id));
-    await db.insert(cmsBlocks).values({ pageId: faqPage.id, type: "faq", data: { title: "Frequently Asked Questions", faqs: [{ q: "Is ExcelRx a registered pharmacy?", a: "Yes. ExcelRx is a GPhC-registered online pharmacy. Our pharmacists and doctors are UK-licensed." }, { q: "How does the online consultation work?", a: "Complete a free medical questionnaire reviewed by one of our UK-registered doctors. If approved, your treatment is dispatched discreetly." }, { q: "How quickly will my order arrive?", a: "Approved orders are typically dispatched the same day and delivered within 1-3 working days." }, { q: "Is my data kept private?", a: "Absolutely. We are fully GDPR-compliant and your medical data is handled by our clinical team only." }] }, orderIndex: 0 });
-  }
-
+async function seedBlog() {
   console.info("→ Seeding blog content...");
+
   const [catHealth] = await db.insert(blogCategories).values({ name: "Health Guides", slug: "health-guides" }).onConflictDoUpdate({ target: blogCategories.slug, set: { name: "Health Guides" } }).returning();
   await db.insert(blogCategories).values({ name: "Medication Info", slug: "medication-info" }).onConflictDoUpdate({ target: blogCategories.slug, set: { name: "Medication Info" } }).returning();
 
@@ -226,7 +205,7 @@ async function seedCms() {
     }
     await db.insert(blogPosts).values({ title: "Online Pharmacy Safety: What to Look For", slug: "online-pharmacy-safety", content: { html: "<p>When choosing an online pharmacy, safety should be your top priority.</p>" }, excerpt: "Essential tips for identifying a safe and legitimate online pharmacy in the UK.", categoryId: catHealth.id, status: "published", publishedAt: new Date(), readingTimeMinutes: 3 }).onConflictDoUpdate({ target: blogPosts.slug, set: { title: "Online Pharmacy Safety: What to Look For" } }).returning();
   }
-  console.info("✓ CMS seed complete");
+  console.info("✓ Blog seed complete");
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -669,7 +648,7 @@ async function main() {
     await seedAdminUser();
     // 2. Development/demo data
     await seedCatalog();
-    await seedCms();
+    await seedBlog();
     await seedFeatureFlags();
     await seedQuestionnaires();
     // 3. Test data for dashboard testing
