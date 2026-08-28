@@ -4,10 +4,24 @@ import { useState, FormEvent, Suspense, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { getApiUrl, fetchCsrfToken } from "@/lib/api-client";
 import { authActions } from "@/lib/auth-store";
+import {
+  KeyRound,
+  ShieldCheck,
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Lock,
+} from "lucide-react";
 
 export default function MfaLoginPageWrapper() {
   return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><div className="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin" /></div>}>
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-slate-50">
+          <div className="size-10 rounded-full border-3 border-accent-brand/20 border-t-accent-brand animate-spin" />
+        </div>
+      }
+    >
       <MfaLoginPage />
     </Suspense>
   );
@@ -22,11 +36,9 @@ function MfaLoginPage() {
   const [mfaToken, setMfaToken] = useState("");
   const router = useRouter();
 
-  // Issue #20: Read MFA token from sessionStorage instead of URL
   useEffect(() => {
     const token = sessionStorage.getItem("mfaToken");
     if (!token) {
-      // No token found, redirect back to login
       router.push("/login");
       return;
     }
@@ -56,17 +68,16 @@ function MfaLoginPage() {
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.detail || data.message || "Verification failed");
+        throw new Error(data.detail || data.message || "Verification code invalid");
       }
 
       const data = await res.json();
-      // Issue #20: Clear MFA token from sessionStorage after successful login
       sessionStorage.removeItem("mfaToken");
       authActions.setSession(data.user, data.accessToken, csrfToken ?? undefined);
       router.push("/");
     } catch (err: unknown) {
       setError((err as Error).message || "Verification failed");
-      setLoading(false); // Only set to false on error, if success we are redirecting
+      setLoading(false);
     }
   }
 
@@ -76,7 +87,7 @@ function MfaLoginPage() {
   }
 
   function handleCodeChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const newCode = e.target.value;
+    const newCode = e.target.value.replace(/\D/g, "");
     setCode(newCode);
     if (newCode.length === 6) {
       executeLogin(newCode, recoveryCode, useRecovery);
@@ -84,72 +95,97 @@ function MfaLoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-surface-cool">
-      <div className="w-full max-w-md">
-        <div className="bg-white rounded-2xl shadow-card p-8">
-          <div className="text-center mb-8">
-            <h1 className="text-2xl font-bold text-primary">Two-Factor Authentication</h1>
-            <p className="text-text-muted mt-2 text-sm">Enter your verification code</p>
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4 sm:p-6 relative overflow-hidden">
+      {/* Ambient blurs */}
+      <div className="absolute -top-40 -right-40 size-96 rounded-full bg-accent-brand/15 blur-3xl pointer-events-none" />
+      <div className="absolute -bottom-40 -left-40 size-96 rounded-full bg-mint/15 blur-3xl pointer-events-none" />
+
+      <div className="w-full max-w-md relative z-10 animate-fade-in">
+        <div className="rounded-3xl border border-slate-200 bg-surface-light p-8 sm:p-10 shadow-xl space-y-8">
+          <div className="text-center space-y-2">
+            <div className="inline-flex size-14 items-center justify-center rounded-2xl bg-primary-brand text-surface-brand shadow-md">
+              <KeyRound className="size-7 text-accent-brand" />
+            </div>
+            <h1 className="text-2xl font-extrabold text-ink-primary tracking-tight">
+              Two-Factor Authentication
+            </h1>
+            <p className="text-xs text-ink-muted">
+              {useRecovery
+                ? "Enter one of your emergency recovery codes"
+                : "Enter the 6-digit code from your authenticator app"}
+            </p>
           </div>
 
           {error && (
-            <div className="bg-red-50 border border-red-200 text-error text-sm rounded-lg px-4 py-3 mb-4">
-              {error}
+            <div className="flex items-center gap-2.5 p-4 rounded-2xl text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200 animate-slide-up">
+              <AlertCircle className="size-4 text-rose-600 shrink-0" />
+              <span>{error}</span>
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {useRecovery ? (
               <div>
-                <label className="block text-sm font-medium text-text-primary mb-1">Recovery Code</label>
+                <label className="block text-xs font-bold text-ink-muted uppercase mb-1.5">
+                  Backup Recovery Code
+                </label>
                 <input
                   type="text"
                   value={recoveryCode}
                   onChange={(e) => setRecoveryCode(e.target.value)}
                   required
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors"
-                  placeholder="Enter recovery code"
+                  className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-ink-primary text-center tracking-widest focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                  placeholder="XXXX-XXXX-XXXX"
                 />
               </div>
             ) : (
               <div>
-                <label className="block text-sm font-medium text-text-primary mb-1">Authentication Code</label>
+                <label className="block text-xs font-bold text-ink-muted uppercase mb-1.5 text-center">
+                  6-Digit Security Code
+                </label>
                 <input
                   type="text"
+                  inputMode="numeric"
                   value={code}
                   onChange={handleCodeChange}
                   required
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors text-center text-2xl tracking-widest"
-                  placeholder="000000"
                   maxLength={6}
                   autoFocus
+                  className="w-full py-3.5 px-4 rounded-2xl bg-slate-50 border border-slate-200 text-2xl font-extrabold text-ink-primary text-center tracking-[0.4em] focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                  placeholder="000000"
                 />
               </div>
             )}
+
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-2.5 bg-primary text-white text-sm font-semibold rounded-lg hover:bg-primary-light transition-colors disabled:opacity-50"
+              className="w-full py-3 rounded-xl bg-primary-brand text-surface-brand text-xs font-bold hover:bg-accent-brand hover:text-ink-primary transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50 mt-2 cursor-pointer"
             >
-              {loading ? "Verifying..." : "Verify"}
+              <span>{loading ? "Verifying token..." : "Authenticate Session"}</span>
+              <ArrowRight className="size-4" />
             </button>
           </form>
 
-          <div className="mt-6 flex flex-col items-center gap-3">
+          <div className="flex flex-col items-center gap-3 pt-2 text-xs">
             <button
               type="button"
-              onClick={() => { setUseRecovery(!useRecovery); setError(""); setCode(""); }}
-              className="text-sm text-primary hover:underline"
+              onClick={() => {
+                setUseRecovery(!useRecovery);
+                setError("");
+                setCode("");
+              }}
+              className="font-bold text-accent-brand hover:underline"
             >
-              {useRecovery ? "Use authentication code instead" : "Use a recovery code"}
+              {useRecovery ? "Use authenticator code instead" : "Lost phone? Use recovery code"}
             </button>
-            
+
             <button
               type="button"
               onClick={() => router.push("/login")}
-              className="text-sm text-text-muted hover:text-text-primary"
+              className="inline-flex items-center gap-1 text-ink-muted hover:text-ink-primary font-medium"
             >
-              Back to login
+              <ArrowLeft className="size-3.5" /> Back to email sign in
             </button>
           </div>
         </div>

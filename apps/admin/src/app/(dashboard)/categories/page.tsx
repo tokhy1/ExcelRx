@@ -3,9 +3,23 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import {
+  Layers,
+  Plus,
+  Edit,
+  Trash2,
+  CheckCircle2,
+  AlertCircle,
+  FolderTree,
+} from "lucide-react";
 
 interface Category {
-  id: string; name: string; slug: string; parentId: string | null; orderIndex: number; productCount?: number;
+  id: string;
+  name: string;
+  slug: string;
+  parentId: string | null;
+  orderIndex: number;
+  productCount?: number;
 }
 
 export default function CategoriesPage() {
@@ -14,23 +28,46 @@ export default function CategoriesPage() {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState({ name: "", slug: "", parentId: "", orderIndex: 0 });
-  const [message, setMessage] = useState<{ text: string; type: "success" | "error" }>({ text: "", type: "success" });
+  const [message, setMessage] = useState<{ text: string; type: "success" | "error" }>({
+    text: "",
+    type: "success",
+  });
 
   const [confirmDialog, setConfirmDialog] = useState<{
-    open: boolean; title: string; message: string; variant: "danger" | "warning" | "primary";
-    confirmLabel: string; onConfirm: () => void;
-  }>({ open: false, title: "", message: "", variant: "primary", confirmLabel: "Confirm", onConfirm: () => {} });
+    open: boolean;
+    title: string;
+    message: string;
+    variant: "danger" | "warning" | "primary";
+    confirmLabel: string;
+    onConfirm: () => void;
+  }>({
+    open: false,
+    title: "",
+    message: "",
+    variant: "primary",
+    confirmLabel: "Confirm",
+    onConfirm: () => {},
+  });
 
   const loadData = () => {
-    apiFetch<Category[]>("/admin/categories").then(setCategories)
-      .catch((err: unknown) => setMessage({ text: (err as Error).message || "Failed to load", type: "error" }))
+    setLoading(true);
+    apiFetch<Category[]>("/admin/categories")
+      .then(setCategories)
+      .catch((err: unknown) =>
+        setMessage({ text: (err as Error).message || "Failed to load", type: "error" })
+      )
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { loadData(); }, []);
+  useEffect(() => {
+    loadData();
+  }, []);
 
   function handleNameChange(name: string) {
-    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const slug = name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
     setForm({ ...form, name, slug: editingId ? form.slug : slug });
   }
 
@@ -47,19 +84,26 @@ export default function CategoriesPage() {
       if (editingId) {
         await apiFetch(`/admin/categories/${editingId}`, {
           method: "PATCH",
-          body: JSON.stringify({ name: form.name, slug: form.slug, parentId: form.parentId || null, orderIndex: form.orderIndex }),
+          body: JSON.stringify({
+            name: form.name,
+            slug: form.slug,
+            parentId: form.parentId || null,
+            orderIndex: form.orderIndex,
+          }),
         });
-        setMessage({ text: "Category updated", type: "success" });
+        setMessage({ text: "Category updated successfully", type: "success" });
       } else {
         await apiFetch("/admin/categories", {
           method: "POST",
           body: JSON.stringify({ ...form, parentId: form.parentId || null }),
         });
-        setMessage({ text: "Category created", type: "success" });
+        setMessage({ text: "Category created successfully", type: "success" });
       }
       resetForm();
       loadData();
-    } catch (err: unknown) { setMessage({ text: (err as Error).message || "Failed", type: "error" }); }
+    } catch (err: unknown) {
+      setMessage({ text: (err as Error).message || "Failed to save category", type: "error" });
+    }
   }
 
   function resetForm() {
@@ -70,7 +114,12 @@ export default function CategoriesPage() {
 
   function startEdit(cat: Category) {
     setEditingId(cat.id);
-    setForm({ name: cat.name, slug: cat.slug, parentId: cat.parentId || "", orderIndex: cat.orderIndex });
+    setForm({
+      name: cat.name,
+      slug: cat.slug,
+      parentId: cat.parentId || "",
+      orderIndex: cat.orderIndex,
+    });
     setShowForm(true);
   }
 
@@ -87,13 +136,15 @@ export default function CategoriesPage() {
           await apiFetch(`/admin/categories/${id}`, { method: "DELETE" });
           setMessage({ text: "Category deleted", type: "success" });
           loadData();
-        } catch (err: unknown) { setMessage({ text: (err as Error).message || "Failed to delete", type: "error" }); }
+        } catch (err: unknown) {
+          setMessage({ text: (err as Error).message || "Failed to delete", type: "error" });
+        }
       },
     });
   }
 
   return (
-    <div>
+    <div className="space-y-6 max-w-7xl mx-auto">
       <ConfirmDialog
         open={confirmDialog.open}
         title={confirmDialog.title}
@@ -104,83 +155,207 @@ export default function CategoriesPage() {
         onCancel={() => setConfirmDialog((prev) => ({ ...prev, open: false }))}
       />
 
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="text-2xl font-bold">Categories</h2>
-        <button onClick={() => showForm ? resetForm() : setShowForm(true)} className="px-4 py-2 bg-primary text-white text-sm rounded-lg hover:bg-primary-light transition-colors">
-          {showForm ? "Cancel" : "New Category"}
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-extrabold text-ink-primary tracking-tight">Categories</h2>
+          <p className="text-xs text-ink-muted mt-0.5">Organize pharmacy catalog and medical taxonomies</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => (showForm ? resetForm() : setShowForm(true))}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-brand text-surface-brand text-xs font-bold hover:bg-accent-brand hover:text-ink-primary transition-all shadow-xs"
+        >
+          {showForm ? "Cancel" : <><Plus className="size-4" /> Add Category</>}
         </button>
       </div>
 
+      {/* Alert message */}
       {message.text && (
-        <div className={`px-4 py-3 rounded-lg text-sm mb-4 ${message.type === "error" ? "bg-red-50 text-error border border-red-200" : "bg-green-50 text-success border border-green-200"}`}>
-          {message.text}
-          <button onClick={() => setMessage({ text: "", type: "success" })} className="float-right text-xs hover:underline">✕</button>
+        <div
+          className={`flex items-center gap-2.5 p-4 rounded-2xl text-xs font-semibold ${
+            message.type === "success"
+              ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+              : "bg-rose-50 text-rose-800 border border-rose-200"
+          }`}
+        >
+          {message.type === "success" ? (
+            <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
+          ) : (
+            <AlertCircle className="size-4 text-rose-600 shrink-0" />
+          )}
+          <span>{message.text}</span>
         </div>
       )}
 
+      {/* Form Drawer / Container */}
       {showForm && (
-        <div className="bg-white rounded-xl shadow-card p-5 mb-6 space-y-3">
-          <h3 className="text-base font-semibold">{editingId ? "Edit Category" : "New Category"}</h3>
-          <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-3xl border border-accent-brand/30 bg-surface-brand p-6 sm:p-8 shadow-md space-y-4 animate-slide-up">
+          <div className="flex items-center gap-2 pb-3 border-b border-accent-brand/20">
+            <FolderTree className="size-5 text-accent-brand" />
+            <h3 className="text-base font-extrabold text-ink-primary">
+              {editingId ? "Edit Category" : "New Category Taxonomy"}
+            </h3>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="cat-name" className="text-xs text-text-muted block mb-1">Name *</label>
-              <input id="cat-name" placeholder="Category name" value={form.name} onChange={(e) => handleNameChange(e.target.value)} className="w-full px-3 py-2 border rounded-lg text-sm" />
+              <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                Category Name *
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Hair Loss Treatments"
+                value={form.name}
+                onChange={(e) => handleNameChange(e.target.value)}
+                className="w-full p-2.5 rounded-xl bg-surface-light border border-slate-200 text-xs font-medium text-ink-primary focus:border-accent-brand focus:outline-none"
+              />
             </div>
+
             <div>
-              <label htmlFor="cat-slug" className="text-xs text-text-muted block mb-1">Slug *</label>
-              <input id="cat-slug" placeholder="category-slug" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
+              <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                URL Slug *
+              </label>
+              <input
+                type="text"
+                value={form.slug}
+                onChange={(e) => setForm({ ...form, slug: e.target.value })}
+                className="w-full p-2.5 rounded-xl bg-surface-light border border-slate-200 text-xs font-mono text-ink-primary focus:border-accent-brand focus:outline-none"
+              />
             </div>
+
             <div>
-              <label htmlFor="cat-parent" className="text-xs text-text-muted block mb-1">Parent Category</label>
-              <select id="cat-parent" value={form.parentId} onChange={(e) => setForm({ ...form, parentId: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm">
-                <option value="">None (top-level)</option>
-                {categories.filter((c) => c.id !== editingId).map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
+              <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                Parent Category (Optional)
+              </label>
+              <select
+                value={form.parentId}
+                onChange={(e) => setForm({ ...form, parentId: e.target.value })}
+                className="w-full p-2.5 rounded-xl bg-surface-light border border-slate-200 text-xs font-semibold text-ink-primary focus:border-accent-brand focus:outline-none"
+              >
+                <option value="">None (Top-Level Category)</option>
+                {categories
+                  .filter((c) => c.id !== editingId)
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
               </select>
             </div>
+
             <div>
-              <label htmlFor="cat-order" className="text-xs text-text-muted block mb-1">Order</label>
-              <input id="cat-order" type="number" value={form.orderIndex} onChange={(e) => setForm({ ...form, orderIndex: parseInt(e.target.value) || 0 })} className="w-full px-3 py-2 border rounded-lg text-sm" />
+              <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                Display Order Index
+              </label>
+              <input
+                type="number"
+                value={form.orderIndex}
+                onChange={(e) => setForm({ ...form, orderIndex: parseInt(e.target.value) || 0 })}
+                className="w-full p-2.5 rounded-xl bg-surface-light border border-slate-200 text-xs font-medium text-ink-primary focus:border-accent-brand focus:outline-none"
+              />
             </div>
           </div>
-          <div className="flex gap-2">
-            <button onClick={save} className="px-4 py-2 bg-primary text-white text-sm rounded-lg hover:bg-primary-light transition-colors">{editingId ? "Update" : "Create"}</button>
-            {editingId && <button onClick={resetForm} className="px-4 py-2 border border-gray-200 text-sm rounded-lg hover:bg-gray-50 transition-colors">Cancel Edit</button>}
+
+          <div className="pt-3 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={resetForm}
+              className="px-4 py-2 rounded-xl bg-slate-100 text-ink-secondary text-xs font-bold hover:bg-slate-200 transition-all"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={save}
+              className="px-4 py-2 rounded-xl bg-primary-brand text-surface-brand text-xs font-bold hover:bg-accent-brand hover:text-ink-primary transition-all"
+            >
+              {editingId ? "Update Category" : "Create Category"}
+            </button>
           </div>
         </div>
       )}
 
-      <div className="bg-white rounded-xl shadow-card overflow-hidden">
-        <table className="w-full text-sm">
-          <thead className="bg-gray-50 text-text-muted text-xs uppercase">
-            <tr>
-              <th className="text-left px-5 py-3">Name</th>
-              <th className="text-left px-5 py-3">Slug</th>
-              <th className="text-left px-5 py-3">Parent</th>
-              <th className="text-center px-5 py-3">Products</th>
-              <th className="text-right px-5 py-3">Order</th>
-              <th className="text-right px-5 py-3">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-50">
-            {loading ? <tr><td colSpan={6} className="px-5 py-8 text-center text-text-muted">Loading...</td></tr> :
-             categories.length === 0 ? <tr><td colSpan={6} className="px-5 py-8 text-center text-text-muted">No categories yet</td></tr> :
-             categories.map((c) => (
-              <tr key={c.id}>
-                <td className="px-5 py-3 font-medium">{c.name}</td>
-                <td className="px-5 py-3 text-text-muted text-xs font-mono">{c.slug}</td>
-                <td className="px-5 py-3 text-text-muted text-xs">{c.parentId ? categories.find((p) => p.id === c.parentId)?.name || "—" : "—"}</td>
-                <td className="px-5 py-3 text-center text-xs font-semibold"><span className="bg-gray-100 text-gray-700 px-2 py-0.5 rounded-full">{c.productCount ?? 0}</span></td>
-                <td className="px-5 py-3 text-right">{c.orderIndex}</td>
-                <td className="px-5 py-3 text-right space-x-2">
-                  <button onClick={() => startEdit(c)} className="text-primary text-xs hover:underline font-medium">Edit</button>
-                  <button onClick={() => confirmDelete(c.id, c.name)} className="text-error text-xs hover:underline">Delete</button>
-                </td>
+      {/* Categories Table */}
+      <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 shadow-xs">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-100 text-xs font-bold text-ink-muted uppercase tracking-wider">
+                <th className="py-3.5 px-3">Name</th>
+                <th className="py-3.5 px-3">Slug</th>
+                <th className="py-3.5 px-3">Parent</th>
+                <th className="py-3.5 px-3 text-center">Products</th>
+                <th className="py-3.5 px-3 text-right">Order</th>
+                <th className="py-3.5 px-3 text-right">Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="py-16 text-center">
+                    <div className="size-8 rounded-full border-2 border-accent-brand/20 border-t-accent-brand animate-spin mx-auto" />
+                  </td>
+                </tr>
+              ) : categories.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-16 text-center text-xs text-ink-muted">
+                    No categories found. Click &quot;Add Category&quot; to define your catalog structure.
+                  </td>
+                </tr>
+              ) : (
+                categories.map((c) => (
+                  <tr key={c.id} className="group hover:bg-slate-50/80 transition-colors">
+                    <td className="py-3.5 px-3">
+                      <div className="font-bold text-xs text-ink-primary flex items-center gap-2">
+                        <Layers className="size-4 text-accent-brand shrink-0" />
+                        <span>{c.name}</span>
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-3 text-xs font-mono text-ink-muted">{c.slug}</td>
+                    <td className="py-3.5 px-3 text-xs text-ink-secondary">
+                      {c.parentId ? (
+                        <span className="font-semibold">
+                          {categories.find((p) => p.id === c.parentId)?.name || "—"}
+                        </span>
+                      ) : (
+                        <span className="text-ink-muted">Top-Level</span>
+                      )}
+                    </td>
+                    <td className="py-3.5 px-3 text-center">
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-accent-brand/10 text-accent-brand">
+                        {c.productCount ?? 0}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-3 text-right text-xs font-mono text-ink-muted">
+                      {c.orderIndex}
+                    </td>
+                    <td className="py-3.5 px-3 text-right">
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => startEdit(c)}
+                          className="p-1.5 rounded-lg text-ink-muted hover:text-ink-primary hover:bg-slate-100 transition-colors"
+                          title="Edit Category"
+                        >
+                          <Edit className="size-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => confirmDelete(c.id, c.name)}
+                          className="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-colors"
+                          title="Delete Category"
+                        >
+                          <Trash2 className="size-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

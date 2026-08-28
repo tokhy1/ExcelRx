@@ -87,6 +87,7 @@ export interface BlogPost {
   publishedAt: string;
   readingTimeMinutes: number | null;
   content: any;
+  category: { name: string; slug: string } | null;
   tags: Array<{ id: string; name: string; slug: string }>;
 }
 

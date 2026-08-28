@@ -6,6 +6,19 @@ import { apiFetch } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-store";
 import { Pagination } from "@/components/pagination";
 import { useDebounce } from "@/hooks/use-debounce";
+import { formatDate } from "@/lib/format";
+import {
+  Users,
+  Search,
+  Plus,
+  Filter,
+  CheckCircle2,
+  AlertCircle,
+  Shield,
+  KeyRound,
+  MailCheck,
+  Lock,
+} from "lucide-react";
 
 interface UserItem {
   id: string;
@@ -58,11 +71,15 @@ export default function UsersPage() {
         setUsers(data.items);
         setTotal(data.total);
       })
-      .catch((err: unknown) => setCreateMessage((err as Error).message || "Failed to load users"))
+      .catch((err: unknown) =>
+        setCreateMessage((err as Error).message || "Failed to load users")
+      )
       .finally(() => setLoading(false));
   }, [debouncedSearch, statusFilter, page]);
 
-  useEffect(() => { fetchUsers(); }, [fetchUsers]);
+  useEffect(() => {
+    fetchUsers();
+  }, [fetchUsers]);
 
   async function createUser() {
     setCreateMessage("");
@@ -87,183 +104,313 @@ export default function UsersPage() {
     }
   }
 
-  const statusColor = (s: string) => s === "active" ? "bg-green-100 text-green-800" : s === "suspended" ? "bg-red-100 text-red-800" : s === "locked" ? "bg-yellow-100 text-yellow-800" : "bg-gray-100 text-gray-800";
+  const getStatusBadge = (s: string) => {
+    switch (s) {
+      case "active":
+        return "bg-emerald-50 text-emerald-700 border-emerald-200/60";
+      case "suspended":
+        return "bg-rose-50 text-rose-700 border-rose-200/60";
+      case "locked":
+        return "bg-amber-50 text-amber-700 border-amber-200/60";
+      default:
+        return "bg-slate-100 text-slate-700 border-slate-200";
+    }
+  };
 
-  function getPasswordStrength(password: string) {
-    let score = 0;
-    if (password.length >= 8) score++;
-    if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score++;
-    if (/\d/.test(password)) score++;
-    if (/[^a-zA-Z0-9]/.test(password)) score++;
-    return score;
-  }
-
-  const passwordStrength = getPasswordStrength(createForm.password);
-  const strengthLabels = ["", "Weak", "Fair", "Good", "Strong"];
-  const strengthColors = ["", "bg-red-500", "bg-yellow-500", "bg-yellow-400", "bg-green-500"];
-  const strengthTextColors = ["", "text-red-600", "text-yellow-600", "text-yellow-700", "text-green-600"];
+  const getRoleBadge = (role: string) => {
+    switch (role) {
+      case "SuperAdmin":
+        return "bg-primary-brand text-surface-brand";
+      case "Admin":
+        return "bg-cyan-100 text-cyan-800";
+      case "Doctor":
+        return "bg-indigo-100 text-indigo-800";
+      case "Pharmacist":
+        return "bg-emerald-100 text-emerald-800";
+      case "Support":
+        return "bg-amber-100 text-amber-800";
+      default:
+        return "bg-slate-100 text-slate-700";
+    }
+  };
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="text-2xl font-bold text-text-primary">Users</h2>
+    <div className="space-y-6 max-w-7xl mx-auto">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-extrabold text-ink-primary tracking-tight">User Directory</h2>
+          <p className="text-xs text-ink-muted mt-0.5">Manage patient accounts, staff credentials, and RBAC permissions</p>
+        </div>
         <button
-          onClick={() => setShowCreate(!showCreate)}
-          className="px-4 py-2 bg-primary text-white text-sm rounded-lg hover:bg-primary-light"
+          type="button"
+          onClick={() => setShowCreate(true)}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-brand text-surface-brand text-xs font-bold hover:bg-accent-brand hover:text-ink-primary transition-all shadow-xs"
         >
-          {showCreate ? "Cancel" : "New User"}
+          <Plus className="size-4" /> Add User / Staff
         </button>
       </div>
 
-      {showCreate && (
-        <div className="bg-white rounded-xl shadow-card p-5 mb-6">
-          <h3 className="font-semibold mb-4">Create New User</h3>
-          {createMessage && (
-            <div className={`px-4 py-3 rounded-lg text-sm mb-4 ${createMessage.includes("Failed") || createMessage.includes("required") ? "bg-red-50 text-error" : "bg-green-50 text-success"}`}>
-              {createMessage}
-            </div>
-          )}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <input
-              placeholder="Email *"
-              value={createForm.email}
-              onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
-              className="px-3 py-2 border rounded-lg text-sm"
-            />
-            <div>
-              <input
-                type="password"
-                placeholder="Password * (min 8 chars)"
-                value={createForm.password}
-                onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
-                className="px-3 py-2 border rounded-lg text-sm"
-              />
-              {createForm.password && (
-                <div className="mt-2">
-                  <div className="flex gap-1 mb-1">
-                    {[1, 2, 3, 4].map((i) => (
-                      <div key={i} className={`h-1.5 flex-1 rounded-full transition-colors ${i <= passwordStrength ? strengthColors[passwordStrength] : "bg-gray-200"}`} />
-                    ))}
-                  </div>
-                  <p className={`text-xs font-medium ${strengthTextColors[passwordStrength]}`}>
-                    Password strength: {strengthLabels[passwordStrength]}
-                  </p>
-                  <ul className="text-xs text-text-muted mt-1 space-y-0.5">
-                    <li className={createForm.password.length >= 8 ? "text-green-600" : ""}>{createForm.password.length >= 8 ? "✓" : "○"} At least 8 characters</li>
-                    <li className={/[a-z]/.test(createForm.password) && /[A-Z]/.test(createForm.password) ? "text-green-600" : ""}>{/[a-z]/.test(createForm.password) && /[A-Z]/.test(createForm.password) ? "✓" : "○"} Uppercase and lowercase</li>
-                    <li className={/\d/.test(createForm.password) ? "text-green-600" : ""}>{/\d/.test(createForm.password) ? "✓" : "○"} Numbers</li>
-                    <li className={/[^a-zA-Z0-9]/.test(createForm.password) ? "text-green-600" : ""}>{/[^a-zA-Z0-9]/.test(createForm.password) ? "✓" : "○"} Special characters</li>
-                  </ul>
-                </div>
-              )}
-            </div>
-            <input
-              placeholder="First Name"
-              value={createForm.firstName}
-              onChange={(e) => setCreateForm({ ...createForm, firstName: e.target.value })}
-              className="px-3 py-2 border rounded-lg text-sm"
-            />
-            <input
-              placeholder="Last Name"
-              value={createForm.lastName}
-              onChange={(e) => setCreateForm({ ...createForm, lastName: e.target.value })}
-              className="px-3 py-2 border rounded-lg text-sm"
-            />
-            <div className="md:col-span-2">
-              <label className="text-xs text-text-muted uppercase font-semibold">Roles</label>
-              <div className="flex flex-wrap gap-3 mt-2">
-                {availableRoles.map((r) => (
-                  <label key={r} className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={createForm.roles.includes(r)}
-                      onChange={() => {
-                        const newRoles = createForm.roles.includes(r)
-                          ? createForm.roles.filter((x) => x !== r)
-                          : [...createForm.roles, r];
-                        setCreateForm({ ...createForm, roles: newRoles });
-                      }}
-                      className="rounded"
-                    />
-                    {r}
-                  </label>
-                ))}
-              </div>
-            </div>
-          </div>
-          <button onClick={createUser} className="mt-4 px-4 py-2 bg-primary text-white text-sm rounded-lg hover:bg-primary-light">
-            Create User
-          </button>
+      {/* Alert message */}
+      {createMessage && (
+        <div className="flex items-center gap-2.5 p-4 rounded-2xl text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200">
+          <AlertCircle className="size-4 text-rose-600 shrink-0" />
+          <span>{createMessage}</span>
         </div>
       )}
 
-      <div className="bg-white rounded-xl shadow-card p-4 mb-6">
-        <div className="flex flex-wrap gap-3">
-          <input
-            type="text"
-            placeholder="Search name or email..."
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(0); }}
-            onKeyDown={(e) => e.key === "Enter" && fetchUsers()}
-            className="px-3 py-2 border border-gray-200 rounded-lg text-sm w-64 focus:outline-none focus:ring-2 focus:ring-primary/20"
-          />
-          <select
-            value={statusFilter}
-            onChange={(e) => { setStatusFilter(e.target.value); setPage(0); }}
-            className="px-3 py-2 border border-gray-200 rounded-lg text-sm"
-          >
-            <option value="">All Statuses</option>
-            <option value="active">Active</option>
-            <option value="suspended">Suspended</option>
-            <option value="locked">Locked</option>
-          </select>
-          <button onClick={fetchUsers} className="px-4 py-2 bg-primary text-white text-sm rounded-lg hover:bg-primary-light">Search</button>
+      {/* Main Card Container */}
+      <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 shadow-xs space-y-6">
+        {/* Toolbar */}
+        <div className="flex flex-col sm:flex-row gap-3">
+          <div className="relative flex-1">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-ink-muted pointer-events-none" />
+            <input
+              type="search"
+              placeholder="Search by name or email address..."
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(0);
+              }}
+              className="w-full pl-10 pr-4 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary placeholder:text-ink-muted focus:bg-surface-light focus:border-accent-brand focus:outline-none transition-all"
+            />
+          </div>
+
+          <div className="relative w-full sm:w-56">
+            <Filter className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-ink-muted pointer-events-none" />
+            <select
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(0);
+              }}
+              className="w-full pl-10 pr-8 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none transition-all appearance-none cursor-pointer"
+            >
+              <option value="">All Account Statuses</option>
+              <option value="active">Active</option>
+              <option value="suspended">Suspended</option>
+              <option value="locked">Locked</option>
+            </select>
+          </div>
         </div>
+
+        {/* Data Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-100 text-xs font-bold text-ink-muted uppercase tracking-wider">
+                <th className="py-3.5 px-3">User</th>
+                <th className="py-3.5 px-3">Roles & Access</th>
+                <th className="py-3.5 px-3">Security Status</th>
+                <th className="py-3.5 px-3">Account Status</th>
+                <th className="py-3.5 px-3 text-right">Registered</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <tr>
+                  <td colSpan={5} className="py-16 text-center">
+                    <div className="size-8 rounded-full border-2 border-accent-brand/20 border-t-accent-brand animate-spin mx-auto" />
+                  </td>
+                </tr>
+              ) : users.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-16 text-center text-xs text-ink-muted">
+                    No user accounts match your search filters.
+                  </td>
+                </tr>
+              ) : (
+                users.map((u) => {
+                  const fullName = `${u.firstName || ""} ${u.lastName || ""}`.trim() || "User";
+                  return (
+                    <tr key={u.id} className="group hover:bg-slate-50/80 transition-colors">
+                      <td className="py-3.5 px-3">
+                        <Link
+                          href={`/users/${u.id}`}
+                          className="font-bold text-xs text-ink-primary hover:text-accent-brand transition-colors flex items-center gap-2"
+                        >
+                          <div className="flex size-7 items-center justify-center rounded-xl bg-slate-100 text-ink-primary font-bold text-[11px]">
+                            {u.firstName?.[0] || "U"}
+                          </div>
+                          <span>{fullName}</span>
+                        </Link>
+                        <div className="text-[11px] text-ink-muted pl-9">{u.email}</div>
+                      </td>
+                      <td className="py-3.5 px-3">
+                        <div className="flex flex-wrap gap-1">
+                          {u.roles?.map((r) => (
+                            <span
+                              key={r}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold ${getRoleBadge(
+                                r
+                              )}`}
+                            >
+                              <Shield className="size-2.5" />
+                              {r}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-3">
+                        <div className="flex items-center gap-2 text-[11px]">
+                          {u.emailVerified ? (
+                            <span className="inline-flex items-center gap-1 text-emerald-600 font-semibold">
+                              <MailCheck className="size-3.5" /> Verified
+                            </span>
+                          ) : (
+                            <span className="text-amber-600 font-medium">Unverified</span>
+                          )}
+                          {u.mfaEnabled && (
+                            <span className="inline-flex items-center gap-1 text-accent-brand font-semibold">
+                              <KeyRound className="size-3.5" /> MFA
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-3">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border capitalize ${getStatusBadge(
+                            u.status
+                          )}`}
+                        >
+                          {u.status}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-3 text-right text-xs font-medium text-ink-muted">
+                        {formatDate(u.createdAt)}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination */}
+        {total > limit && (
+          <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
+            <span className="text-xs text-ink-muted font-medium">
+              Showing {users.length} of {total} user accounts
+            </span>
+            <Pagination page={page} limit={limit} total={total} onPageChange={(p) => setPage(p)} />
+          </div>
+        )}
       </div>
 
-      <div className="bg-white rounded-xl shadow-card overflow-hidden">
-        <table className="w-full text-sm">
-          <thead className="bg-gray-50 text-text-muted text-xs uppercase">
-            <tr>
-              <th className="text-left px-5 py-3">User</th>
-              <th className="text-left px-5 py-3">Email</th>
-              <th className="text-left px-5 py-3">Roles</th>
-              <th className="text-left px-5 py-3">Status</th>
-              <th className="text-left px-5 py-3">Verified</th>
-              <th className="text-left px-5 py-3">MFA</th>
-              <th className="text-left px-5 py-3">Joined</th>
-              <th className="text-right px-5 py-3">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-50">
-            {loading ? (
-              <tr><td colSpan={8} className="px-5 py-8 text-center text-text-muted">Loading...</td></tr>
-            ) : users.length === 0 ? (
-              <tr><td colSpan={8} className="px-5 py-8 text-center text-text-muted">No users found. Create one to get started.</td></tr>
-            ) : users.map((u) => (
-              <tr key={u.id} className="hover:bg-gray-50">
-                <td className="px-5 py-3 font-medium">{u.firstName} {u.lastName}</td>
-                <td className="px-5 py-3 text-text-secondary">{u.email}</td>
-                <td className="px-5 py-3">
-                  <div className="flex flex-wrap gap-1">
-                    {u.roles.map((r) => (
-                      <span key={r} className="px-1.5 py-0.5 text-xs rounded-full bg-primary/10 text-primary font-medium">{r}</span>
-                    ))}
-                  </div>
-                </td>
-                <td className="px-5 py-3"><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColor(u.status)}`}>{u.status}</span></td>
-                <td className="px-5 py-3">{u.emailVerified ? <span className="text-success">✓</span> : <span className="text-text-muted">—</span>}</td>
-                <td className="px-5 py-3">{u.mfaEnabled ? <span className="text-success">✓</span> : <span className="text-text-muted">—</span>}</td>
-                <td className="px-5 py-3 text-text-muted text-xs">{new Date(u.createdAt).toLocaleDateString("en-GB")}</td>
-                <td className="px-5 py-3 text-right">
-                  <Link href={`/users/${u.id}`} className="text-primary text-xs hover:underline font-medium">View</Link>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <Pagination page={page} limit={limit} total={total} onPageChange={setPage} />
-      </div>
+      {/* Create User Modal */}
+      {showCreate && (
+        <div className="fixed inset-0 bg-ink-primary/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 max-w-lg w-full shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="text-lg font-extrabold text-ink-primary">Add New Account</h3>
+              <button
+                type="button"
+                onClick={() => setShowCreate(false)}
+                className="text-ink-muted hover:text-ink-primary p-1 text-sm font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                    First Name
+                  </label>
+                  <input
+                    type="text"
+                    value={createForm.firstName}
+                    onChange={(e) => setCreateForm({ ...createForm, firstName: e.target.value })}
+                    className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                    Last Name
+                  </label>
+                  <input
+                    type="text"
+                    value={createForm.lastName}
+                    onChange={(e) => setCreateForm({ ...createForm, lastName: e.target.value })}
+                    className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                  Email Address *
+                </label>
+                <input
+                  type="email"
+                  value={createForm.email}
+                  onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                  Temporary Password (min 8 chars) *
+                </label>
+                <input
+                  type="password"
+                  value={createForm.password}
+                  onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink-muted uppercase mb-2">
+                  Assigned Roles
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {availableRoles.map((r) => (
+                    <label
+                      key={r}
+                      className="flex items-center gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-ink-primary cursor-pointer hover:bg-slate-100"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={createForm.roles.includes(r)}
+                        onChange={(e) => {
+                          const next = e.target.checked
+                            ? [...createForm.roles, r]
+                            : createForm.roles.filter((x) => x !== r);
+                          setCreateForm({ ...createForm, roles: next });
+                        }}
+                        className="rounded border-slate-300 text-accent-brand focus:ring-accent-brand"
+                      />
+                      <span>{r}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowCreate(false)}
+                className="px-4 py-2 rounded-xl bg-slate-100 text-ink-secondary text-xs font-bold hover:bg-slate-200"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={createUser}
+                className="px-4 py-2 rounded-xl bg-primary-brand text-surface-brand text-xs font-bold hover:bg-accent-brand hover:text-ink-primary"
+              >
+                Create Account
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -5,6 +5,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getApiUrl, fetchCsrfToken } from "@/lib/api-client";
 import { authActions } from "@/lib/auth-store";
+import {
+  Lock,
+  Mail,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  ShieldCheck,
+  AlertCircle,
+  Stethoscope,
+} from "lucide-react";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -35,13 +45,12 @@ export default function LoginPage() {
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.detail || data.message || "Login failed");
+        throw new Error(data.detail || data.message || "Invalid email or password");
       }
 
       const data = await res.json();
 
       if (data.mfaRequired) {
-        // Issue #20: Store MFA token in sessionStorage instead of URL
         sessionStorage.setItem("mfaToken", data.mfaToken);
         router.push("/login/mfa");
         return;
@@ -58,87 +67,117 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-surface-cool">
-      <div className="w-full max-w-md">
-        <div className="bg-white rounded-2xl shadow-card p-8">
-          <div className="text-center mb-8">
-            <h1 className="text-2xl font-bold text-primary">ExcelRx Admin</h1>
-            <p className="text-text-muted mt-2 text-sm">Sign in to the admin dashboard</p>
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4 sm:p-6 relative overflow-hidden">
+      {/* Background ambient gradient blurs */}
+      <div className="absolute -top-40 -right-40 size-96 rounded-full bg-accent-brand/15 blur-3xl pointer-events-none" />
+      <div className="absolute -bottom-40 -left-40 size-96 rounded-full bg-mint/15 blur-3xl pointer-events-none" />
+
+      <div className="w-full max-w-md relative z-10 animate-fade-in">
+        {/* Brand Card */}
+        <div className="rounded-3xl border border-slate-200 bg-surface-light p-8 sm:p-10 shadow-xl space-y-8">
+          {/* Logo & Header */}
+          <div className="text-center space-y-2">
+            <div className="inline-flex size-14 items-center justify-center rounded-2xl bg-primary-brand text-surface-brand shadow-md">
+              <Stethoscope className="size-7 text-accent-brand" />
+            </div>
+            <h1 className="text-2xl font-extrabold text-ink-primary tracking-tight">
+              ExcelRx Clinical Admin
+            </h1>
+            <p className="text-xs text-ink-muted">
+              Secure clinician & staff access portal
+            </p>
           </div>
 
+          {/* Error Banner */}
           {error && (
-            <div className="bg-red-50 border border-red-200 text-error text-sm rounded-lg px-4 py-3 mb-4">
-              {error}
+            <div className="flex items-center gap-2.5 p-4 rounded-2xl text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200 animate-slide-up">
+              <AlertCircle className="size-4 text-rose-600 shrink-0" />
+              <span>{error}</span>
             </div>
           )}
 
+          {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label htmlFor="email" className="block text-sm font-medium text-text-primary mb-1">Email</label>
-              <input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                className="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors"
-                placeholder="admin@excelrx.com"
-              />
+              <label htmlFor="email" className="block text-xs font-bold text-ink-muted uppercase mb-1.5">
+                Staff Email Address
+              </label>
+              <div className="relative">
+                <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-ink-muted pointer-events-none" />
+                <input
+                  id="email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary placeholder:text-ink-muted focus:bg-surface-light focus:border-accent-brand focus:outline-none transition-all"
+                  placeholder="name@excelrx.co.uk"
+                />
+              </div>
             </div>
+
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label htmlFor="password" className="block text-sm font-medium text-text-primary">Password</label>
-                <Link href="/forgot-password" className="text-xs text-primary hover:underline">Forgot password?</Link>
+              <div className="flex items-center justify-between mb-1.5">
+                <label htmlFor="password" className="block text-xs font-bold text-ink-muted uppercase">
+                  Password
+                </label>
+                <Link
+                  href="/forgot-password"
+                  className="text-xs font-bold text-accent-brand hover:underline"
+                >
+                  Forgot password?
+                </Link>
               </div>
               <div className="relative">
+                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-ink-muted pointer-events-none" />
                 <input
                   id="password"
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  className="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors pr-10"
-                  placeholder="••••••••"
+                  className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary placeholder:text-ink-muted focus:bg-surface-light focus:border-accent-brand focus:outline-none transition-all"
+                  placeholder="••••••••••••"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink-primary p-1"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
-                  {showPassword ? (
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
-                  ) : (
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                  )}
+                  {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
               </div>
             </div>
-            <div className="flex items-center">
+
+            <div className="flex items-center pt-1">
               <input
                 id="remember_me"
-                name="remember_me"
                 type="checkbox"
                 checked={rememberMe}
                 onChange={(e) => setRememberMe(e.target.checked)}
-                className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+                className="rounded border-slate-300 text-accent-brand focus:ring-accent-brand"
               />
-              <label htmlFor="remember_me" className="ml-2 block text-sm text-text-secondary">
-                Remember me
+              <label htmlFor="remember_me" className="ml-2 block text-xs font-semibold text-ink-secondary cursor-pointer">
+                Keep session active on this device
               </label>
             </div>
+
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-2.5 bg-primary text-white text-sm font-semibold rounded-lg hover:bg-primary-light transition-colors disabled:opacity-50"
+              className="w-full py-3 rounded-xl bg-primary-brand text-surface-brand text-xs font-bold hover:bg-accent-brand hover:text-ink-primary transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50 mt-2 cursor-pointer"
             >
-              {loading ? "Signing in..." : "Sign In"}
+              <span>{loading ? "Authenticating credentials..." : "Sign In to Admin Portal"}</span>
+              <ArrowRight className="size-4" />
             </button>
           </form>
 
-          <p className="text-xs text-text-muted mt-6 text-center">
-            Need help? <Link href="mailto:admin@excelrx.com" className="text-primary hover:underline">Contact Admin</Link>
-          </p>
+          {/* Footer security text */}
+          <div className="pt-4 border-t border-slate-100 flex items-center justify-center gap-1.5 text-center text-[11px] text-ink-muted">
+            <ShieldCheck className="size-3.5 text-accent-brand shrink-0" />
+            <span>Authorized clinical personnel only. All access is logged and audited.</span>
+          </div>
         </div>
       </div>
     </div>

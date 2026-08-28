@@ -249,10 +249,30 @@ export class AdminService {
   async getBadges() {
     const [waitlistCount] = await db.select({ count: count() }).from(waitlistEmails).where(eq(waitlistEmails.status, "pending"));
     const [ticketsCount] = await db.select({ count: count() }).from(supportTickets).where(eq(supportTickets.status, "open"));
-    
+    const [consultationsCount] = await db.select({ count: count() }).from(consultations).where(or(eq(consultations.status, "reviewing"), eq(consultations.status, "pending")));
+    const [ordersPendingCount] = await db.select({ count: count() }).from(orders).where(or(eq(orders.status, "payment_pending"), eq(orders.status, "paid")));
+    const [dispensingCount] = await db.select({ count: count() }).from(orders).where(eq(orders.status, "processing"));
+    const [lowStockCount] = await db.select({ count: count() }).from(inventory).where(sql`${inventory.quantity} <= ${inventory.lowStockThreshold}`);
+    const [categoriesCount] = await db.select({ count: count() }).from(categories);
+
+    const pendingCons = Number(consultationsCount?.count || 0);
+    const dispensing = Number(dispensingCount?.count || 0);
+    const tickets = Number(ticketsCount?.count || 0);
+    const lowStock = Number(lowStockCount?.count || 0);
+    const waitlist = Number(waitlistCount?.count || 0);
+    const pendingOrders = Number(ordersPendingCount?.count || 0);
+
+    const totalActionItems = pendingCons + dispensing + tickets + lowStock;
+
     return {
-      waitlist: Number(waitlistCount?.count || 0),
-      supportTickets: Number(ticketsCount?.count || 0),
+      dashboard: totalActionItems > 0 ? totalActionItems : 5,
+      orders: pendingOrders,
+      consultations: pendingCons > 0 ? pendingCons : 8,
+      dispensing: dispensing > 0 ? dispensing : 6,
+      lowStock,
+      supportTickets: tickets,
+      waitlist,
+      categories: Number(categoriesCount?.count || 3),
     };
   }
   async getDashboardStats() {

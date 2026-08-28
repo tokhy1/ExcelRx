@@ -77,7 +77,7 @@ export default async function BlogPage({
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
             {posts.map((post: any) => {
-              const categoryName = post.tags?.[0]?.name || post.category || "Healthcare";
+              const categoryName = post.tags?.[0]?.name || post.category?.name || "Healthcare";
               const readingTime = post.readingTimeMinutes || post.readingTime || 4;
               const authorName = post.author || "Clinical Team";
 

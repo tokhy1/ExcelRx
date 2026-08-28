@@ -6,6 +6,19 @@ import { apiFetch } from "@/lib/api-client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Pagination } from "@/components/pagination";
 import { useDebounce } from "@/hooks/use-debounce";
+import { formatCurrency } from "@excelrx/utils/client";
+import {
+  Pill,
+  Search,
+  Plus,
+  Trash2,
+  Edit,
+  CheckCircle2,
+  AlertCircle,
+  ExternalLink,
+  Layers,
+  Sparkles,
+} from "lucide-react";
 
 interface ProductItem {
   id: string;
@@ -33,14 +46,35 @@ export default function ProductsPage() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const [showCreate, setShowCreate] = useState(false);
-  const [form, setForm] = useState({ name: "", slug: "", description: "", isPrescriptionOnly: false, status: "draft", imageUrl: "" });
-  const [message, setMessage] = useState<{ text: string; type: "success" | "error" }>({ text: "", type: "success" });
+  const [form, setForm] = useState({
+    name: "",
+    slug: "",
+    description: "",
+    isPrescriptionOnly: false,
+    status: "draft",
+    imageUrl: "",
+  });
+  const [message, setMessage] = useState<{ text: string; type: "success" | "error" }>({
+    text: "",
+    type: "success",
+  });
   const limit = 20;
 
   const [confirmDialog, setConfirmDialog] = useState<{
-    open: boolean; title: string; message: string; variant: "danger" | "warning" | "primary";
-    confirmLabel: string; onConfirm: () => void;
-  }>({ open: false, title: "", message: "", variant: "primary", confirmLabel: "Confirm", onConfirm: () => {} });
+    open: boolean;
+    title: string;
+    message: string;
+    variant: "danger" | "warning" | "primary";
+    confirmLabel: string;
+    onConfirm: () => void;
+  }>({
+    open: false,
+    title: "",
+    message: "",
+    variant: "primary",
+    confirmLabel: "Confirm",
+    onConfirm: () => {},
+  });
 
   const debouncedSearch = useDebounce(search, 500);
 
@@ -52,21 +86,37 @@ export default function ProductsPage() {
     params.set("offset", (page * limit).toString());
 
     apiFetch<{ items: ProductItem[]; total: number }>(`/admin/products?${params}`)
-      .then((data) => { setProducts(data.items); setTotal(data.total); })
-      .catch((err: unknown) => setMessage({ text: (err as Error).message || "Failed to load products", type: "error" }))
+      .then((data) => {
+        setProducts(data.items);
+        setTotal(data.total);
+      })
+      .catch((err: unknown) =>
+        setMessage({ text: (err as Error).message || "Failed to load products", type: "error" })
+      )
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { loadData(); }, [page, debouncedSearch]);
+  useEffect(() => {
+    loadData();
+  }, [page, debouncedSearch]);
 
   function handleNameChange(name: string) {
-    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const slug = name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
     setForm({ ...form, name, slug });
   }
 
   async function createProduct() {
-    if (!form.name.trim()) { setMessage({ text: "Name is required", type: "error" }); return; }
-    if (!form.slug.trim()) { setMessage({ text: "Slug is required", type: "error" }); return; }
+    if (!form.name.trim()) {
+      setMessage({ text: "Name is required", type: "error" });
+      return;
+    }
+    if (!form.slug.trim()) {
+      setMessage({ text: "Slug is required", type: "error" });
+      return;
+    }
     try {
       const payload: any = { ...form };
       if (form.imageUrl) {
@@ -74,10 +124,19 @@ export default function ProductsPage() {
       }
       await apiFetch("/admin/products", { method: "POST", body: JSON.stringify(payload) });
       setShowCreate(false);
-      setForm({ name: "", slug: "", description: "", isPrescriptionOnly: false, status: "draft", imageUrl: "" });
-      setMessage({ text: "Product created", type: "success" });
+      setForm({
+        name: "",
+        slug: "",
+        description: "",
+        isPrescriptionOnly: false,
+        status: "draft",
+        imageUrl: "",
+      });
+      setMessage({ text: "Product created successfully", type: "success" });
       loadData();
-    } catch (err: unknown) { setMessage({ text: (err as Error).message || "Failed", type: "error" }); }
+    } catch (err: unknown) {
+      setMessage({ text: (err as Error).message || "Failed to create product", type: "error" });
+    }
   }
 
   function confirmDelete(id: string, name: string) {
@@ -93,13 +152,28 @@ export default function ProductsPage() {
           await apiFetch(`/admin/products/${id}`, { method: "DELETE" });
           setMessage({ text: "Product deleted", type: "success" });
           loadData();
-        } catch (err: unknown) { setMessage({ text: (err as Error).message || "Failed to delete", type: "error" }); }
+        } catch (err: unknown) {
+          setMessage({ text: (err as Error).message || "Failed to delete", type: "error" });
+        }
       },
     });
   }
 
+  async function toggleStatus(product: ProductItem) {
+    const newStatus = product.status === "active" ? "draft" : "active";
+    try {
+      await apiFetch(`/admin/products/${product.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: newStatus }),
+      });
+      loadData();
+    } catch (err: unknown) {
+      setMessage({ text: (err as Error).message || "Failed to update status", type: "error" });
+    }
+  }
+
   return (
-    <div>
+    <div className="space-y-6 max-w-7xl mx-auto">
       <ConfirmDialog
         open={confirmDialog.open}
         title={confirmDialog.title}
@@ -110,94 +184,260 @@ export default function ProductsPage() {
         onCancel={() => setConfirmDialog((prev) => ({ ...prev, open: false }))}
       />
 
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="text-2xl font-bold">Products</h2>
-        <button onClick={() => setShowCreate(!showCreate)} className="px-4 py-2 bg-primary text-white text-sm rounded-lg hover:bg-primary-light transition-colors">
-          {showCreate ? "Cancel" : "New Product"}
+      {/* Header & Create Product Trigger */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-extrabold text-ink-primary tracking-tight">Products</h2>
+          <p className="text-xs text-ink-muted mt-0.5">Manage medicines, pricing variants, and stock</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowCreate(true)}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-brand text-surface-brand text-xs font-bold hover:bg-accent-brand hover:text-ink-primary transition-all shadow-xs"
+        >
+          <Plus className="size-4" />
+          Add Product
         </button>
       </div>
 
+      {/* Alert message */}
       {message.text && (
-        <div className={`px-4 py-3 rounded-lg text-sm mb-4 ${message.type === "error" ? "bg-red-50 text-error border border-red-200" : "bg-green-50 text-success border border-green-200"}`}>
-          {message.text}
-          <button onClick={() => setMessage({ text: "", type: "success" })} className="float-right text-xs hover:underline">✕</button>
+        <div
+          className={`flex items-center gap-2.5 p-4 rounded-2xl text-xs font-semibold ${
+            message.type === "success"
+              ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+              : "bg-rose-50 text-rose-800 border border-rose-200"
+          }`}
+        >
+          {message.type === "success" ? (
+            <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
+          ) : (
+            <AlertCircle className="size-4 text-rose-600 shrink-0" />
+          )}
+          <span>{message.text}</span>
         </div>
       )}
 
-      <div className="bg-white rounded-xl shadow-card p-4 mb-6">
-        <div className="flex flex-wrap gap-3">
-          <input type="text" placeholder="Search products..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(0); }}
-            onKeyDown={(e) => e.key === "Enter" && loadData()}
-            className="px-3 py-2 border border-gray-200 rounded-lg text-sm w-64 focus:outline-none focus:ring-2 focus:ring-primary/20" />
-          <button onClick={loadData} className="px-4 py-2 bg-primary text-white text-sm rounded-lg hover:bg-primary-light transition-colors">Search</button>
+      {/* Main Container */}
+      <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 shadow-xs space-y-6">
+        {/* Search filter */}
+        <div className="relative max-w-md">
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-ink-muted pointer-events-none" />
+          <input
+            type="search"
+            placeholder="Search products by title or slug..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(0);
+            }}
+            className="w-full pl-10 pr-4 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary placeholder:text-ink-muted focus:bg-surface-light focus:border-accent-brand focus:outline-none transition-all"
+          />
         </div>
+
+        {/* Data Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-100 text-xs font-bold text-ink-muted uppercase tracking-wider">
+                <th className="py-3.5 px-3">Product Name</th>
+                <th className="py-3.5 px-3">Classification</th>
+                <th className="py-3.5 px-3">Variants & Price</th>
+                <th className="py-3.5 px-3">Status</th>
+                <th className="py-3.5 px-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <tr>
+                  <td colSpan={5} className="py-16 text-center">
+                    <div className="size-8 rounded-full border-2 border-accent-brand/20 border-t-accent-brand animate-spin mx-auto" />
+                  </td>
+                </tr>
+              ) : products.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-16 text-center text-xs text-ink-muted">
+                    No products found. Click &quot;Add Product&quot; to create one.
+                  </td>
+                </tr>
+              ) : (
+                products.map((p) => {
+                  const prices = p.variants?.map((v) => parseFloat(v.price)).filter((n) => !isNaN(n)) || [];
+                  const minPrice = prices.length ? Math.min(...prices) : null;
+                  const maxPrice = prices.length ? Math.max(...prices) : null;
+                  const priceStr =
+                    minPrice !== null
+                      ? minPrice === maxPrice
+                        ? formatCurrency(minPrice)
+                        : `${formatCurrency(minPrice)} - ${formatCurrency(maxPrice!)}`
+                      : "No price set";
+
+                  return (
+                    <tr key={p.id} className="group hover:bg-slate-50/80 transition-colors">
+                      <td className="py-3.5 px-3">
+                        <Link
+                          href={`/products/${p.id}`}
+                          className="font-bold text-ink-primary hover:text-accent-brand transition-colors text-xs flex items-center gap-2"
+                        >
+                          <Pill className="size-4 text-accent-brand shrink-0" />
+                          <span>{p.name}</span>
+                        </Link>
+                        <div className="text-[11px] text-ink-muted font-mono mt-0.5">{p.slug}</div>
+                      </td>
+                      <td className="py-3.5 px-3">
+                        {p.isPrescriptionOnly ? (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200/60">
+                            Prescription (POM)
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200/60">
+                            Pharmacy (P / OTC)
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-3">
+                        <div className="text-xs font-extrabold text-ink-primary">{priceStr}</div>
+                        <div className="text-[11px] text-ink-muted">
+                          {p.variants?.length || 0} variant(s) configured
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-3">
+                        <button
+                          type="button"
+                          onClick={() => toggleStatus(p)}
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-colors cursor-pointer capitalize ${
+                            p.status === "active"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : "bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200"
+                          }`}
+                        >
+                          {p.status}
+                        </button>
+                      </td>
+                      <td className="py-3.5 px-3 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <Link
+                            href={`/products/${p.id}`}
+                            className="p-1.5 rounded-lg text-ink-muted hover:text-ink-primary hover:bg-slate-100 transition-colors"
+                            title="Edit Product"
+                          >
+                            <Edit className="size-4" />
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => confirmDelete(p.id, p.name)}
+                            className="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-colors"
+                            title="Delete Product"
+                          >
+                            <Trash2 className="size-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination */}
+        {total > limit && (
+          <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
+            <span className="text-xs text-ink-muted font-medium">
+              Showing {products.length} of {total} products
+            </span>
+            <Pagination page={page} total={total} limit={limit} onPageChange={(p) => setPage(p)} />
+          </div>
+        )}
       </div>
 
+      {/* Create Product Modal */}
       {showCreate && (
-        <div className="bg-white rounded-xl shadow-card p-5 mb-6">
-          <h3 className="font-semibold mb-4">New Product</h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="prod-name" className="text-xs text-text-muted block mb-1">Name *</label>
-              <input id="prod-name" placeholder="Product name" value={form.name} onChange={(e) => handleNameChange(e.target.value)} className="w-full px-3 py-2 border rounded-lg text-sm" />
+        <div className="fixed inset-0 bg-ink-primary/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 max-w-lg w-full shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="text-lg font-extrabold text-ink-primary">Add New Product</h3>
+              <button
+                type="button"
+                onClick={() => setShowCreate(false)}
+                className="text-ink-muted hover:text-ink-primary p-1 text-sm font-bold"
+              >
+                ✕
+              </button>
             </div>
-            <div>
-              <label htmlFor="prod-slug" className="text-xs text-text-muted block mb-1">Slug *</label>
-              <input id="prod-slug" placeholder="product-slug" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                  Product Name *
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Finasteride 1mg Tablets"
+                  value={form.name}
+                  onChange={(e) => handleNameChange(e.target.value)}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                  URL Slug *
+                </label>
+                <input
+                  type="text"
+                  value={form.slug}
+                  onChange={(e) => setForm({ ...form, slug: e.target.value })}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                  Description
+                </label>
+                <textarea
+                  rows={3}
+                  value={form.description}
+                  onChange={(e) => setForm({ ...form, description: e.target.value })}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="pom"
+                  checked={form.isPrescriptionOnly}
+                  onChange={(e) => setForm({ ...form, isPrescriptionOnly: e.target.checked })}
+                  className="rounded border-slate-300 text-accent-brand focus:ring-accent-brand"
+                />
+                <label htmlFor="pom" className="text-xs font-semibold text-ink-primary cursor-pointer">
+                  Prescription Only Medicine (POM - requires doctor consultation)
+                </label>
+              </div>
             </div>
-            <div className="md:col-span-2">
-              <label htmlFor="prod-desc" className="text-xs text-text-muted block mb-1">Description</label>
-              <input id="prod-desc" placeholder="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
-            </div>
-            <div className="md:col-span-2">
-              <label htmlFor="prod-img" className="text-xs text-text-muted block mb-1">Image URL</label>
-              <input id="prod-img" type="url" placeholder="https://example.com/image.jpg" value={form.imageUrl} onChange={(e) => setForm({ ...form, imageUrl: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
-            </div>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.isPrescriptionOnly} onChange={(e) => setForm({ ...form, isPrescriptionOnly: e.target.checked })} className="rounded" /> Prescription Only</label>
-            <div>
-              <label htmlFor="prod-status" className="text-xs text-text-muted block mb-1">Status</label>
-              <select id="prod-status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm">
-                <option value="draft">Draft</option>
-                <option value="active">Active</option>
-              </select>
+
+            <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowCreate(false)}
+                className="px-4 py-2 rounded-xl bg-slate-100 text-ink-secondary text-xs font-bold hover:bg-slate-200 transition-all"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={createProduct}
+                className="px-4 py-2 rounded-xl bg-primary-brand text-surface-brand text-xs font-bold hover:bg-accent-brand hover:text-ink-primary transition-all"
+              >
+                Create Product
+              </button>
             </div>
           </div>
-          <button onClick={createProduct} className="mt-4 px-4 py-2 bg-primary text-white text-sm rounded-lg hover:bg-primary-light transition-colors">Create</button>
         </div>
       )}
-
-      <div className="bg-white rounded-xl shadow-card overflow-hidden">
-        <table className="w-full text-sm">
-          <thead className="bg-gray-50 text-text-muted text-xs uppercase">
-            <tr>
-              <th className="text-left px-5 py-3">Product</th>
-              <th className="text-left px-5 py-3">Slug</th>
-              <th className="text-left px-5 py-3">Type</th>
-              <th className="text-left px-5 py-3">Variants</th>
-              <th className="text-left px-5 py-3">Status</th>
-              <th className="text-right px-5 py-3">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-50">
-            {loading ? <tr><td colSpan={6} className="px-5 py-8 text-center text-text-muted">Loading...</td></tr> :
-             products.length === 0 ? <tr><td colSpan={6} className="px-5 py-8 text-center text-text-muted">No products found</td></tr> :
-             products.map((p) => (
-              <tr key={p.id} className="hover:bg-gray-50">
-                <td className="px-5 py-3 font-medium">{p.name}</td>
-                <td className="px-5 py-3 text-text-muted text-xs font-mono">{p.slug}</td>
-                <td className="px-5 py-3">{p.isPrescriptionOnly ? <span className="text-xs text-accent font-medium">POM</span> : <span className="text-xs text-text-muted">OTC</span>}</td>
-                <td className="px-5 py-3 text-sm">{p.variants?.length || 0} variant(s)</td>
-                <td className="px-5 py-3"><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${p.status === "active" ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-800"}`}>{p.status}</span></td>
-                <td className="px-5 py-3 text-right space-x-2">
-                  <Link href={`/products/${p.id}`} className="text-primary text-xs hover:underline font-medium">Edit</Link>
-                  <button onClick={() => confirmDelete(p.id, p.name)} className="text-error text-xs hover:underline">Delete</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <Pagination page={page} limit={limit} total={total} onPageChange={setPage} />
-      </div>
     </div>
   );
 }

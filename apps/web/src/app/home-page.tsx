@@ -1,5 +1,7 @@
 import Link from "next/link";
+import Image from "next/image";
 import { HeroEditorial } from "@/components/hero-editorial";
+import { optimizeImageUrl } from "@/lib/image";
 import {
   TrustStrip,
   SafetyStrip,
@@ -186,22 +188,28 @@ export default function HomePage() {
                   name: companyData.superintendent.name,
                   role: "Superintendent Pharmacist",
                   reg: `GPhC ${companyData.superintendent.registrationNumber}`,
-                  initials: "MA",
+                  image: companyData.superintendent.image,
                 },
                 {
                   name: companyData.prescriber.name,
                   role: "Prescriber, GMC registered doctor",
                   reg: `GMC ${companyData.prescriber.registrationNumber}`,
-                  initials: "ZW",
+                  image: companyData.prescriber.image,
                 },
               ].map((person) => (
                 <div
                   key={person.name}
-                  className="flex items-center gap-5 rounded-3xl border border-slate-200 bg-surface-light p-6"
+                  className="flex items-center gap-5 rounded-3xl border border-slate-200 bg-surface-light p-6 shadow-xs hover:border-accent-brand/40 transition-colors"
                 >
-                  <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-accent-brand to-accent-soft text-xl font-extrabold text-ink-primary">
-                    {person.initials}
-                  </span>
+                  <div className="relative h-16 w-16 sm:h-20 sm:w-20 shrink-0 overflow-hidden rounded-full border-2 border-accent-brand/30 bg-surface-brand shadow-xs">
+                    <Image
+                      src={optimizeImageUrl(person.image) || person.image}
+                      alt={person.name}
+                      fill
+                      sizes="(max-width: 768px) 64px, 80px"
+                      className="object-cover object-top"
+                    />
+                  </div>
                   <div>
                     <h3 className="text-lg font-extrabold text-ink-primary">{person.name}</h3>
                     <p className="text-sm text-ink-secondary">{person.role}</p>

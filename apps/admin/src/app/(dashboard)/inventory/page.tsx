@@ -5,6 +5,18 @@ import { useSearchParams } from "next/navigation";
 import { apiFetch } from "@/lib/api-client";
 import { Pagination } from "@/components/pagination";
 import { useDebounce } from "@/hooks/use-debounce";
+import {
+  Package,
+  Search,
+  Filter,
+  Layers,
+  History,
+  Edit,
+  CheckCircle2,
+  AlertCircle,
+  AlertTriangle,
+  Boxes,
+} from "lucide-react";
 
 interface InventoryItem {
   id: string;
@@ -33,7 +45,13 @@ const PAGE_SIZE = 20;
 
 export default function InventoryPage() {
   return (
-    <Suspense fallback={<div className="flex items-center justify-center h-64"><div className="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin" /></div>}>
+    <Suspense
+      fallback={
+        <div className="flex items-center justify-center h-80">
+          <div className="size-10 rounded-full border-3 border-accent-brand/20 border-t-accent-brand animate-spin" />
+        </div>
+      }
+    >
       <InventoryContent />
     </Suspense>
   );
@@ -49,7 +67,10 @@ function InventoryContent() {
   const searchParams = useSearchParams();
   const [editing, setEditing] = useState<InventoryItem | null>(null);
   const [form, setForm] = useState({ quantity: "", lowStockThreshold: "", reason: "" });
-  const [message, setMessage] = useState<{ text: string; type: "success" | "error" }>({ text: "", type: "success" });
+  const [message, setMessage] = useState<{ text: string; type: "success" | "error" }>({
+    text: "",
+    type: "success",
+  });
   const [historyOpen, setHistoryOpen] = useState(false);
   const [history, setHistory] = useState<StockHistoryEntry[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -66,22 +87,32 @@ function InventoryContent() {
     if (debouncedSearch) params.set("search", debouncedSearch);
     if (stockStatus) params.set("stockStatus", stockStatus);
     apiFetch<{ items: InventoryItem[]; total: number }>(`/admin/inventory?${params}`)
-      .then((d) => { setItems(d.items); setTotal(d.total); })
-      .catch((err: unknown) => setMessage({ text: (err as Error).message || "Failed to load", type: "error" }))
+      .then((d) => {
+        setItems(d.items);
+        setTotal(d.total);
+      })
+      .catch((err: unknown) =>
+        setMessage({ text: (err as Error).message || "Failed to load", type: "error" })
+      )
       .finally(() => setLoading(false));
   };
+
   useEffect(() => {
     const initial = searchParams.get("stockStatus");
-    if (initial === "in_stock" || initial === "low_stock" || initial === "out_of_stock") setStockStatus(initial);
+    if (initial === "in_stock" || initial === "low_stock" || initial === "out_of_stock") {
+      setStockStatus(initial);
+    }
     setPage(0);
     loadData(0);
   }, [debouncedSearch, stockStatus]);
 
-  function applySearch() { setPage(0); loadData(0); }
-
   function openEdit(item: InventoryItem) {
     setEditing(item);
-    setForm({ quantity: String(item.quantity), lowStockThreshold: String(item.lowStockThreshold), reason: "" });
+    setForm({
+      quantity: String(item.quantity),
+      lowStockThreshold: String(item.lowStockThreshold),
+      reason: "",
+    });
     setMessage({ text: "", type: "success" });
   }
 
@@ -89,17 +120,25 @@ function InventoryContent() {
     if (!editing) return;
     const qty = parseInt(form.quantity);
     const threshold = parseInt(form.lowStockThreshold);
-    if (isNaN(qty) || qty < 0) { setMessage({ text: "Quantity must be a non-negative number", type: "error" }); return; }
-    if (isNaN(threshold) || threshold < 0) { setMessage({ text: "Threshold must be a non-negative number", type: "error" }); return; }
+    if (isNaN(qty) || qty < 0) {
+      setMessage({ text: "Quantity must be a non-negative number", type: "error" });
+      return;
+    }
+    if (isNaN(threshold) || threshold < 0) {
+      setMessage({ text: "Threshold must be a non-negative number", type: "error" });
+      return;
+    }
     try {
       await apiFetch(`/admin/inventory/${editing.variantId}`, {
         method: "PATCH",
         body: JSON.stringify({ quantity: qty, lowStockThreshold: threshold, reason: form.reason }),
       });
       setEditing(null);
-      setMessage({ text: "Stock updated", type: "success" });
+      setMessage({ text: "Stock updated successfully", type: "success" });
       loadData();
-    } catch (err: unknown) { setMessage({ text: (err as Error).message || "Failed to save", type: "error" }); }
+    } catch (err: unknown) {
+      setMessage({ text: (err as Error).message || "Failed to save", type: "error" });
+    }
   }
 
   async function openHistory(item: InventoryItem) {
@@ -135,13 +174,20 @@ function InventoryContent() {
 
   async function applyBulkUpdate() {
     const adjustment = parseInt(bulkAdjustment);
-    if (isNaN(adjustment)) { setMessage({ text: "Adjustment must be a number", type: "error" }); return; }
+    if (isNaN(adjustment)) {
+      setMessage({ text: "Adjustment must be a number", type: "error" });
+      return;
+    }
     setBulkLoading(true);
     const selectedItems = items.filter((i) => selectedIds.has(i.id));
     const promises = selectedItems.map((item) =>
       apiFetch(`/admin/inventory/${item.variantId}`, {
         method: "PATCH",
-        body: JSON.stringify({ quantity: Math.max(0, item.quantity + adjustment), lowStockThreshold: item.lowStockThreshold, reason: `Bulk adjustment: ${adjustment > 0 ? "+" : ""}${adjustment}` }),
+        body: JSON.stringify({
+          quantity: Math.max(0, item.quantity + adjustment),
+          lowStockThreshold: item.lowStockThreshold,
+          reason: `Bulk adjustment: ${adjustment > 0 ? "+" : ""}${adjustment}`,
+        }),
       })
     );
     try {
@@ -149,7 +195,7 @@ function InventoryContent() {
       setBulkOpen(false);
       setBulkAdjustment("");
       setSelectedIds(new Set());
-      setMessage({ text: `Updated ${selectedItems.length} items`, type: "success" });
+      setMessage({ text: `Updated ${selectedItems.length} inventory items`, type: "success" });
       loadData();
     } catch (err: unknown) {
       setMessage({ text: (err as Error).message || "Bulk update failed", type: "error" });
@@ -158,144 +204,334 @@ function InventoryContent() {
     }
   }
 
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const getStockBadge = (status: string) => {
+    switch (status) {
+      case "out_of_stock":
+        return "bg-rose-50 text-rose-700 border-rose-200/60";
+      case "low_stock":
+        return "bg-amber-50 text-amber-700 border-amber-200/60";
+      default:
+        return "bg-emerald-50 text-emerald-700 border-emerald-200/60";
+    }
+  };
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="text-2xl font-bold">Inventory</h2>
-        <span className="text-sm text-text-muted">{total} SKUs tracked</span>
+    <div className="space-y-6 max-w-7xl mx-auto">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-extrabold text-ink-primary tracking-tight">Inventory</h2>
+          <p className="text-xs text-ink-muted mt-0.5">{total} medicine SKUs currently tracked in dispensary</p>
+        </div>
       </div>
-      <div className="flex items-center gap-3 mb-4">
-        <input
-          placeholder="Search product, SKU, strength..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && applySearch()}
-          className="px-3 py-2 border rounded-lg text-sm w-72"
-        />
-        <select value={stockStatus} onChange={(e) => setStockStatus(e.target.value)} className="px-3 py-2 border rounded-lg text-sm">
-          <option value="">All statuses</option>
-          <option value="in_stock">In stock</option>
-          <option value="low_stock">Low stock</option>
-          <option value="out_of_stock">Out of stock</option>
-        </select>
-        <button onClick={applySearch} className="px-4 py-2 bg-primary text-white text-sm rounded-lg hover:bg-primary-light">Search</button>
-      </div>
+
+      {/* Alert message */}
       {message.text && (
-        <div className={`px-4 py-3 rounded-lg text-sm mb-4 ${message.type === "error" ? "bg-red-50 text-error border border-red-200" : "bg-green-50 text-success border border-green-200"}`}>
-          {message.text}
-          <button onClick={() => setMessage({ text: "", type: "success" })} className="float-right text-xs hover:underline">✕</button>
+        <div
+          className={`flex items-center gap-2.5 p-4 rounded-2xl text-xs font-semibold ${
+            message.type === "success"
+              ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+              : "bg-rose-50 text-rose-800 border border-rose-200"
+          }`}
+        >
+          {message.type === "success" ? (
+            <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
+          ) : (
+            <AlertCircle className="size-4 text-rose-600 shrink-0" />
+          )}
+          <span>{message.text}</span>
         </div>
       )}
-      {selectedIds.size > 0 && (
-        <div className="flex items-center gap-3 mb-4">
-          <span className="text-sm text-text-muted">{selectedIds.size} selected</span>
-          <button onClick={() => setBulkOpen(true)} className="px-4 py-2 bg-primary text-white text-sm rounded-lg hover:bg-primary-light">Bulk Update</button>
-          <button onClick={() => setSelectedIds(new Set())} className="px-4 py-2 border rounded-lg text-sm">Clear</button>
+
+      {/* Main Card Container */}
+      <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 shadow-xs space-y-6">
+        {/* Toolbar */}
+        <div className="flex flex-col sm:flex-row gap-3">
+          <div className="relative flex-1">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-ink-muted pointer-events-none" />
+            <input
+              type="search"
+              placeholder="Search product name, SKU code, dosage..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary placeholder:text-ink-muted focus:bg-surface-light focus:border-accent-brand focus:outline-none transition-all"
+            />
+          </div>
+
+          <div className="relative w-full sm:w-56">
+            <Filter className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-ink-muted pointer-events-none" />
+            <select
+              value={stockStatus}
+              onChange={(e) => setStockStatus(e.target.value)}
+              className="w-full pl-10 pr-8 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none transition-all appearance-none cursor-pointer"
+            >
+              <option value="">All Stock Levels</option>
+              <option value="in_stock">In Stock (Normal)</option>
+              <option value="low_stock">Low Stock (At Threshold)</option>
+              <option value="out_of_stock">Out of Stock (Depleted)</option>
+            </select>
+          </div>
         </div>
-      )}
-      {editing && (
-        <div className="bg-white rounded-xl shadow-card p-5 mb-6 space-y-3">
-          <h3 className="font-semibold">Edit Stock — {editing.productName} ({editing.sku})</h3>
-          <div className="grid grid-cols-2 gap-3 max-w-md">
-            <div>
-              <label className="block text-xs text-text-muted mb-1">Quantity</label>
-              <input type="number" min="0" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} className="px-3 py-2 border rounded-lg text-sm w-full" />
+
+        {/* Bulk Selection Bar */}
+        {selectedIds.size > 0 && (
+          <div className="flex items-center justify-between p-4 rounded-2xl bg-surface-brand border border-accent-brand/30 animate-fade-in">
+            <span className="text-xs font-extrabold text-ink-primary">
+              {selectedIds.size} SKU item(s) selected
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setBulkOpen(true)}
+                className="px-3.5 py-1.5 rounded-xl bg-primary-brand text-surface-brand text-xs font-bold hover:bg-accent-brand hover:text-ink-primary transition-all"
+              >
+                Bulk Adjust
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedIds(new Set())}
+                className="px-3.5 py-1.5 rounded-xl bg-slate-200/80 text-ink-secondary text-xs font-semibold hover:bg-slate-300 transition-all"
+              >
+                Clear
+              </button>
             </div>
-            <div>
-              <label className="block text-xs text-text-muted mb-1">Low Stock Threshold</label>
-              <input type="number" min="0" value={form.lowStockThreshold} onChange={(e) => setForm({ ...form, lowStockThreshold: e.target.value })} className="px-3 py-2 border rounded-lg text-sm w-full" />
+          </div>
+        )}
+
+        {/* Edit stock drawer */}
+        {editing && (
+          <div className="rounded-3xl border border-accent-brand/30 bg-surface-brand p-6 shadow-md space-y-4 animate-slide-up">
+            <h3 className="text-base font-extrabold text-ink-primary">
+              Stock Modification — {editing.productName} ({editing.sku})
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-lg">
+              <div>
+                <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                  On-Hand Quantity *
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  value={form.quantity}
+                  onChange={(e) => setForm({ ...form, quantity: e.target.value })}
+                  className="w-full p-2.5 rounded-xl bg-surface-light border border-slate-200 text-xs font-bold text-ink-primary focus:border-accent-brand focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                  Low Stock Alert Threshold *
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  value={form.lowStockThreshold}
+                  onChange={(e) => setForm({ ...form, lowStockThreshold: e.target.value })}
+                  className="w-full p-2.5 rounded-xl bg-surface-light border border-slate-200 text-xs font-bold text-ink-primary focus:border-accent-brand focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="max-w-lg">
+              <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                Reason for Adjustment (Audit log entry)
+              </label>
+              <textarea
+                value={form.reason}
+                onChange={(e) => setForm({ ...form, reason: e.target.value })}
+                placeholder="e.g. Shipment received from wholesaler, damaged pack write-off..."
+                className="w-full p-2.5 rounded-xl bg-surface-light border border-slate-200 text-xs font-medium text-ink-primary focus:border-accent-brand focus:outline-none resize-none"
+                rows={2}
+              />
+            </div>
+
+            <div className="pt-2 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={save}
+                className="px-4 py-2 rounded-xl bg-primary-brand text-surface-brand text-xs font-bold hover:bg-accent-brand hover:text-ink-primary transition-all"
+              >
+                Save Adjustment
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditing(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 text-ink-secondary text-xs font-bold hover:bg-slate-200 transition-all"
+              >
+                Cancel
+              </button>
             </div>
           </div>
-          <div className="max-w-md">
-            <label className="block text-xs text-text-muted mb-1">Reason</label>
-            <textarea value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} placeholder="Reason for adjustment..." className="px-3 py-2 border rounded-lg text-sm w-full h-20 resize-none" />
-          </div>
-          <div className="flex gap-2">
-            <button onClick={save} className="px-4 py-2 bg-primary text-white text-sm rounded-lg hover:bg-primary-light">Save</button>
-            <button onClick={() => setEditing(null)} className="px-4 py-2 border rounded-lg text-sm">Cancel</button>
-          </div>
-        </div>
-      )}
-      <div className="bg-white rounded-xl shadow-card overflow-hidden">
-        <table className="w-full text-sm">
-          <thead className="bg-gray-50 text-text-muted text-xs uppercase">
-            <tr>
-              <th className="text-left px-5 py-3 w-10">
-                <input type="checkbox" checked={items.length > 0 && selectedIds.size === items.length} onChange={toggleSelectAll} className="rounded border-gray-300" />
-              </th>
-              <th className="text-left px-5 py-3">Product</th>
-              <th className="text-left px-5 py-3">Variant</th>
-              <th className="text-left px-5 py-3">SKU</th>
-              <th className="text-left px-5 py-3">Quantity</th>
-              <th className="text-left px-5 py-3">Threshold</th>
-              <th className="text-left px-5 py-3">Status</th>
-              <th className="text-right px-5 py-3">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-50">
-            {loading ? <tr><td colSpan={8} className="px-5 py-8 text-center">Loading...</td></tr> :
-             items.length === 0 ? <tr><td colSpan={8} className="px-5 py-8 text-center text-text-muted">No inventory records found</td></tr> :
-             items.map((i) => (
-              <tr key={i.id}>
-                <td className="px-5 py-3">
-                  <input type="checkbox" checked={selectedIds.has(i.id)} onChange={() => toggleSelect(i.id)} className="rounded border-gray-300" />
-                </td>
-                <td className="px-5 py-3 font-medium">{i.productName}</td>
-                <td className="px-5 py-3 text-text-secondary">{[i.strength, i.packSize].filter(Boolean).join(" · ")}</td>
-                <td className="px-5 py-3 font-mono">{i.sku}</td>
-                <td className={`px-5 py-3 font-semibold ${i.quantity <= i.lowStockThreshold ? "text-error" : ""}`}>{i.quantity}</td>
-                <td className="px-5 py-3 text-text-secondary">{i.lowStockThreshold}</td>
-                <td className="px-5 py-3">
-                  <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                    i.stockStatus === "out_of_stock" ? "bg-red-100 text-red-800" :
-                    i.stockStatus === "low_stock" ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-800"
-                  }`}>
-                    {i.stockStatus === "out_of_stock" ? "Out of stock" : i.stockStatus === "low_stock" ? "Low stock" : "In stock"}
-                  </span>
-                </td>
-                <td className="px-5 py-3 text-right">
-                  <div className="flex items-center justify-end gap-2">
-                    <button onClick={() => openEdit(i)} className="text-primary text-xs hover:underline">Edit</button>
-                    <button onClick={() => openHistory(i)} className="text-text-muted text-xs hover:underline">History</button>
-                  </div>
-                </td>
+        )}
+
+        {/* Data Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-100 text-xs font-bold text-ink-muted uppercase tracking-wider">
+                <th className="py-3.5 px-3 w-10">
+                  <input
+                    type="checkbox"
+                    checked={items.length > 0 && selectedIds.size === items.length}
+                    onChange={toggleSelectAll}
+                    className="rounded border-slate-300 text-accent-brand focus:ring-accent-brand"
+                  />
+                </th>
+                <th className="py-3.5 px-3">Product</th>
+                <th className="py-3.5 px-3">Variant</th>
+                <th className="py-3.5 px-3">SKU</th>
+                <th className="py-3.5 px-3 text-center">Available Stock</th>
+                <th className="py-3.5 px-3 text-center">Threshold</th>
+                <th className="py-3.5 px-3">Status</th>
+                <th className="py-3.5 px-3 text-right">Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <tr>
+                  <td colSpan={8} className="py-16 text-center">
+                    <div className="size-8 rounded-full border-2 border-accent-brand/20 border-t-accent-brand animate-spin mx-auto" />
+                  </td>
+                </tr>
+              ) : items.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-16 text-center text-xs text-ink-muted">
+                    No inventory items found matching your filters.
+                  </td>
+                </tr>
+              ) : (
+                items.map((i) => (
+                  <tr key={i.id} className="group hover:bg-slate-50/80 transition-colors">
+                    <td className="py-3.5 px-3">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(i.id)}
+                        onChange={() => toggleSelect(i.id)}
+                        className="rounded border-slate-300 text-accent-brand focus:ring-accent-brand"
+                      />
+                    </td>
+                    <td className="py-3.5 px-3 font-bold text-xs text-ink-primary">
+                      {i.productName}
+                    </td>
+                    <td className="py-3.5 px-3 text-xs text-ink-secondary">
+                      {[i.strength, i.packSize].filter(Boolean).join(" · ") || "Standard"}
+                    </td>
+                    <td className="py-3.5 px-3 font-mono text-xs text-ink-muted">{i.sku}</td>
+                    <td className="py-3.5 px-3 text-center font-extrabold text-xs text-ink-primary">
+                      {i.quantity}
+                    </td>
+                    <td className="py-3.5 px-3 text-center text-xs text-ink-muted">
+                      {i.lowStockThreshold}
+                    </td>
+                    <td className="py-3.5 px-3">
+                      <span
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border capitalize ${getStockBadge(
+                          i.stockStatus
+                        )}`}
+                      >
+                        {i.stockStatus.replace(/_/g, " ")}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-3 text-right">
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openEdit(i)}
+                          className="p-1.5 rounded-lg text-ink-muted hover:text-ink-primary hover:bg-slate-100 transition-colors"
+                          title="Adjust Stock"
+                        >
+                          <Edit className="size-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openHistory(i)}
+                          className="p-1.5 rounded-lg text-accent-brand hover:bg-cyan-50 transition-colors"
+                          title="View History"
+                        >
+                          <History className="size-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination */}
+        {total > PAGE_SIZE && (
+          <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
+            <span className="text-xs text-ink-muted font-medium">
+              Showing {items.length} of {total} inventory SKUs
+            </span>
+            <Pagination
+              page={page}
+              limit={PAGE_SIZE}
+              total={total}
+              onPageChange={(p) => {
+                setPage(p);
+                loadData(p * PAGE_SIZE);
+              }}
+            />
+          </div>
+        )}
       </div>
-      <Pagination page={page} limit={PAGE_SIZE} total={total} onPageChange={(p) => { setPage(p); loadData(p * PAGE_SIZE); }} />
+
+      {/* History Modal */}
       {historyOpen && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50" onClick={() => setHistoryOpen(false)}>
-          <div className="bg-white rounded-xl shadow-lg p-6 w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold">Stock Adjustment History</h3>
-              <button onClick={() => setHistoryOpen(false)} className="text-text-muted hover:text-text text-xl leading-none">&times;</button>
+        <div
+          className="fixed inset-0 bg-ink-primary/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in"
+          onClick={() => setHistoryOpen(false)}
+        >
+          <div
+            className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+              <div className="flex items-center gap-2">
+                <History className="size-5 text-accent-brand" />
+                <h3 className="text-base font-extrabold text-ink-primary">Stock Audit Trail</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryOpen(false)}
+                className="text-ink-muted hover:text-ink-primary text-sm font-bold"
+              >
+                ✕
+              </button>
             </div>
+
             <div className="overflow-y-auto flex-1">
               {historyLoading ? (
-                <div className="flex items-center justify-center py-8"><div className="w-8 h-8 rounded-full border-4 border-primary/20 border-t-primary animate-spin" /></div>
+                <div className="flex items-center justify-center py-12">
+                  <div className="size-8 rounded-full border-2 border-accent-brand/20 border-t-accent-brand animate-spin" />
+                </div>
               ) : history.length === 0 ? (
-                <p className="text-center text-text-muted py-8">No history available</p>
+                <p className="text-center text-xs text-ink-muted py-12">
+                  No stock history logged for this SKU variant.
+                </p>
               ) : (
-                <table className="w-full text-sm">
-                  <thead className="bg-gray-50 text-text-muted text-xs uppercase sticky top-0">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-100 text-ink-muted font-bold uppercase sticky top-0 bg-surface-light">
                     <tr>
-                      <th className="text-left px-3 py-2">Date</th>
-                      <th className="text-left px-3 py-2">Quantity Change</th>
-                      <th className="text-left px-3 py-2">Reason</th>
-                      <th className="text-left px-3 py-2">User</th>
+                      <th className="py-2.5 px-3">Date</th>
+                      <th className="py-2.5 px-3">Change</th>
+                      <th className="py-2.5 px-3">Reason</th>
+                      <th className="py-2.5 px-3">Admin/Staff</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-50">
+                  <tbody className="divide-y divide-slate-100">
                     {history.map((h) => (
                       <tr key={h.id}>
-                        <td className="px-3 py-2 text-text-secondary">{new Date(h.date).toLocaleString()}</td>
-                        <td className="px-3 py-2 font-medium">{(h.quantityBefore ?? "—")} → {h.quantityAfter}</td>
-                        <td className="px-3 py-2 text-text-secondary">{h.reason || "—"}</td>
-                        <td className="px-3 py-2 text-text-secondary">{h.user}</td>
+                        <td className="py-2.5 px-3 text-ink-muted">
+                          {new Date(h.date).toLocaleString("en-GB")}
+                        </td>
+                        <td className="py-2.5 px-3 font-bold text-ink-primary">
+                          {h.quantityBefore ?? "—"} → {h.quantityAfter}
+                        </td>
+                        <td className="py-2.5 px-3 text-ink-secondary">{h.reason || "Adjustment"}</td>
+                        <td className="py-2.5 px-3 font-medium text-ink-primary">{h.user}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -305,24 +541,61 @@ function InventoryContent() {
           </div>
         </div>
       )}
+
+      {/* Bulk Update Modal */}
       {bulkOpen && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50" onClick={() => setBulkOpen(false)}>
-          <div className="bg-white rounded-xl shadow-lg p-6 w-full max-w-md" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold">Bulk Update — {selectedIds.size} items</h3>
-              <button onClick={() => setBulkOpen(false)} className="text-text-muted hover:text-text text-xl leading-none">&times;</button>
+        <div
+          className="fixed inset-0 bg-ink-primary/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in"
+          onClick={() => setBulkOpen(false)}
+        >
+          <div
+            className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 max-w-md w-full shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="text-base font-extrabold text-ink-primary">
+                Bulk Adjust — {selectedIds.size} SKUs
+              </h3>
+              <button
+                type="button"
+                onClick={() => setBulkOpen(false)}
+                className="text-ink-muted hover:text-ink-primary text-sm font-bold"
+              >
+                ✕
+              </button>
             </div>
+
             <div className="space-y-3">
               <div>
-                <label className="block text-xs text-text-muted mb-1">Quantity Adjustment (e.g., +100 or -50)</label>
-                <input type="text" value={bulkAdjustment} onChange={(e) => setBulkAdjustment(e.target.value)} placeholder="+100" className="px-3 py-2 border rounded-lg text-sm w-full" />
+                <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                  Quantity Delta (e.g. +50 or -10)
+                </label>
+                <input
+                  type="text"
+                  placeholder="+50"
+                  value={bulkAdjustment}
+                  onChange={(e) => setBulkAdjustment(e.target.value)}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                />
               </div>
-              <div className="flex gap-2">
-                <button onClick={applyBulkUpdate} disabled={bulkLoading} className="px-4 py-2 bg-primary text-white text-sm rounded-lg hover:bg-primary-light disabled:opacity-50">
-                  {bulkLoading ? "Updating..." : "Apply"}
-                </button>
-                <button onClick={() => setBulkOpen(false)} className="px-4 py-2 border rounded-lg text-sm">Cancel</button>
-              </div>
+            </div>
+
+            <div className="pt-3 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setBulkOpen(false)}
+                className="px-4 py-2 rounded-xl bg-slate-100 text-ink-secondary text-xs font-bold hover:bg-slate-200 transition-all"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={applyBulkUpdate}
+                disabled={bulkLoading}
+                className="px-4 py-2 rounded-xl bg-primary-brand text-surface-brand text-xs font-bold hover:bg-accent-brand hover:text-ink-primary transition-all disabled:opacity-50"
+              >
+                {bulkLoading ? "Updating..." : "Apply Bulk Adjust"}
+              </button>
             </div>
           </div>
         </div>

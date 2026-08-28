@@ -7,9 +7,20 @@ import { formatDate } from "@/lib/format";
 import { Pagination } from "@/components/pagination";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useDebounce } from "@/hooks/use-debounce";
-import { ORDER_STATUS_COLORS, formatCurrency } from "@excelrx/utils/client";
+import { formatCurrency } from "@excelrx/utils/client";
 import { authActions } from "@/lib/auth-store";
 import { getApiUrl } from "@/lib/api-client";
+import {
+  ShoppingBag,
+  Search,
+  Download,
+  Calendar,
+  Filter,
+  ArrowUpDown,
+  CheckCircle2,
+  AlertCircle,
+  FileSpreadsheet,
+} from "lucide-react";
 
 interface OrderItem {
   id: string;
@@ -41,7 +52,10 @@ export default function OrdersPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [exporting, setExporting] = useState(false);
   const [confirmBulk, setConfirmBulk] = useState(false);
-  const [bulkMessage, setBulkMessage] = useState<{ text: string; type: "success" | "error" }>({ text: "", type: "success" });
+  const [bulkMessage, setBulkMessage] = useState<{ text: string; type: "success" | "error" }>({
+    text: "",
+    type: "success",
+  });
   const limit = 20;
 
   const debouncedSearch = useDebounce(search, 500);
@@ -52,7 +66,10 @@ export default function OrdersPage() {
     if (debouncedSearch) params.set("search", debouncedSearch);
     if (dateFrom) params.set("dateFrom", dateFrom);
     if (dateTo) params.set("dateTo", dateTo);
-    if (sortBy) { params.set("sortBy", sortBy); params.set("sortOrder", sortOrder); }
+    if (sortBy) {
+      params.set("sortBy", sortBy);
+      params.set("sortOrder", sortOrder);
+    }
     params.set("limit", limit.toString());
     params.set("offset", (page * limit).toString());
     return params;
@@ -61,14 +78,39 @@ export default function OrdersPage() {
   const fetchOrders = useCallback(() => {
     setLoading(true);
     apiFetch<{ items: OrderItem[]; total: number }>(`/admin/orders?${buildParams()}`)
-      .then((data) => { setOrders(data.items); setTotal(data.total); })
-      .catch((err: unknown) => setBulkMessage({ text: (err as Error).message || "Failed to load", type: "error" }))
+      .then((data) => {
+        setOrders(data.items);
+        setTotal(data.total);
+      })
+      .catch((err: unknown) =>
+        setBulkMessage({ text: (err as Error).message || "Failed to load", type: "error" })
+      )
       .finally(() => setLoading(false));
   }, [buildParams]);
 
-  useEffect(() => { fetchOrders(); }, [fetchOrders]);
+  useEffect(() => {
+    fetchOrders();
+  }, [fetchOrders]);
 
-  const statusColor = (status: string) => ORDER_STATUS_COLORS[status] || ORDER_STATUS_COLORS.default;
+  const getStatusBadge = (status: string) => {
+    switch (status.toLowerCase()) {
+      case "paid":
+        return "bg-emerald-50 text-emerald-700 border-emerald-200/60";
+      case "processing":
+        return "bg-cyan-50 text-cyan-700 border-cyan-200/60";
+      case "dispensed":
+      case "shipped":
+        return "bg-indigo-50 text-indigo-700 border-indigo-200/60";
+      case "delivered":
+        return "bg-blue-50 text-blue-700 border-blue-200/60";
+      case "cancelled":
+        return "bg-slate-100 text-slate-700 border-slate-200";
+      case "refunded":
+        return "bg-rose-50 text-rose-700 border-rose-200/60";
+      default:
+        return "bg-amber-50 text-amber-700 border-amber-200/60";
+    }
+  };
 
   function toggleSort(column: string) {
     if (sortBy === column) {
@@ -79,11 +121,6 @@ export default function OrdersPage() {
     }
     setPage(0);
   }
-
-  const sortArrow = (column: string) => {
-    if (sortBy !== column) return "";
-    return sortOrder === "asc" ? " ↑" : " ↓";
-  };
 
   async function exportCsv() {
     setExporting(true);
@@ -99,26 +136,19 @@ export default function OrdersPage() {
       });
       if (!res.ok) throw new Error("Failed to export");
       const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
+      const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "orders.csv";
+      a.download = `orders-export-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
       a.click();
-      URL.revokeObjectURL(url);
-      setBulkMessage({ text: "CSV exported successfully", type: "success" });
-    } catch (err: unknown) {
-      setBulkMessage({ text: (err as Error).message || "Failed to export", type: "error" });
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (_err) {
+      setBulkMessage({ text: "Export failed", type: "error" });
     } finally {
       setExporting(false);
     }
-  }
-
-  function toggleSelect(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
   }
 
   function toggleSelectAll() {
@@ -129,127 +159,288 @@ export default function OrdersPage() {
     }
   }
 
-  async function bulkCancel() {
-    setConfirmBulk(false);
+  function toggleSelect(id: string) {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setSelected(next);
+  }
+
+  async function handleBulkStatus(status: string) {
     try {
-      await apiFetch("/admin/orders/bulk-status", {
+      const res = await apiFetch<{ updated: number }>("/admin/orders/bulk-status", {
         method: "PATCH",
-        body: JSON.stringify({ ids: [...selected], status: "cancelled" }),
+        body: JSON.stringify({ orderIds: Array.from(selected), status }),
       });
-      setBulkMessage({ text: `${selected.size} order(s) cancelled`, type: "success" });
+      setBulkMessage({ text: `Updated ${res.updated} orders`, type: "success" });
       setSelected(new Set());
       fetchOrders();
     } catch (err: unknown) {
-      setBulkMessage({ text: (err as Error).message || "Failed to cancel orders", type: "error" });
+      setBulkMessage({ text: (err as Error).message || "Bulk update failed", type: "error" });
     }
   }
 
   return (
-    <div>
+    <div className="space-y-6 max-w-7xl mx-auto">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-extrabold text-ink-primary tracking-tight">Orders</h2>
+          <p className="text-xs text-ink-muted mt-0.5">Manage patient prescriptions and fulfillment</p>
+        </div>
+        <button
+          type="button"
+          onClick={exportCsv}
+          disabled={exporting}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-light border border-slate-200 text-xs font-bold text-ink-primary hover:bg-slate-50 transition-all shadow-xs disabled:opacity-50"
+        >
+          <FileSpreadsheet className="size-4 text-emerald-600" />
+          {exporting ? "Exporting..." : "Export CSV"}
+        </button>
+      </div>
+
+      {/* Alert message */}
+      {bulkMessage.text && (
+        <div
+          className={`flex items-center gap-2.5 p-4 rounded-2xl text-xs font-semibold ${
+            bulkMessage.type === "success"
+              ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+              : "bg-rose-50 text-rose-800 border border-rose-200"
+          }`}
+        >
+          {bulkMessage.type === "success" ? (
+            <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
+          ) : (
+            <AlertCircle className="size-4 text-rose-600 shrink-0" />
+          )}
+          <span>{bulkMessage.text}</span>
+        </div>
+      )}
+
+      {/* Main Container */}
+      <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 shadow-xs space-y-6">
+        {/* Filters Toolbar */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="relative">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-ink-muted pointer-events-none" />
+            <input
+              type="search"
+              placeholder="Search by order #, email, name..."
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(0);
+              }}
+              className="w-full pl-10 pr-4 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary placeholder:text-ink-muted focus:bg-surface-light focus:border-accent-brand focus:outline-none transition-all"
+            />
+          </div>
+
+          <div className="relative">
+            <Filter className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-ink-muted pointer-events-none" />
+            <select
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(0);
+              }}
+              className="w-full pl-10 pr-8 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none transition-all appearance-none cursor-pointer"
+            >
+              <option value="">All Order Statuses</option>
+              <option value="pending">Pending</option>
+              <option value="paid">Paid</option>
+              <option value="processing">Processing</option>
+              <option value="dispensed">Dispensed</option>
+              <option value="shipped">Shipped</option>
+              <option value="delivered">Delivered</option>
+              <option value="cancelled">Cancelled</option>
+              <option value="refunded">Refunded</option>
+            </select>
+          </div>
+
+          <div className="relative">
+            <Calendar className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-ink-muted pointer-events-none" />
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => {
+                setDateFrom(e.target.value);
+                setPage(0);
+              }}
+              className="w-full pl-10 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none transition-all"
+            />
+          </div>
+
+          <div className="relative">
+            <Calendar className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-ink-muted pointer-events-none" />
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => {
+                setDateTo(e.target.value);
+                setPage(0);
+              }}
+              className="w-full pl-10 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none transition-all"
+            />
+          </div>
+        </div>
+
+        {/* Bulk Action Controls */}
+        {selected.size > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-surface-brand border border-accent-brand/30 animate-fade-in">
+            <span className="text-xs font-extrabold text-ink-primary">
+              {selected.size} order(s) selected
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmBulk(true)}
+                className="px-3.5 py-1.5 rounded-xl bg-primary-brand text-surface-brand text-xs font-bold hover:bg-accent-brand hover:text-ink-primary transition-all"
+              >
+                Cancel Selected
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelected(new Set())}
+                className="px-3 py-1.5 rounded-xl bg-slate-200/80 text-ink-secondary text-xs font-semibold hover:bg-slate-300 transition-all"
+              >
+                Deselect All
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Data Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-100 text-xs font-bold text-ink-muted uppercase tracking-wider">
+                <th className="py-3.5 px-3 w-10">
+                  <input
+                    type="checkbox"
+                    checked={orders.length > 0 && selected.size === orders.length}
+                    onChange={toggleSelectAll}
+                    className="rounded border-slate-300 text-accent-brand focus:ring-accent-brand"
+                  />
+                </th>
+                <th className="py-3.5 px-3">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort("orderNumber")}
+                    className="inline-flex items-center gap-1 hover:text-ink-primary"
+                  >
+                    Order # <ArrowUpDown className="size-3" />
+                  </button>
+                </th>
+                <th className="py-3.5 px-3">Customer</th>
+                <th className="py-3.5 px-3">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort("total")}
+                    className="inline-flex items-center gap-1 hover:text-ink-primary"
+                  >
+                    Total <ArrowUpDown className="size-3" />
+                  </button>
+                </th>
+                <th className="py-3.5 px-3">Status</th>
+                <th className="py-3.5 px-3 text-right">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort("createdAt")}
+                    className="inline-flex items-center gap-1 hover:text-ink-primary ml-auto"
+                  >
+                    Date <ArrowUpDown className="size-3" />
+                  </button>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="py-16 text-center">
+                    <div className="size-8 rounded-full border-2 border-accent-brand/20 border-t-accent-brand animate-spin mx-auto" />
+                  </td>
+                </tr>
+              ) : orders.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-16 text-center text-xs text-ink-muted">
+                    No orders match the current filter criteria.
+                  </td>
+                </tr>
+              ) : (
+                orders.map((order) => (
+                  <tr key={order.id} className="group hover:bg-slate-50/80 transition-colors">
+                    <td className="py-3.5 px-3">
+                      <input
+                        type="checkbox"
+                        checked={selected.has(order.id)}
+                        onChange={() => toggleSelect(order.id)}
+                        className="rounded border-slate-300 text-accent-brand focus:ring-accent-brand"
+                      />
+                    </td>
+                    <td className="py-3.5 px-3">
+                      <Link
+                        href={`/orders/${order.id}`}
+                        className="font-bold text-ink-primary hover:text-accent-brand transition-colors font-mono text-xs"
+                      >
+                        {order.orderNumber}
+                      </Link>
+                    </td>
+                    <td className="py-3.5 px-3">
+                      <div className="text-xs font-semibold text-ink-primary">
+                        {order.userFirstName} {order.userLastName}
+                      </div>
+                      <div className="text-[11px] text-ink-muted">{order.userEmail}</div>
+                    </td>
+                    <td className="py-3.5 px-3 text-xs font-extrabold text-ink-primary">
+                      {formatCurrency(order.total)}
+                    </td>
+                    <td className="py-3.5 px-3">
+                      <span
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border capitalize ${getStatusBadge(
+                          order.status
+                        )}`}
+                      >
+                        {order.status}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-3 text-right text-xs font-medium text-ink-muted">
+                      {formatDate(order.createdAt)}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination */}
+        {total > limit && (
+          <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
+            <span className="text-xs text-ink-muted font-medium">
+              Showing {orders.length} of {total} orders
+            </span>
+            <Pagination
+              page={page}
+              total={total}
+              limit={limit}
+              onPageChange={(p) => setPage(p)}
+            />
+          </div>
+        )}
+      </div>
+
       <ConfirmDialog
         open={confirmBulk}
         title="Cancel Orders"
         message={`Are you sure you want to cancel ${selected.size} selected order(s)? This action cannot be undone.`}
         variant="danger"
         confirmLabel="Cancel Orders"
-        onConfirm={bulkCancel}
+        onConfirm={() => {
+          setConfirmBulk(false);
+          handleBulkStatus("cancelled");
+        }}
         onCancel={() => setConfirmBulk(false)}
       />
-
-      <h2 className="text-2xl font-bold text-text-primary mb-6">Orders</h2>
-
-      {bulkMessage.text && (
-        <div className={`px-4 py-3 rounded-lg text-sm mb-4 ${bulkMessage.type === "error" ? "bg-red-50 text-error" : "bg-green-50 text-success"}`}>
-          {bulkMessage.text}
-          <button onClick={() => setBulkMessage({ text: "", type: "success" })} className="float-right text-xs hover:underline">✕</button>
-        </div>
-      )}
-
-      <div className="bg-white rounded-xl shadow-card p-4 mb-6">
-        <div className="flex flex-wrap gap-3">
-          <input
-            type="text"
-            placeholder="Search order number..."
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(0); }}
-            onKeyDown={(e) => e.key === "Enter" && fetchOrders()}
-            className="px-3 py-2 border border-gray-200 rounded-lg text-sm w-64 focus:outline-none focus:ring-2 focus:ring-primary/20"
-          />
-          <select
-            value={statusFilter}
-            onChange={(e) => { setStatusFilter(e.target.value); setPage(0); }}
-            className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
-          >
-            <option value="">All Statuses</option>
-            <option value="payment_pending">Payment Pending</option>
-            <option value="paid">Paid</option>
-            <option value="processing">Processing</option>
-            <option value="dispensed">Dispensed</option>
-            <option value="shipped">Shipped</option>
-            <option value="delivered">Delivered</option>
-            <option value="cancelled">Cancelled</option>
-            <option value="refunded">Refunded</option>
-            <option value="payment_failed">Payment Failed</option>
-          </select>
-          <input type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(0); }} className="px-3 py-2 border border-gray-200 rounded-lg text-sm" placeholder="From" />
-          <input type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(0); }} className="px-3 py-2 border border-gray-200 rounded-lg text-sm" placeholder="To" />
-          <button onClick={fetchOrders} className="px-4 py-2 bg-primary text-white text-sm rounded-lg hover:bg-primary-light transition-colors">Search</button>
-          <button onClick={exportCsv} disabled={exporting} className="px-4 py-2 border border-primary text-primary text-sm rounded-lg hover:bg-primary/5 disabled:opacity-50 transition-colors">{exporting ? "Exporting..." : "Export CSV"}</button>
-        </div>
-      </div>
-
-      {selected.size > 0 && (
-        <div className="bg-primary/5 border border-primary/20 rounded-xl p-3 mb-4 flex items-center justify-between">
-          <span className="text-sm font-medium">{selected.size} order(s) selected</span>
-          <button onClick={() => setConfirmBulk(true)} className="px-4 py-1.5 bg-error text-white text-sm rounded-lg hover:bg-error/90 transition-colors">Cancel Orders</button>
-        </div>
-      )}
-
-      <div className="bg-white rounded-xl shadow-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 text-text-muted text-xs uppercase">
-              <tr>
-                <th className="text-left px-5 py-3 w-10">
-                  <input type="checkbox" checked={orders.length > 0 && selected.size === orders.length} onChange={toggleSelectAll} className="rounded" />
-                </th>
-                <th className="text-left px-5 py-3 cursor-pointer select-none" onClick={() => toggleSort("orderNumber")}>Order #{sortArrow("orderNumber")}</th>
-                <th className="text-left px-5 py-3">Customer</th>
-                <th className="text-left px-5 py-3 cursor-pointer select-none" onClick={() => toggleSort("total")}>Total{sortArrow("total")}</th>
-                <th className="text-left px-5 py-3">Status</th>
-                <th className="text-left px-5 py-3 cursor-pointer select-none" onClick={() => toggleSort("createdAt")}>Date{sortArrow("createdAt")}</th>
-                <th className="text-right px-5 py-3">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-50">
-              {loading ? (
-                <tr><td colSpan={7} className="px-5 py-8 text-center text-text-muted">Loading...</td></tr>
-              ) : orders.length === 0 ? (
-                <tr><td colSpan={7} className="px-5 py-8 text-center text-text-muted">No orders found</td></tr>
-              ) : orders.map((order) => (
-                <tr key={order.id} className={`hover:bg-gray-50 ${selected.has(order.id) ? "bg-primary/5" : ""}`}>
-                  <td className="px-5 py-3">
-                    <input type="checkbox" checked={selected.has(order.id)} onChange={() => toggleSelect(order.id)} className="rounded" />
-                  </td>
-                  <td className="px-5 py-3">
-                    <Link href={`/orders/${order.id}`} className="text-primary hover:underline font-mono text-xs">{order.orderNumber}</Link>
-                  </td>
-                  <td className="px-5 py-3 text-text-secondary">{order.userFirstName} {order.userLastName}</td>
-                  <td className="px-5 py-3 font-medium">{formatCurrency(order.total, order.currency)}</td>
-                  <td className="px-5 py-3">
-                    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColor(order.status)}`}>{order.status}</span>
-                  </td>
-                  <td className="px-5 py-3 text-text-muted text-xs">{new Date(order.createdAt).toLocaleDateString("en-GB")}</td>
-                  <td className="px-5 py-3 text-right">
-                    <Link href={`/orders/${order.id}`} className="text-primary text-xs hover:underline font-medium">View</Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <Pagination page={page} limit={limit} total={total} onPageChange={setPage} />
-      </div>
     </div>
   );
 }

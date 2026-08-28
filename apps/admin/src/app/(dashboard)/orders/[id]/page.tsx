@@ -2,10 +2,26 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { VALID_ORDER_TRANSITIONS, ORDER_STATUS_COLORS, formatCurrency } from "@excelrx/utils/client";
+import { VALID_ORDER_TRANSITIONS, formatCurrency } from "@excelrx/utils/client";
+import {
+  ArrowLeft,
+  Printer,
+  ShoppingBag,
+  Clock,
+  User,
+  MapPin,
+  CreditCard,
+  FileText,
+  Truck,
+  RotateCcw,
+  CheckCircle2,
+  AlertCircle,
+  Pill,
+} from "lucide-react";
 
 interface OrderDetail {
   id: string;
@@ -44,8 +60,6 @@ interface OrderDetail {
   user: { id: string; email: string; firstName: string; lastName: string } | null;
 }
 
-
-
 export default function OrderDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -55,8 +69,11 @@ export default function OrderDetailPage() {
   const [refundAmount, setRefundAmount] = useState("");
   const [refundReason, setRefundReason] = useState("");
   const [refunding, setRefunding] = useState(false);
-  const [message, setMessage] = useState<{ text: string; type: "success" | "error" }>({ text: "", type: "success" });
-  
+  const [message, setMessage] = useState<{ text: string; type: "success" | "error" }>({
+    text: "",
+    type: "success",
+  });
+
   // Editable fields state
   const [shippingAddress, setShippingAddress] = useState("");
   const [adminNotes, setAdminNotes] = useState("");
@@ -72,7 +89,14 @@ export default function OrderDetailPage() {
     variant: "danger" | "warning" | "primary";
     confirmLabel: string;
     onConfirm: () => void;
-  }>({ open: false, title: "", message: "", variant: "primary", confirmLabel: "Confirm", onConfirm: () => {} });
+  }>({
+    open: false,
+    title: "",
+    message: "",
+    variant: "primary",
+    confirmLabel: "Confirm",
+    onConfirm: () => {},
+  });
 
   const loadOrder = () => {
     apiFetch<OrderDetail>(`/admin/orders/${params.id}`)
@@ -90,11 +114,35 @@ export default function OrderDetailPage() {
           }
         }
       })
-      .catch((err: unknown) => setMessage({ text: (err as Error).message || "Failed to load order", type: "error" }))
+      .catch((err: unknown) =>
+        setMessage({ text: (err as Error).message || "Failed to load order", type: "error" })
+      )
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { loadOrder(); }, [params.id]);
+  useEffect(() => {
+    loadOrder();
+  }, [params.id]);
+
+  const getStatusBadge = (status: string) => {
+    switch (status.toLowerCase()) {
+      case "paid":
+        return "bg-emerald-50 text-emerald-700 border-emerald-200/60";
+      case "processing":
+        return "bg-cyan-50 text-cyan-700 border-cyan-200/60";
+      case "dispensed":
+      case "shipped":
+        return "bg-indigo-50 text-indigo-700 border-indigo-200/60";
+      case "delivered":
+        return "bg-blue-50 text-blue-700 border-blue-200/60";
+      case "cancelled":
+        return "bg-slate-100 text-slate-700 border-slate-200";
+      case "refunded":
+        return "bg-rose-50 text-rose-700 border-rose-200/60";
+      default:
+        return "bg-amber-50 text-amber-700 border-amber-200/60";
+    }
+  };
 
   async function updateStatus(newStatus: string) {
     setUpdating(true);
@@ -139,11 +187,13 @@ export default function OrderDetailPage() {
     }
     const maxRefund = parseFloat(order.payment.amount);
     if (isNaN(maxRefund) || amt > maxRefund) {
-      setMessage({ text: `Refund amount cannot exceed ${formatCurrency(order.payment.amount, order.currency)}`, type: "error" });
+      setMessage({
+        text: `Refund amount cannot exceed ${formatCurrency(order.payment.amount, order.currency)}`,
+        type: "error",
+      });
       return;
     }
 
-    // Issue #8: Confirmation dialog before refund
     setConfirmDialog({
       open: true,
       title: "Confirm Refund",
@@ -183,7 +233,7 @@ export default function OrderDetailPage() {
         method: "PATCH",
         body: JSON.stringify({
           shippingAddress,
-          metadata: { adminNotes, trackingNumber, trackingUrl }
+          metadata: { adminNotes, trackingNumber, trackingUrl },
         }),
       });
       setMessage({ text: "Order details updated successfully", type: "success" });
@@ -195,13 +245,32 @@ export default function OrderDetailPage() {
     }
   }
 
-  if (loading) return <div className="flex items-center justify-center h-64"><div className="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin" /></div>;
-  if (!order) return <div className="text-center py-12 text-text-muted">Order not found</div>;
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-80">
+        <div className="size-10 rounded-full border-3 border-accent-brand/20 border-t-accent-brand animate-spin" />
+      </div>
+    );
+  }
+
+  if (!order) {
+    return (
+      <div className="rounded-3xl border border-slate-200 bg-surface-light p-12 text-center max-w-md mx-auto">
+        <p className="text-sm font-semibold text-ink-muted">Order not found</p>
+        <Link
+          href="/orders"
+          className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-accent-brand"
+        >
+          <ArrowLeft className="size-3.5" /> Back to orders
+        </Link>
+      </div>
+    );
+  }
 
   const transitions = VALID_ORDER_TRANSITIONS[order.status] || [];
 
   return (
-    <div>
+    <div className="space-y-6 max-w-7xl mx-auto">
       <ConfirmDialog
         open={confirmDialog.open}
         title={confirmDialog.title}
@@ -212,246 +281,298 @@ export default function OrderDetailPage() {
         onCancel={() => setConfirmDialog((prev) => ({ ...prev, open: false }))}
       />
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6">
+      {/* Header & Print action */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <button onClick={() => router.back()} className="text-sm text-primary hover:underline mb-4 inline-block print:hidden">&larr; Back to Orders</button>
-          <h2 className="text-2xl font-bold text-text-primary mb-1">Order #{order.orderNumber}</h2>
-          <p className="text-sm text-text-muted">{new Date(order.createdAt).toLocaleString("en-GB")}</p>
+          <button
+            type="button"
+            onClick={() => router.back()}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-ink-muted hover:text-ink-primary mb-2 transition-colors print:hidden"
+          >
+            <ArrowLeft className="size-3.5" /> Back to Orders
+          </button>
+          <div className="flex items-center gap-3">
+            <h2 className="text-2xl font-extrabold text-ink-primary tracking-tight">
+              Order #{order.orderNumber}
+            </h2>
+            <span
+              className={`inline-flex items-center px-3 py-0.5 rounded-full text-xs font-bold border capitalize ${getStatusBadge(
+                order.status
+              )}`}
+            >
+              {order.status}
+            </span>
+          </div>
+          <p className="text-xs text-ink-muted mt-1">{formatDateTime(order.createdAt)}</p>
         </div>
-        <button 
+
+        <button
+          type="button"
           onClick={() => window.print()}
-          className="mt-4 sm:mt-0 print:hidden px-4 py-2 bg-gray-100 text-gray-700 text-sm font-semibold rounded-lg hover:bg-gray-200 transition-colors flex items-center gap-2"
+          className="print:hidden inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-light border border-slate-200 text-xs font-bold text-ink-primary hover:bg-slate-50 transition-all shadow-xs"
         >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+          <Printer className="size-4 text-ink-secondary" />
           Print Packing Slip
         </button>
       </div>
 
+      {/* Notifications */}
       {message.text && (
-        <div className={`px-4 py-3 rounded-lg text-sm mb-4 ${message.type === "error" ? "bg-red-50 text-error border border-red-200" : "bg-green-50 text-success border border-green-200"}`}>
-          {message.text}
+        <div
+          className={`flex items-center gap-2.5 p-4 rounded-2xl text-xs font-semibold ${
+            message.type === "success"
+              ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+              : "bg-rose-50 text-rose-800 border border-rose-200"
+          }`}
+        >
+          {message.type === "success" ? (
+            <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
+          ) : (
+            <AlertCircle className="size-4 text-rose-600 shrink-0" />
+          )}
+          <span>{message.text}</span>
         </div>
       )}
 
+      {/* Layout Columns */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Left 2 Columns: Items, Status updates, and Fulfillment info */}
         <div className="lg:col-span-2 space-y-6">
-          <div className="bg-white rounded-xl shadow-card p-5">
-            <h3 className="text-base font-semibold text-text-primary mb-4">Order Items</h3>
-            <table className="w-full text-sm">
-              <thead className="text-text-muted text-xs uppercase">
-                <tr>
-                  <th className="text-left pb-3">Product</th>
-                  <th className="text-left pb-3">Variant</th>
-                  <th className="text-center pb-3">Qty</th>
-                  <th className="text-right pb-3">Price</th>
-                  <th className="text-right pb-3">Total</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50">
-                {order.items.map((item) => (
-                  <tr key={item.id}>
-                    <td className="py-3 font-medium">{item.productName}{item.isPrescriptionOnly ? <span className="ml-1 text-xs text-accent">(POM)</span> : ""}</td>
-                    <td className="py-3 text-text-secondary">{item.variantName}</td>
-                    <td className="py-3 text-center">{item.quantity}</td>
-                    <td className="py-3 text-right">{formatCurrency(item.unitPrice, order.currency)}</td>
-                    <td className="py-3 text-right font-medium">{formatCurrency(item.totalPrice, order.currency)}</td>
+          {/* Order Items Table */}
+          <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 shadow-xs">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+              <h3 className="text-base font-extrabold text-ink-primary">Prescription & Products</h3>
+              <span className="text-xs font-bold text-ink-muted">{order.items?.length || 0} line item(s)</span>
+            </div>
+
+            <div className="overflow-x-auto mt-4">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="text-xs font-bold text-ink-muted uppercase border-b border-slate-100 pb-2">
+                    <th className="pb-3">Product Name</th>
+                    <th className="pb-3">Variant</th>
+                    <th className="pb-3 text-center">Qty</th>
+                    <th className="pb-3 text-right">Price</th>
+                    <th className="pb-3 text-right">Total</th>
                   </tr>
-                ))}
-              </tbody>
-              <tfoot className="border-t border-gray-100">
-                <tr><td colSpan={3} /><td className="text-right pt-3 text-text-muted text-sm">Subtotal</td><td className="text-right pt-3 text-sm font-medium">{formatCurrency(order.subtotal, order.currency)}</td></tr>
-                <tr><td colSpan={3} /><td className="text-right pt-1 text-text-muted text-sm">VAT</td><td className="text-right pt-1 text-sm font-medium">{formatCurrency(order.vatTotal, order.currency)}</td></tr>
-                <tr><td colSpan={3} /><td className="text-right pt-1 text-text-muted text-sm">Shipping</td><td className="text-right pt-1 text-sm font-medium">{formatCurrency(order.shippingFee, order.currency)}</td></tr>
-                {parseFloat(order.discountTotal) > 0 && (
-                  <tr><td colSpan={3} /><td className="text-right pt-1 text-success text-sm">Discount</td><td className="text-right pt-1 text-sm font-medium text-success">-{formatCurrency(order.discountTotal, order.currency)}</td></tr>
-                )}
-                <tr><td colSpan={3} /><td className="text-right pt-2 text-text-primary font-semibold">Total</td><td className="text-right pt-2 text-lg font-bold text-primary">{formatCurrency(order.total, order.currency)}</td></tr>
-              </tfoot>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {order.items?.map((item) => (
+                    <tr key={item.id}>
+                      <td className="py-3 font-semibold text-ink-primary text-xs">
+                        <div className="flex items-center gap-2">
+                          <Pill className="size-4 text-accent-brand shrink-0" />
+                          <span>{item.productName}</span>
+                          {!!item.isPrescriptionOnly && (
+                            <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                              POM
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-3 text-xs text-ink-muted">{item.variantName || "Standard"}</td>
+                      <td className="py-3 text-xs font-bold text-ink-primary text-center">{item.quantity}</td>
+                      <td className="py-3 text-xs font-medium text-ink-secondary text-right">
+                        {formatCurrency(item.unitPrice, order.currency)}
+                      </td>
+                      <td className="py-3 text-xs font-extrabold text-ink-primary text-right">
+                        {formatCurrency(item.totalPrice, order.currency)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Financial Breakdown */}
+            <div className="mt-6 pt-4 border-t border-slate-100 space-y-2 max-w-xs ml-auto text-xs">
+              <div className="flex justify-between text-ink-secondary">
+                <span>Subtotal</span>
+                <span className="font-semibold">{formatCurrency(order.subtotal, order.currency)}</span>
+              </div>
+              <div className="flex justify-between text-ink-secondary">
+                <span>Shipping Fee</span>
+                <span className="font-semibold">{formatCurrency(order.shippingFee, order.currency)}</span>
+              </div>
+              <div className="flex justify-between text-ink-secondary">
+                <span>VAT Total</span>
+                <span className="font-semibold">{formatCurrency(order.vatTotal, order.currency)}</span>
+              </div>
+              <div className="flex justify-between text-ink-primary text-sm font-extrabold pt-2 border-t border-slate-200">
+                <span>Grand Total</span>
+                <span className="text-accent-brand">{formatCurrency(order.total, order.currency)}</span>
+              </div>
+            </div>
           </div>
 
-          <div className="bg-white rounded-xl shadow-card p-5">
-            <h3 className="text-base font-semibold text-text-primary mb-4">Status History</h3>
-            {order.history.length === 0 ? (
-              <p className="text-sm text-text-muted py-4 text-center">No status history available</p>
-            ) : (
-              <div className="space-y-2 text-sm">
-                {order.history.map((h) => (
-                  <div key={h.id} className="flex items-center gap-3 py-2 border-b border-gray-50 last:border-0">
-                    <span className="text-xs text-text-muted w-32">{new Date(h.createdAt).toLocaleString("en-GB")}</span>
-                    <span className="px-2 py-0.5 text-xs rounded-full bg-gray-100 text-gray-700">{h.fromStatus || "start"}</span>
-                    <span className="text-text-muted">&rarr;</span>
-                    <span className="px-2 py-0.5 text-xs rounded-full bg-primary/10 text-primary font-medium">{h.toStatus}</span>
-                    {h.note && <span className="text-text-muted text-xs">{h.note}</span>}
-                  </div>
-                ))}
+          {/* Fulfillment & Delivery Details */}
+          <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 shadow-xs space-y-4">
+            <h3 className="text-base font-extrabold text-ink-primary">Delivery & Logistics</h3>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                  Shipping Address
+                </label>
+                <textarea
+                  rows={3}
+                  value={shippingAddress}
+                  onChange={(e) => setShippingAddress(e.target.value)}
+                  className="w-full p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                />
               </div>
-            )}
-          </div>
-          
-          {/* Order Metadata and Address Editing */}
-          <div className="bg-white rounded-xl shadow-card p-5 print:hidden">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-semibold text-text-primary">Order Management Details</h3>
-              <button 
-                onClick={saveOrderMetadata}
-                disabled={savingMetadata}
-                className="px-3 py-1.5 bg-primary text-white text-sm rounded-lg hover:bg-primary-dark transition-colors disabled:opacity-50"
-              >
-                {savingMetadata ? "Saving..." : "Save Details"}
-              </button>
-            </div>
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="space-y-4">
+
+              <div className="space-y-3">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Shipping Address</label>
-                  <textarea 
-                    value={shippingAddress}
-                    onChange={e => setShippingAddress(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm min-h-[100px] focus:ring-2 focus:ring-primary/20 focus:outline-none"
-                    placeholder="Enter full shipping address..."
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Admin Notes</label>
-                  <textarea 
-                    value={adminNotes}
-                    onChange={e => setAdminNotes(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm min-h-[80px] focus:ring-2 focus:ring-primary/20 focus:outline-none"
-                    placeholder="Internal notes (not visible to customer)..."
-                  />
-                </div>
-              </div>
-              
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Tracking Number</label>
-                  <input 
+                  <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                    Courier Tracking #
+                  </label>
+                  <input
                     type="text"
                     value={trackingNumber}
-                    onChange={e => setTrackingNumber(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none"
-                    placeholder="e.g. 1Z9999999999999999"
+                    onChange={(e) => setTrackingNumber(e.target.value)}
+                    placeholder="e.g. RM123456789GB"
+                    className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Tracking URL</label>
-                  <input 
+                  <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                    Tracking URL
+                  </label>
+                  <input
                     type="url"
                     value={trackingUrl}
-                    onChange={e => setTrackingUrl(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none"
-                    placeholder="https://tracker.provider.com/..."
+                    onChange={(e) => setTrackingUrl(e.target.value)}
+                    placeholder="https://royalmail.com/track/..."
+                    className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
                   />
                 </div>
               </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                Internal Pharmacy Notes
+              </label>
+              <textarea
+                rows={2}
+                value={adminNotes}
+                onChange={(e) => setAdminNotes(e.target.value)}
+                placeholder="Dispensary notes or special courier instructions..."
+                className="w-full p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={saveOrderMetadata}
+              disabled={savingMetadata}
+              className="px-5 py-2.5 rounded-xl bg-primary-brand text-surface-brand text-xs font-bold hover:bg-accent-brand hover:text-ink-primary transition-all disabled:opacity-50"
+            >
+              {savingMetadata ? "Saving..." : "Save Delivery & Notes"}
+            </button>
+          </div>
+
+          {/* Status Timeline History */}
+          <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 shadow-xs">
+            <h3 className="text-base font-extrabold text-ink-primary mb-4">Audit & Status History</h3>
+            <div className="space-y-3">
+              {order.history?.map((h) => (
+                <div key={h.id} className="flex items-start gap-3 text-xs">
+                  <div className="size-2 rounded-full bg-accent-brand mt-1.5 shrink-0" />
+                  <div className="flex-1">
+                    <p className="font-bold text-ink-primary">
+                      Status transitioned to{" "}
+                      <span className="capitalize text-accent-brand">{h.toStatus}</span>
+                    </p>
+                    {h.note && <p className="text-ink-secondary mt-0.5">{h.note}</p>}
+                    <p className="text-[10px] text-ink-muted mt-0.5">{formatDateTime(h.createdAt)}</p>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>
 
+        {/* Right Column: Customer Info, Status Transitions, Refunds */}
         <div className="space-y-6">
-          <div className="bg-white rounded-xl shadow-card p-5">
-            <h3 className="text-base font-semibold text-text-primary mb-3">Status</h3>
-            <span className={`inline-block px-3 py-1 rounded-full text-sm font-medium print:border print:border-gray-300 print:text-black ${
-              ORDER_STATUS_COLORS[order.status] || ORDER_STATUS_COLORS.default
-            }`}>
-              {order.status.replace(/_/g, " ")}
-            </span>
-            {transitions.length > 0 && (
-              <div className="mt-4 space-y-2 print:hidden">
-                <p className="text-xs text-text-muted uppercase font-semibold">Update Status</p>
-                {transitions.map((t) => (
+          {/* Patient Card */}
+          <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 shadow-xs space-y-4">
+            <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
+              <div className="flex size-10 items-center justify-center rounded-2xl bg-primary-brand text-surface-brand font-bold text-sm">
+                {order.user?.firstName?.[0] || "P"}
+              </div>
+              <div>
+                <h4 className="text-sm font-extrabold text-ink-primary">
+                  {order.user?.firstName} {order.user?.lastName}
+                </h4>
+                <p className="text-xs text-ink-muted">{order.user?.email}</p>
+              </div>
+            </div>
+            <Link
+              href={`/users/${order.userId}`}
+              className="inline-flex items-center gap-1 text-xs font-bold text-accent-brand hover:underline"
+            >
+              View patient clinical record →
+            </Link>
+          </div>
+
+          {/* State Transition Actions */}
+          {transitions.length > 0 && (
+            <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 shadow-xs space-y-3">
+              <h4 className="text-xs font-extrabold text-ink-primary uppercase tracking-wider">
+                Status Transitions
+              </h4>
+              <div className="grid grid-cols-1 gap-2">
+                {transitions.map((st) => (
                   <button
-                    key={t}
-                    onClick={() => confirmStatusChange(t)}
+                    key={st}
+                    type="button"
+                    onClick={() => confirmStatusChange(st)}
                     disabled={updating}
-                    className="w-full text-left px-3 py-2 text-sm border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-50 transition-colors"
+                    className="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-accent-brand hover:text-ink-primary text-xs font-bold text-ink-primary transition-all capitalize text-left flex items-center justify-between"
                   >
-                    Move to <span className="font-semibold text-primary">{t.replace(/_/g, " ")}</span>
+                    <span>Move to {st}</span>
+                    <span className="text-xs opacity-60">→</span>
                   </button>
                 ))}
               </div>
-            )}
-          </div>
+            </div>
+          )}
 
+          {/* Refund Management */}
           {order.payment && (
-            <div className="bg-white rounded-xl shadow-card p-5">
-              <h3 className="text-base font-semibold text-text-primary mb-3">Payment</h3>
-              <div className="text-sm space-y-1">
-                <p><span className="text-text-muted">Status:</span> <span className="font-medium">{order.payment.status}</span></p>
-                <p><span className="text-text-muted">Amount:</span> <span className="font-medium">{formatCurrency(order.payment.amount, order.currency)}</span></p>
-                <p className="text-xs text-text-muted truncate">ID: {order.payment.stripePaymentIntentId}</p>
-              </div>
-
-              {order.refund && (
-                <div className="mt-3 pt-3 border-t border-gray-100 text-sm space-y-1">
-                  <p className="font-semibold text-warning">Refunded</p>
-                  <p><span className="text-text-muted">Amount:</span> {formatCurrency(order.refund.amount, order.currency)}</p>
-                  <p><span className="text-text-muted">Reason:</span> {order.refund.reason}</p>
-                </div>
-              )}
-
-              {(order.status === "paid" || order.status === "processing" || order.status === "partially_refunded") && order.payment.status === "succeeded" && (
-                <div className="mt-4 pt-3 border-t border-gray-100">
-                  <p className="text-xs text-text-muted uppercase font-semibold mb-2">Issue Refund</p>
-                  <label htmlFor="refund-amount" className="sr-only">Refund Amount</label>
-                  <input
-                    id="refund-amount"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    max={order.payment.amount}
-                    value={refundAmount}
-                    onChange={(e) => setRefundAmount(e.target.value)}
-                    placeholder={`Max £${parseFloat(order.payment.amount).toFixed(2)}`}
-                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg mb-2 focus:outline-none focus:ring-2 focus:ring-primary/20"
-                  />
-                  <label htmlFor="refund-reason" className="sr-only">Refund Reason</label>
-                  <input
-                    id="refund-reason"
-                    type="text"
-                    value={refundReason}
-                    onChange={(e) => setRefundReason(e.target.value)}
-                    placeholder="Reason (optional)"
-                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg mb-2 focus:outline-none focus:ring-2 focus:ring-primary/20"
-                  />
-                  <button
-                    onClick={issueRefund}
-                    disabled={refunding}
-                    className="w-full py-2 bg-warning text-white text-sm font-semibold rounded-lg hover:bg-amber-600 transition-colors disabled:opacity-50"
-                  >
-                    {refunding ? "Processing..." : "Issue Refund"}
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
-          {order.invoice && (
-            <div className="bg-white rounded-xl shadow-card p-5 print:hidden">
-              <h3 className="text-base font-semibold text-text-primary mb-3">Invoice</h3>
-              <p className="text-sm text-text-muted">{order.invoice.invoiceNumber}</p>
-              {order.invoice.pdfUrl && (
-                <a
-                  href={order.invoice.pdfUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-block mt-2 px-3 py-1.5 bg-primary/10 text-primary text-sm rounded-lg hover:bg-primary/20 transition-colors"
-                >
-                  Download PDF
-                </a>
-              )}
-            </div>
-          )}
-
-          {order.user && (
-            <div className="bg-white rounded-xl shadow-card p-5">
-              <h3 className="text-base font-semibold text-text-primary mb-3">Customer</h3>
-              <div className="text-sm space-y-1">
-                <p className="font-medium">{order.user.firstName} {order.user.lastName}</p>
-                <p className="text-text-muted">{order.user.email}</p>
-              </div>
+            <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 shadow-xs space-y-3">
+              <h4 className="text-xs font-extrabold text-ink-primary uppercase tracking-wider flex items-center gap-1.5">
+                <RotateCcw className="size-4 text-rose-600" />
+                Issue Refund
+              </h4>
+              <p className="text-xs text-ink-muted">
+                Original Charge: {formatCurrency(order.payment.amount, order.currency)} via Stripe
+              </p>
+              <input
+                type="number"
+                step="0.01"
+                placeholder="Amount (£)"
+                value={refundAmount}
+                onChange={(e) => setRefundAmount(e.target.value)}
+                className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+              />
+              <input
+                type="text"
+                placeholder="Reason for refund..."
+                value={refundReason}
+                onChange={(e) => setRefundReason(e.target.value)}
+                className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={issueRefund}
+                disabled={refunding}
+                className="w-full py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold hover:bg-rose-100 transition-all disabled:opacity-50"
+              >
+                {refunding ? "Processing Refund..." : "Issue Refund via Stripe"}
+              </button>
             </div>
           )}
         </div>
