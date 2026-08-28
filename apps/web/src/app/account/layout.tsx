@@ -5,47 +5,65 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth, authActions } from "@/lib/auth-store";
 import { AuthGuard } from "@/components/auth-guard";
+import { apiFetch } from "@/lib/api-client";
+import {
+  LayoutDashboard,
+  User,
+  ShoppingBag,
+  ClipboardList,
+  MapPin,
+  Shield,
+  FileHeart,
+  Bell,
+  Download,
+  HelpCircle,
+  LogOut,
+  Menu,
+  X,
+} from "lucide-react";
 
 const navItems = [
-  { href: "/account", label: "Profile", icon: "M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" },
-  { href: "/account/orders", label: "Orders", icon: "M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" },
-  { href: "/account/consultations", label: "Consultations", icon: "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" },
-  { href: "/account/addresses", label: "Addresses", icon: "M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z M15 11a3 3 0 11-6 0 3 3 0 016 0z" },
-  { href: "/account/medical-history", label: "Medical History", icon: "M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" },
-  { href: "/account/support", label: "Support", icon: "M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z" },
+  { label: "Overview", href: "/account", icon: LayoutDashboard },
+  { label: "Profile", href: "/account/profile", icon: User },
+  { label: "Orders", href: "/account/orders", icon: ShoppingBag },
+  { label: "Consultations", href: "/account/consultations", icon: ClipboardList },
+  { label: "Addresses", href: "/account/addresses", icon: MapPin },
+  { label: "Security", href: "/account/security", icon: Shield },
+  { label: "Medical History", href: "/account/medical-history", icon: FileHeart },
+  { label: "Notifications", href: "/account/notifications", icon: Bell },
+  { label: "Data Export", href: "/account/data-export", icon: Download },
+  { label: "Support", href: "/account/support", icon: HelpCircle },
 ];
 
-function Spinner() {
-  return (
-    <div className="w-10 h-10 rounded-full border-4 border-primary/20 border-t-primary animate-spin mx-auto" />
-  );
-}
-
-function DashboardLayout({ children }: { children: React.ReactNode }) {
+export default function AccountLayout({ children }: { children: React.ReactNode }) {
   return (
     <AuthGuard>
-      <DashboardContent>{children}</DashboardContent>
+      <AccountLayoutContent>{children}</AccountLayoutContent>
     </AuthGuard>
   );
 }
 
-function DashboardContent({ children }: { children: React.ReactNode }) {
+function AccountLayoutContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { user, status } = useAuth();
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const handleLogout = async () => {
-    try { await authActions.getState().accessToken ? null : null; } catch {}
+    try {
+      await apiFetch("/auth/logout", { method: "POST" });
+    } catch {
+      // ignore
+    }
     authActions.clearAuth();
     window.location.href = "/login";
   };
 
   if (status === "loading" || !user) {
     return (
-      <div className="min-h-[80vh] flex items-center justify-center bg-surface-warm">
+      <div className="min-h-[70vh] flex items-center justify-center bg-surface-brand">
         <div className="text-center">
-          <Spinner />
-          <p className="text-text-secondary mt-3">Loading...</p>
+          <div className="size-10 rounded-full border-4 border-accent-brand/20 border-t-accent-brand animate-spin mx-auto" />
+          <p className="text-sm font-semibold text-ink-muted mt-4">Loading your account...</p>
         </div>
       </div>
     );
@@ -54,126 +72,118 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
   const initials = `${user.firstName?.charAt(0) ?? ""}${user.lastName?.charAt(0) ?? ""}`.toUpperCase();
 
   return (
-    <div className="min-h-[85vh] bg-surface-warm">
-      {/* Mobile header */}
-      <div className="lg:hidden bg-white border-b border-gray-100 sticky top-0 z-30">
-        <div className="container-page py-3 flex items-center justify-between">
+    <div className="bg-surface-brand pt-40 pb-24 sm:pt-44 sm:pb-32">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        {/* Mobile Navigation Toggle Bar */}
+        <div className="lg:hidden mb-6 flex items-center justify-between p-4 bg-surface-light rounded-2xl border border-slate-200 shadow-sm">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
-              <span className="text-sm font-bold text-primary">{initials}</span>
+            <div className="flex size-9 items-center justify-center rounded-full bg-primary-brand text-xs font-bold text-surface-brand">
+              {initials}
             </div>
-            <span className="font-display font-bold text-text-primary text-sm">My Account</span>
+            <div>
+              <p className="text-sm font-bold text-ink-primary">{user.firstName} {user.lastName}</p>
+              <p className="text-xs text-ink-muted">Account Navigation</p>
+            </div>
           </div>
           <button
-            onClick={() => setMobileOpen(!mobileOpen)}
-            className="p-2 rounded-lg hover:bg-surface-warm"
+            type="button"
+            onClick={() => setMobileNavOpen(!mobileNavOpen)}
+            className="p-2 text-ink-primary hover:bg-slate-100 rounded-lg transition-colors"
           >
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-              {mobileOpen ? (
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-              ) : (
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-              )}
-            </svg>
+            {mobileNavOpen ? <X className="size-5" /> : <Menu className="size-5" />}
           </button>
         </div>
 
-        {mobileOpen && (
-          <div className="border-t border-gray-100 bg-white px-4 py-2 space-y-1">
+        {mobileNavOpen && (
+          <div className="lg:hidden mb-6 p-4 bg-surface-light rounded-2xl border border-slate-200 shadow-lg space-y-1">
             {navItems.map((item) => {
-              const isActive = pathname === item.href || (item.href !== "/account" && pathname?.startsWith(item.href));
+              const Icon = item.icon;
+              const isActive =
+                pathname === item.href ||
+                (item.href !== "/account" && pathname?.startsWith(item.href));
+
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  onClick={() => setMobileOpen(false)}
-                  className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                  onClick={() => setMobileNavOpen(false)}
+                  className={`flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
                     isActive
-                      ? "bg-primary/5 text-primary"
-                      : "text-text-secondary hover:text-text-primary hover:bg-surface-warm"
+                      ? "bg-accent-brand/10 text-accent-brand font-bold"
+                      : "text-ink-secondary hover:bg-surface-brand hover:text-ink-primary"
                   }`}
                 >
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                    <path strokeLinecap="round" strokeLinejoin="round" d={item.icon} />
-                  </svg>
-                  {item.label}
+                  <Icon className={`size-4 shrink-0 ${isActive ? "text-accent-brand" : "text-ink-muted"}`} />
+                  <span>{item.label}</span>
                 </Link>
               );
             })}
             <button
+              type="button"
               onClick={handleLogout}
-              className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-error hover:bg-error/5 w-full transition-colors"
+              className="flex w-full items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50 transition-colors"
             >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-              </svg>
-              Sign Out
+              <LogOut className="size-4 shrink-0" />
+              <span>Sign Out</span>
             </button>
           </div>
         )}
-      </div>
 
-      <div className="container-page py-6 lg:py-8">
-        <div className="flex gap-8">
-          {/* Desktop sidebar */}
-          <aside className="hidden lg:block w-56 shrink-0">
-            <div className="bg-white rounded-2xl shadow-card p-4 sticky top-24">
-              <div className="flex items-center gap-3 px-3 py-3 mb-2 border-b border-gray-100">
-                <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
-                  <span className="text-sm font-bold text-primary">{initials}</span>
+        <div className="flex flex-col gap-8 lg:flex-row">
+          {/* Desktop Sidebar */}
+          <nav className="hidden lg:block w-64 shrink-0" aria-label="Account Navigation">
+            <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 shadow-sm">
+              <div className="flex items-center gap-3 pb-6 border-b border-slate-100 mb-4">
+                <div className="flex size-11 items-center justify-center rounded-full bg-primary-brand text-sm font-bold text-surface-brand">
+                  {initials}
                 </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-text-primary truncate">
-                    {user.firstName} {user.lastName}
-                  </p>
-                  <p className="text-xs text-text-muted truncate">{user.email}</p>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-extrabold text-ink-primary">{user.firstName} {user.lastName}</p>
+                  <p className="truncate text-xs text-ink-muted">{user.email}</p>
                 </div>
               </div>
 
-              <nav className="space-y-1 mt-3">
+              <ul className="space-y-1">
                 {navItems.map((item) => {
-                  const isActive = pathname === item.href || (item.href !== "/account" && pathname?.startsWith(item.href));
+                  const Icon = item.icon;
+                  const isActive =
+                    pathname === item.href ||
+                    (item.href !== "/account" && pathname?.startsWith(item.href));
+
                   return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                        isActive
-                          ? "bg-primary/5 text-primary"
-                          : "text-text-secondary hover:text-text-primary hover:bg-surface-warm"
-                      }`}
-                    >
-                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                        <path strokeLinecap="round" strokeLinejoin="round" d={item.icon} />
-                      </svg>
-                      {item.label}
-                    </Link>
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        className={`flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors ${
+                          isActive
+                            ? "bg-accent-brand/10 text-accent-brand font-bold"
+                            : "text-ink-secondary hover:bg-surface-brand hover:text-ink-primary"
+                        }`}
+                      >
+                        <Icon className={`size-4 shrink-0 ${isActive ? "text-accent-brand" : "text-ink-muted"}`} />
+                        <span>{item.label}</span>
+                      </Link>
+                    </li>
                   );
                 })}
-              </nav>
-
-              <div className="border-t border-gray-100 mt-3 pt-3">
-                <button
-                  onClick={handleLogout}
-                  className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-error hover:bg-error/5 w-full transition-colors"
-                >
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                  </svg>
-                  Sign Out
-                </button>
-              </div>
+                <li className="pt-2 border-t border-slate-100 mt-2">
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="flex w-full items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50 transition-colors"
+                  >
+                    <LogOut className="size-4 shrink-0" />
+                    <span>Sign Out</span>
+                  </button>
+                </li>
+              </ul>
             </div>
-          </aside>
+          </nav>
 
-          {/* Main content */}
-          <main className="flex-1 min-w-0">
-            {children}
-          </main>
+          {/* Main Account Content Area */}
+          <main className="min-w-0 flex-1">{children}</main>
         </div>
       </div>
     </div>
   );
 }
-
-export default DashboardLayout;

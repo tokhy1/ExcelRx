@@ -3,7 +3,7 @@
        Design System: Deep Navy & Mint Cyan Accents
        ========================================================================== */
 
-    :root {
+    .coming-soon-root {
       --bg-primary: #001e36;
       --bg-secondary: #002b49;
       --card-bg: #002b49;
@@ -39,7 +39,8 @@
     }
 
     /* Light Theme */
-    [data-theme="light"] {
+    [data-theme="light"].coming-soon-root,
+    [data-theme="light"] .coming-soon-root {
       --bg-primary: #ffffff;
       --bg-secondary: #f0f7f9;
       --card-bg: #f0f7f9;
@@ -58,7 +59,7 @@
     }
 
     /* Resets - Non-Scrolling Single Page */
-    *, *::before, *::after {
+    .coming-soon-root *, .coming-soon-root *::before, .coming-soon-root *::after {
       box-sizing: border-box;
       margin: 0;
       padding: 0;

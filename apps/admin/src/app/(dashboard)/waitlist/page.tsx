@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { apiFetch, getApiUrl } from "@/lib/api-client";
-import { formatDate } from "@/lib/format";
 import { authActions } from "@/lib/auth-store";
 import { Pagination } from "@/components/pagination";
 

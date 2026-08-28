@@ -7,7 +7,6 @@ import {
   timestamp,
   jsonb,
   index,
-  boolean,
 } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { treatments, productVariants } from "./catalog";

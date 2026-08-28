@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
-import { formatDate, formatDateTime } from "@/lib/format";
 import { Pagination } from "@/components/pagination";
 
 interface Ticket {

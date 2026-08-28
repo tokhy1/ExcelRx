@@ -103,7 +103,11 @@ export function MobileMenuToggle() {
   }, [open]);
 
   const handleLogout = useCallback(async () => {
-    try { await apiFetch("/auth/logout", { method: "POST" }); } catch {}
+    try {
+      await apiFetch("/auth/logout", { method: "POST" });
+    } catch (_e) {
+      void _e;
+    }
     authActions.clearAuth();
     setOpen(false);
     window.location.href = "/login";

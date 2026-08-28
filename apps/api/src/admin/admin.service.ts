@@ -1906,7 +1906,7 @@ export class AdminService {
       .replace(/```[\s\S]*?```/g, " ")
       .replace(/`[^`]*`/g, " ")
       .replace(/<\/?[^>]+>/g, " ")
-      .replace(/[#>*_~`\-]+/g, " ")
+      .replace(/[#>*_~`-]+/g, " ")
       .replace(/\s+/g, " ")
       .trim();
     const words = plain ? plain.split(/\s+/).filter(Boolean).length : 0;

@@ -8,7 +8,17 @@ import { getCheckoutIdempotencyKey, getCheckoutIdempotencyKeyForCart, clearCheck
 import { useCartStore, useCartHydrated } from "@/lib/cart-store";
 import { AuthGuard } from "@/components/auth-guard";
 import { StripeProvider } from "@/components/stripe-provider";
-import { TrustSignals } from "@/components/trust-signals";
+import {
+  Badge,
+  SafetyStrip,
+  Button,
+  Breadcrumb,
+  BreadcrumbList,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@excelrx/ui";
 import {
   CardElement,
   useStripe,
@@ -16,6 +26,7 @@ import {
   AddressElement,
 } from "@stripe/react-stripe-js";
 import Link from "next/link";
+import { ShieldCheck, Truck, Lock, AlertCircle, ArrowRight } from "lucide-react";
 
 const API_URL = getApiUrl();
 
@@ -52,10 +63,10 @@ export default function CheckoutPage() {
 
 function Loading() {
   return (
-    <div className="min-h-[80vh] flex items-center justify-center bg-surface-warm">
-      <div className="text-center">
-        <div className="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin mx-auto mb-4" />
-        <p className="text-text-secondary">Loading checkout...</p>
+    <div className="min-h-[70vh] flex items-center justify-center bg-surface-brand">
+      <div className="text-center space-y-3">
+        <div className="size-10 rounded-full border-4 border-accent-brand/20 border-t-accent-brand animate-spin mx-auto" />
+        <p className="text-sm font-semibold text-ink-muted">Initializing secure checkout session...</p>
       </div>
     </div>
   );
@@ -78,36 +89,28 @@ function CheckoutContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Guard against race conditions: the effect can fire createIntent more than
-  // once (React StrictMode, re-renders, or a transient param state). If a later
-  // request fails (e.g. a transient call that momentarily lacks consultationId),
-  // its error must NOT clobber a valid intent already received, otherwise the
-  // pay button disappears even though checkout is ready.
   const latestReqRef = useRef(0);
   const intentRef = useRef<IntentResponse | null>(null);
 
   useEffect(() => {
-    // For cart checkout we must wait until the persisted cart has rehydrated
-    // from localStorage before reading its contents.
     if (cartMode && !cartHydrated) return;
     if (!cartMode && !variantId && !consultationId) {
-      setError("No product or consultation selected. Please go back and choose a treatment.");
+      setError("No medication or consultation selected. Please return to treatments.");
       setLoading(false);
       return;
     }
     if (cartMode && cartItems.length === 0) {
-      setError("Your cart is empty. Please add a product before checking out.");
+      setError("Your basket is empty. Please add a medicine before checking out.");
       setLoading(false);
       return;
     }
     createIntent();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cartMode, cartHydrated, variantId, consultationId, quantity, cartItems.length]);
 
   const createIntent = async () => {
     const reqId = ++latestReqRef.current;
     try {
-      const body: any = {};
+      const body: Record<string, unknown> = {};
 
       if (cartMode) {
         body.items = cartItems.map((i) => ({ variantId: i.variantId, quantity: i.quantity }));
@@ -121,7 +124,7 @@ function CheckoutContent() {
       const idempotencyKey = cartMode
         ? getCheckoutIdempotencyKeyForCart(
             cartItems.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
-            user?.id || "",
+            user?.id || ""
           )
         : getCheckoutIdempotencyKey(consultationId, variantId, quantity);
 
@@ -133,11 +136,9 @@ function CheckoutContent() {
         }),
       });
 
-      // Ignore responses from a superseded request.
       if (latestReqRef.current !== reqId) return;
 
       if (!data.clientSecret) {
-        // Only surface an error if we have no usable intent yet.
         if (!intentRef.current) {
           setError("Payment initialization failed: No client secret received. Please try again or contact support.");
         }
@@ -147,7 +148,6 @@ function CheckoutContent() {
         setIntent(data);
       }
     } catch (err: unknown) {
-      // Ignore stale responses and never clobber a valid intent.
       if (latestReqRef.current !== reqId) return;
       console.error("Checkout error:", err);
       if (!intentRef.current) {
@@ -162,17 +162,20 @@ function CheckoutContent() {
 
   if (error || !intent) {
     return (
-      <div className="min-h-[80vh] flex items-center justify-center bg-surface-warm">
+      <div className="min-h-[70vh] flex items-center justify-center bg-surface-brand">
         <div className="text-center max-w-md mx-4">
-          <div className="bg-white rounded-2xl shadow-card p-8">
-            <div className="w-16 h-16 rounded-full bg-error/10 flex items-center justify-center mx-auto mb-4">
-              <svg className="w-8 h-8 text-error" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" />
-              </svg>
+          <div className="rounded-3xl border border-slate-200 bg-surface-light p-8 shadow-sm">
+            <div className="size-16 rounded-full bg-red-50 text-red-600 flex items-center justify-center mx-auto mb-4">
+              <AlertCircle className="size-8" />
             </div>
-            <h2 className="heading-md mb-2">Checkout Error</h2>
-            <p className="text-text-secondary mb-6">{error}</p>
-            <Link href="/treatments" className="btn-primary">Browse Treatments</Link>
+            <h2 className="text-xl font-extrabold text-ink-primary mb-2">Checkout Error</h2>
+            <p className="text-sm text-ink-secondary mb-6">{error}</p>
+            <Link
+              href="/treatments"
+              className="inline-flex items-center gap-2 rounded-full bg-primary-brand px-6 py-2.5 text-sm font-bold text-surface-brand hover:bg-accent-brand hover:text-ink-primary transition-all"
+            >
+              Browse Treatments
+            </Link>
           </div>
         </div>
       </div>
@@ -199,7 +202,9 @@ function CheckoutContent() {
         firstItem={firstItem}
         quantity={quantity}
         cartMode={cartMode}
-        onPaid={() => { if (cartMode) clearCart(); }}
+        onPaid={() => {
+          if (cartMode) clearCart();
+        }}
       />
     </StripeProvider>
   );
@@ -243,19 +248,13 @@ function CheckoutForm({
     setError("");
 
     try {
-      // The page mounts a legacy CardElement (not a Payment Element), so the
-      // correct Stripe API is confirmCardPayment with the CardElement instance.
-      // (stripe.confirmPayment requires a mounted Payment/Express Checkout
-      // Element and would throw "elements should have a mounted Payment Element".)
       const cardElement = elements.getElement(CardElement);
       if (!cardElement) {
-        setError("Card details are missing. Please re-enter your card.");
+        setError("Card details are missing. Please enter your card information.");
         setProcessing(false);
         return;
       }
 
-      // Capture the delivery address from the AddressElement and pass it as
-      // billing/shipping details so the payment method is complete.
       const addressElement = elements.getElement(AddressElement);
       const billingDetails: Record<string, unknown> = {};
       if (addressElement) {
@@ -274,7 +273,7 @@ function CheckoutForm({
             };
           }
         } catch {
-          // Address not yet filled; Stripe will surface a clear validation error.
+          // Address not yet filled
         }
       }
 
@@ -283,72 +282,96 @@ function CheckoutForm({
         {
           payment_method: { card: cardElement, billing_details: billingDetails },
           return_url: `${window.location.origin}/checkout/success?orderId=${intent.orderId}&orderNumber=${intent.orderNumber}`,
-        },
+        }
       );
 
       if (confirmError) {
-        setError(confirmError.message || "Payment failed. Please try again.");
+        setError(confirmError.message || "Payment processing failed. Please check card details.");
         setProcessing(false);
       } else {
-        // Finalize the order server-side even if the Stripe webhook is delayed
-        // or lost, so the order never gets stuck in payment_pending.
         try {
           await apiFetch(`/payments/confirm`, {
             method: "POST",
             body: JSON.stringify({ orderId: intent.orderId }),
           });
         } catch {
-          // Non-fatal: the webhook will still reconcile the order.
+          // Webhook fallback
         }
-        // This purchase is complete: clear the checkout idempotency key so a
-        // later re-checkout of the same consultation starts a NEW purchase with a
-        // NEW key (reusing the old key would make Stripe reject it).
         clearCheckoutIdempotencyKeys();
-        // For cart checkouts, also empty the cart so another user/session never
-        // sees this purchase's items (BUG-22) and a fresh purchase starts empty.
         onPaid?.();
         router.push(
-          `/checkout/success?orderId=${intent.orderId}&orderNumber=${intent.orderNumber}`,
+          `/checkout/success?orderId=${intent.orderId}&orderNumber=${intent.orderNumber}`
         );
       }
     } catch (err: unknown) {
-      setError((err as Error).message || "An error occurred during checkout.");
+      setError((err as Error).message || "An unexpected error occurred during checkout.");
       setProcessing(false);
     }
   };
 
   return (
-    <div className="min-h-[80vh] bg-surface-warm section-padding">
-      <div className="container-page">
-        <div className="max-w-2xl mx-auto">
-          <h1 className="heading-md mb-2">Checkout</h1>
-          <p className="text-text-secondary mb-8">Complete your order securely with Stripe</p>
+    <>
+      <section className="bg-surface-brand pt-36 pb-12 sm:pt-40 sm:pb-16">
+        <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
+          <Breadcrumb className="mb-6">
+            <BreadcrumbList>
+              <BreadcrumbItem>
+                <BreadcrumbLink href="/">Home</BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                <BreadcrumbLink href="/cart">Basket</BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                <BreadcrumbPage>Secure Checkout</BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
 
+          <span className="text-xs font-bold uppercase tracking-[0.22em] text-accent-brand">
+            256-bit Encrypted Checkout
+          </span>
+          <h1 className="text-3xl font-extrabold text-ink-primary sm:text-4xl mt-2">
+            Order Checkout
+          </h1>
+          <p className="mt-2 text-sm text-ink-secondary">
+            Dispatched in plain, unmarked packaging from our Cardiff registered pharmacy premises.
+          </p>
+        </div>
+      </section>
+
+      <section className="bg-surface-brand pb-20 sm:pb-28">
+        <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
           {error && (
-            <div className="mb-6 p-4 bg-error/10 border border-error/20 rounded-xl text-sm text-error">
-              {error}
+            <div className="mb-8 flex items-center gap-3 p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-sm font-semibold">
+              <AlertCircle className="size-5 shrink-0" />
+              <span>{error}</span>
             </div>
           )}
 
-          <form onSubmit={handleSubmit}>
-            <div className="bg-white rounded-2xl shadow-card p-6 sm:p-8 mb-6">
-              <h2 className="text-lg font-semibold text-text-primary mb-4">Order Summary</h2>
+          <form onSubmit={handleSubmit} className="space-y-8">
+            {/* Order Items Review */}
+            <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 shadow-sm">
+              <h2 className="text-lg font-extrabold text-ink-primary mb-6">
+                1. Order Review
+              </h2>
 
-              <div className="space-y-3">
+              <div className="divide-y divide-slate-100 mb-6">
                 {intent.items.map((item, i) => (
-                  <div key={i} className="flex justify-between items-center py-3 border-b border-gray-100">
+                  <div key={i} className="py-4 flex items-center justify-between gap-4">
                     <div>
-                      <p className="font-medium text-text-primary">{item.productName}</p>
-                      <p className="text-sm text-text-secondary">
-                        {item.variantName}
+                      <p className="font-extrabold text-sm text-ink-primary">{item.productName}</p>
+                      <div className="flex items-center gap-2 mt-1">
+                        <span className="text-xs text-ink-muted">{item.variantName}</span>
                         {item.isPrescriptionOnly && (
-                          <span className="badge-pom ml-2">Prescription Only</span>
+                          <Badge variant="pom">POM</Badge>
                         )}
-                      </p>
+                      </div>
                     </div>
                     <div className="text-right">
-                      <p className="font-medium text-text-primary">x{item.quantity}</p>
-                      <p className="text-sm text-text-secondary">
+                      <p className="text-xs text-ink-muted">Qty: {item.quantity}</p>
+                      <p className="font-extrabold text-sm text-ink-primary mt-0.5">
                         £{item.totalPrice.toFixed(2)}
                       </p>
                     </div>
@@ -356,93 +379,121 @@ function CheckoutForm({
                 ))}
               </div>
 
-              <div className="mt-4 space-y-2 text-sm">
-                <div className="flex justify-between text-text-secondary">
+              {/* Price Calculation Breakdown */}
+              <div className="pt-4 border-t border-slate-100 space-y-2 text-sm">
+                <div className="flex justify-between text-ink-secondary">
                   <span>Subtotal</span>
-                  <span>£{subtotal.toFixed(2)}</span>
+                  <span className="font-bold text-ink-primary">£{subtotal.toFixed(2)}</span>
                 </div>
-                {shippingFee > 0 ? (
-                  <div className="flex justify-between text-text-secondary">
-                    <span>Shipping</span>
-                    <span>£{shippingFee.toFixed(2)}</span>
-                  </div>
-                ) : (
-                  <div className="flex justify-between text-success">
-                    <span>Shipping</span>
-                    <span>FREE</span>
-                  </div>
-                )}
+                <div className="flex justify-between text-ink-secondary">
+                  <span>Tracked UK Shipping</span>
+                  <span className="font-bold text-ink-primary">
+                    {shippingFee > 0 ? `£${shippingFee.toFixed(2)}` : <span className="text-emerald-600 font-extrabold uppercase text-xs">FREE</span>}
+                  </span>
+                </div>
                 {vatTotal > 0 ? (
-                  <div className="flex justify-between text-text-secondary">
+                  <div className="flex justify-between text-ink-secondary">
                     <span>VAT</span>
-                    <span>£{vatTotal.toFixed(2)}</span>
+                    <span className="font-bold text-ink-primary">£{vatTotal.toFixed(2)}</span>
                   </div>
                 ) : (
-                  <div className="flex justify-between text-text-muted">
+                  <div className="flex justify-between text-ink-muted text-xs">
                     <span>VAT</span>
-                    <span>Exempt (Prescription)</span>
+                    <span>Zero-rated (Prescription Supply)</span>
                   </div>
                 )}
                 {discountTotal > 0 && (
-                  <div className="flex justify-between text-success">
+                  <div className="flex justify-between text-emerald-600 font-bold">
                     <span>Discount</span>
                     <span>-£{discountTotal.toFixed(2)}</span>
                   </div>
                 )}
-              </div>
-
-              <div className="flex justify-between items-center mt-4 pt-4 border-t border-gray-100">
-                <span className="font-semibold text-text-primary">Total</span>
-                <span className="text-lg font-bold text-primary">£{total.toFixed(2)}</span>
+                <div className="pt-3 border-t border-slate-100 flex justify-between items-baseline">
+                  <span className="text-base font-extrabold text-ink-primary">Total to Pay</span>
+                  <span className="text-2xl font-extrabold text-ink-primary">
+                    £{total.toFixed(2)}
+                  </span>
+                </div>
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl shadow-card p-6 sm:p-8 mb-6">
-              <h2 className="text-lg font-semibold text-text-primary mb-4">Delivery Address</h2>
+            {/* Delivery Address Element */}
+            <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 shadow-sm">
+              <h2 className="text-lg font-extrabold text-ink-primary mb-6">
+                2. Delivery Address
+              </h2>
               <AddressElement options={{ mode: "shipping" }} />
             </div>
 
-            <div className="bg-white rounded-2xl shadow-card p-6 sm:p-8 mb-6">
-              <h2 className="text-lg font-semibold text-text-primary mb-4">Payment Details</h2>
-              <CardElement
-                options={{
-                  style: {
-                    base: {
-                      fontSize: "16px",
-                      color: "#1a1a1a",
-                      "::placeholder": { color: "#a0a0a0" },
-                      iconColor: "#1a5c3a",
+            {/* Payment Method Element */}
+            <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 shadow-sm">
+              <h2 className="text-lg font-extrabold text-ink-primary mb-6">
+                3. Card Payment
+              </h2>
+              <div className="p-4 rounded-2xl border border-slate-200 bg-surface-brand">
+                <CardElement
+                  options={{
+                    style: {
+                      base: {
+                        fontSize: "15px",
+                        color: "#0f172a",
+                        fontFamily: "Manrope, sans-serif",
+                        "::placeholder": { color: "#94a3b8" },
+                        iconColor: "#00a896",
+                      },
+                      invalid: { color: "#ef4444" },
                     },
-                    invalid: { color: "#ef4444" },
-                  },
-                }}
-              />
+                  }}
+                />
+              </div>
             </div>
 
-            <button
+            {/* Pay Button */}
+            <Button
               type="submit"
+              variant="primary"
+              size="lg"
               disabled={!stripe || !elements || processing}
-              className="btn-primary w-full text-lg py-4"
+              className="w-full py-4 text-base justify-center"
             >
               {processing ? (
                 <span className="flex items-center gap-2">
-                  <div className="w-5 h-5 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-                  Processing...
+                  <div className="size-5 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+                  <span>Processing Secure Payment...</span>
                 </span>
               ) : (
-                `Pay £${total.toFixed(2)}`
+                <span>Pay £{total.toFixed(2)} & Complete Order</span>
               )}
-            </button>
+            </Button>
 
-            <p className="text-xs text-text-muted text-center mt-4">
-              Your payment is processed securely by Stripe.
-              {firstItem?.isPrescriptionOnly && " Medicines are non-returnable once dispensed."}
+            <p className="text-xs text-ink-muted text-center">
+              Your payment is processed securely by Stripe.{" "}
+              {firstItem?.isPrescriptionOnly &&
+                "Medicines are non-returnable once dispatched under UK pharmacy regulations."}
             </p>
 
-            <TrustSignals className="mt-4 justify-center" />
+            <div className="pt-6 border-t border-slate-200 grid grid-cols-3 gap-4 text-center">
+              <div className="space-y-1">
+                <Truck className="size-5 text-accent-brand mx-auto" />
+                <p className="text-xs font-bold text-ink-primary">Tracked Delivery</p>
+                <p className="text-[10px] text-ink-muted">Plain Packaging</p>
+              </div>
+              <div className="space-y-1">
+                <ShieldCheck className="size-5 text-accent-brand mx-auto" />
+                <p className="text-xs font-bold text-ink-primary">GPhC Registered</p>
+                <p className="text-[10px] text-ink-muted">Cardiff #9013248</p>
+              </div>
+              <div className="space-y-1">
+                <Lock className="size-5 text-accent-brand mx-auto" />
+                <p className="text-xs font-bold text-ink-primary">256-bit SSL</p>
+                <p className="text-[10px] text-ink-muted">Stripe Verified</p>
+              </div>
+            </div>
           </form>
         </div>
-      </div>
-    </div>
+      </section>
+
+      <SafetyStrip />
+    </>
   );
 }

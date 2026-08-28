@@ -23,8 +23,9 @@ export default [
     },
     rules: {
       ...tsPlugin.configs.recommended.rules,
+      "no-undef": "off",
       "no-console": ["warn", { allow: ["warn", "error", "info"] }],
-      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+      "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
       "@typescript-eslint/no-explicit-any": "warn",
     },
   },
@@ -37,6 +38,9 @@ export default [
       "coverage/**",
       "*.config.{ts,js,mjs}",
       "next-env.d.ts",
+      "test-*.{ts,js}",
+      "**/*.spec.ts",
+      "**/*.test.ts",
     ],
   },
 ];

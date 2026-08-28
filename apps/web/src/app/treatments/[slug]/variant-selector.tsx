@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { apiFetch } from "@/lib/api-client";
 import Link from "next/link";
+import { Check, ArrowRight, ShieldCheck } from "lucide-react";
 
 interface Variant {
   id: string;
@@ -67,10 +68,10 @@ export function VariantSelector({ productSlugs, slug }: { productSlugs: string[]
   if (loading) {
     return (
       <div className="mb-8 animate-pulse">
-        <div className="h-6 bg-gray-200 rounded-lg w-48 mb-5" />
+        <div className="h-6 bg-slate-200 rounded-full w-48 mb-5" />
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-24 bg-gray-200 rounded-xl" />
+            <div key={i} className="h-28 bg-slate-200 rounded-2xl" />
           ))}
         </div>
       </div>
@@ -79,25 +80,39 @@ export function VariantSelector({ productSlugs, slug }: { productSlugs: string[]
 
   if (variants.length === 0) {
     return (
-      <div>
+      <div className="p-8 rounded-3xl bg-surface-light border border-slate-200 shadow-sm">
+        <h3 className="text-xl font-extrabold text-ink-primary mb-2">Ready to start?</h3>
+        <p className="text-sm text-ink-secondary mb-6">
+          Complete our confidential online medical questionnaire to get doctor-approved treatment.
+        </p>
         <Link
           href={`/treatments/${slug}/consult`}
-          className="btn-primary text-base px-8 py-3.5 mb-3 inline-flex"
+          className="inline-flex items-center gap-2 rounded-full bg-primary-brand px-8 py-3.5 text-base font-bold text-surface-brand shadow-md transition-all hover:bg-accent-brand hover:text-ink-primary"
         >
-          Start Free Online Consultation
+          <span>Start Consultation</span>
+          <ArrowRight className="size-4" />
         </Link>
-        <p className="text-sm text-text-muted">
-          Free, confidential, and no obligation. Reviewed by UK-registered doctors.
-        </p>
       </div>
     );
   }
 
   return (
-    <div className="mb-8">
-      <h2 className="font-display text-lg font-semibold text-text-primary mb-5">
-        Choose your option
-      </h2>
+    <div className="p-8 rounded-3xl bg-surface-light border border-slate-200 shadow-sm mb-12">
+      <div className="flex items-center justify-between gap-4 mb-6">
+        <div>
+          <span className="text-xs font-bold uppercase tracking-[0.22em] text-accent-brand">
+            Select Dosage / Pack Size
+          </span>
+          <h2 className="text-xl font-extrabold text-ink-primary mt-1">
+            Choose your preferred option
+          </h2>
+        </div>
+        <div className="hidden sm:flex items-center gap-1.5 text-xs font-bold text-ink-muted">
+          <ShieldCheck className="size-4 text-accent-brand" />
+          <span>GMC Doctor Reviewed</span>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {variants.map((variant) => {
           const isSelected = selectedVariantId === variant.id;
@@ -106,52 +121,49 @@ export function VariantSelector({ productSlugs, slug }: { productSlugs: string[]
           const displayPrice = isNaN(price) ? 0 : price;
           const compareAtPrice = variant.compareAtPrice ? parseFloat(variant.compareAtPrice) : null;
           const displayCompareAtPrice = compareAtPrice !== null && !isNaN(compareAtPrice) ? compareAtPrice : null;
+
           return (
             <button
               key={variant.id}
+              type="button"
               onClick={() => setSelectedVariantId(variant.id)}
-              className={`relative p-4 rounded-xl border-2 text-left transition-all ${
+              className={`relative p-5 rounded-2xl border-2 text-left transition-all cursor-pointer ${
                 isSelected
-                  ? "border-primary bg-primary/5 shadow-soft"
-                  : "border-gray-200 hover:border-gray-300 bg-white"
+                  ? "border-accent-brand bg-accent-brand/5 shadow-sm"
+                  : "border-slate-200 hover:border-slate-300 bg-surface-light"
               }`}
             >
               {isSelected && (
-                <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-primary flex items-center justify-center">
-                  <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                  </svg>
+                <div className="absolute top-3 right-3 size-5 rounded-full bg-accent-brand text-ink-primary flex items-center justify-center">
+                  <Check className="size-3 stroke-[3]" />
                 </div>
               )}
-              <p className="text-xs text-text-muted mb-1">{variant.productName}</p>
-              <p className="font-medium text-text-primary mb-1">{label || variant.sku}</p>
-              <p className="text-lg font-bold text-primary">£{displayPrice.toFixed(2)}</p>
-              {displayCompareAtPrice !== null && displayCompareAtPrice > displayPrice && (
-                <p className="text-sm text-text-muted line-through">£{displayCompareAtPrice.toFixed(2)}</p>
-              )}
+              <p className="text-xs font-semibold text-ink-muted mb-1 truncate">{variant.productName}</p>
+              <p className="font-extrabold text-ink-primary text-sm mb-2">{label || variant.sku}</p>
+              <div className="flex items-baseline gap-2">
+                <span className="text-lg font-extrabold text-ink-primary">£{displayPrice.toFixed(2)}</span>
+                {displayCompareAtPrice !== null && displayCompareAtPrice > displayPrice && (
+                  <span className="text-xs text-ink-muted line-through">£{displayCompareAtPrice.toFixed(2)}</span>
+                )}
+              </div>
             </button>
           );
         })}
       </div>
-      <div className="mt-6">
-        {variants.some((v) => v.isPrescriptionOnly) ? (
-          <Link
-            href={`/treatments/${slug}/consult?variantId=${selectedVariantId}`}
-            className="btn-primary text-base px-8 py-3.5 mb-3 inline-flex"
-          >
-            Start Free Consultation
-          </Link>
-        ) : (
-          <Link
-            href={`/checkout?variantId=${selectedVariantId}`}
-            className="btn-primary text-base px-8 py-3.5 mb-3 inline-flex"
-          >
-            Buy Now
-          </Link>
-        )}
-        <p className="text-sm text-text-muted">
-          Free, confidential, and no obligation. Reviewed by UK-registered doctors.
-        </p>
+
+      <div className="mt-8 pt-6 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <p className="text-xs text-ink-muted">
+            All consultations are assessed by a named GMC-registered UK doctor.
+          </p>
+        </div>
+        <Link
+          href={`/treatments/${slug}/consult?variantId=${selectedVariantId}`}
+          className="inline-flex items-center justify-center gap-2 rounded-full bg-primary-brand px-8 py-3.5 text-base font-bold text-surface-brand shadow-md transition-all hover:bg-accent-brand hover:text-ink-primary"
+        >
+          <span>Start Consultation</span>
+          <ArrowRight className="size-4" />
+        </Link>
       </div>
     </div>
   );

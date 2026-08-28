@@ -27,7 +27,9 @@ export default function ProductEditPage() {
           try {
             const meta = typeof prodData.metadata === "string" ? JSON.parse(prodData.metadata || "{}") : prodData.metadata;
             imgUrl = meta?.imageUrl || "";
-          } catch {}
+          } catch (_e) {
+            void _e;
+          }
         }
         setForm({
           name: prodData.name,

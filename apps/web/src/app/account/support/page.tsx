@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from "react";
 import { apiFetch } from "@/lib/api-client";
+import { Button } from "@excelrx/ui";
+import { HelpCircle, Plus, ArrowLeft, Send, AlertCircle, MessageSquare } from "lucide-react";
 
 interface Ticket {
   id: string;
@@ -27,24 +29,13 @@ interface TicketWithReplies extends Ticket {
 }
 
 const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
-  open: { label: "Open", color: "bg-success/10 text-success" },
-  in_progress: { label: "In Progress", color: "bg-primary/10 text-primary" },
-  resolved: { label: "Resolved", color: "bg-secondary/10 text-secondary-dark" },
-  closed: { label: "Closed", color: "bg-gray-100 text-gray-600" },
-};
-
-const PRIORITY_CONFIG: Record<string, { label: string; color: string }> = {
-  low: { label: "Low", color: "bg-gray-100 text-gray-600" },
-  medium: { label: "Medium", color: "bg-primary/10 text-primary" },
-  high: { label: "High", color: "bg-warning/10 text-warning" },
-  urgent: { label: "Urgent", color: "bg-error/10 text-error" },
+  open: { label: "Open", color: "bg-emerald-50 text-emerald-700 border border-emerald-200" },
+  in_progress: { label: "In Progress", color: "bg-accent-brand/10 text-accent-brand border border-accent-brand/20" },
+  resolved: { label: "Resolved", color: "bg-slate-100 text-ink-secondary border border-slate-200" },
+  closed: { label: "Closed", color: "bg-slate-100 text-ink-muted border border-slate-200" },
 };
 
 export default function SupportPage() {
-  return <SupportContent />;
-}
-
-function SupportContent() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -52,6 +43,7 @@ function SupportContent() {
   const [selectedTicket, setSelectedTicket] = useState<TicketWithReplies | null>(null);
   const [replyMessage, setReplyMessage] = useState("");
   const [newTicket, setNewTicket] = useState({ subject: "", message: "" });
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     loadTickets();
@@ -64,7 +56,7 @@ function SupportContent() {
       const data = await apiFetch<Ticket[]>("/support-tickets");
       setTickets(data || []);
     } catch (err: unknown) {
-      setError((err as Error).message || "Failed to load tickets");
+      setError((err as Error).message || "Failed to load support tickets");
     } finally {
       setLoading(false);
     }
@@ -73,6 +65,7 @@ function SupportContent() {
   const handleCreateTicket = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    setSubmitting(true);
     try {
       await apiFetch("/support-tickets", {
         method: "POST",
@@ -82,7 +75,9 @@ function SupportContent() {
       setShowForm(false);
       loadTickets();
     } catch (err: unknown) {
-      setError((err as Error).message || "Failed to create ticket");
+      setError((err as Error).message || "Failed to create support enquiry");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -91,7 +86,7 @@ function SupportContent() {
       const data = await apiFetch<TicketWithReplies>(`/support-tickets/${ticketId}`);
       setSelectedTicket({ ...data, replies: data.replies || [] });
     } catch (err: unknown) {
-      setError((err as Error).message || "Failed to load ticket");
+      setError((err as Error).message || "Failed to load ticket conversation");
     }
   };
 
@@ -99,6 +94,7 @@ function SupportContent() {
     e.preventDefault();
     if (!selectedTicket || !replyMessage.trim()) return;
     setError("");
+    setSubmitting(true);
     try {
       await apiFetch(`/support-tickets/${selectedTicket.id}/replies`, {
         method: "POST",
@@ -107,16 +103,18 @@ function SupportContent() {
       setReplyMessage("");
       loadTicketDetail(selectedTicket.id);
     } catch (err: unknown) {
-      setError((err as Error).message || "Failed to send reply");
+      setError((err as Error).message || "Failed to send message reply");
+    } finally {
+      setSubmitting(false);
     }
   };
 
   if (loading) {
     return (
-      <div className="min-h-[80vh] flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin mx-auto mb-4" />
-          <p className="text-text-secondary">Loading support tickets...</p>
+      <div className="min-h-[50vh] flex items-center justify-center">
+        <div className="text-center space-y-3">
+          <div className="size-10 rounded-full border-4 border-accent-brand/20 border-t-accent-brand animate-spin mx-auto" />
+          <p className="text-sm font-semibold text-ink-muted">Loading support enquiries...</p>
         </div>
       </div>
     );
@@ -124,76 +122,79 @@ function SupportContent() {
 
   if (selectedTicket) {
     const statusConfig = STATUS_CONFIG[selectedTicket.status] ?? STATUS_CONFIG.open!;
-    const priorityConfig = PRIORITY_CONFIG[selectedTicket.priority] ?? PRIORITY_CONFIG.medium!;
     return (
-      <div className="py-6 lg:py-8 space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <button onClick={() => setSelectedTicket(null)} className="text-sm text-primary hover:underline mb-2 block">← Back to Tickets</button>
-            <h1 className="font-display text-2xl font-bold text-text-primary">{selectedTicket.subject}</h1>
-            <div className="flex items-center gap-2 mt-2">
-              <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${statusConfig.color}`}>
-                {statusConfig.label}
-              </span>
-              <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${priorityConfig.color}`}>
-                {priorityConfig.label}
-              </span>
-            </div>
+      <div className="space-y-6">
+        <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 shadow-sm">
+          <button
+            type="button"
+            onClick={() => setSelectedTicket(null)}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-accent-brand hover:underline mb-4 cursor-pointer"
+          >
+            <ArrowLeft className="size-3.5" />
+            <span>Back to All Enquiries</span>
+          </button>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-ink-primary">
+              {selectedTicket.subject}
+            </h1>
+            <span className={`text-xs font-bold px-3 py-1 rounded-full uppercase ${statusConfig.color}`}>
+              {statusConfig.label}
+            </span>
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl shadow-card p-5">
-          <div className="flex items-center gap-2 mb-3">
-            <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
-              <span className="text-xs font-bold text-primary">You</span>
-            </div>
-            <div>
-              <p className="text-sm font-medium text-text-primary">You</p>
-              <p className="text-xs text-text-muted">
-                {new Date(selectedTicket.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
-              </p>
-            </div>
+        {/* Initial message */}
+        <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 shadow-sm space-y-2">
+          <div className="flex items-center justify-between text-xs text-ink-muted">
+            <span className="font-bold text-ink-primary">You (Original Message)</span>
+            <span>{new Date(selectedTicket.createdAt).toLocaleDateString("en-GB")}</span>
           </div>
-          <p className="text-text-secondary whitespace-pre-wrap">{selectedTicket.message}</p>
+          <p className="text-sm text-ink-secondary whitespace-pre-wrap leading-relaxed">
+            {selectedTicket.message}
+          </p>
         </div>
 
-        {selectedTicket.replies && selectedTicket.replies.length > 0 && (
-          <div className="space-y-3">
-            {selectedTicket.replies.map((reply) => (
-              <div key={reply.id} className={`bg-white rounded-2xl shadow-card p-5 ${reply.isAdmin ? "border-l-4 border-primary" : ""}`}>
-                <div className="flex items-center gap-2 mb-3">
-                  <div className={`w-8 h-8 rounded-full flex items-center justify-center ${reply.isAdmin ? "bg-primary/10" : "bg-secondary/10"}`}>
-                    <span className={`text-xs font-bold ${reply.isAdmin ? "text-primary" : "text-secondary-dark"}`}>
-                      {reply.isAdmin ? "AD" : "You"}
-                    </span>
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium text-text-primary">
-                      {reply.isAdmin ? "Support Team" : "You"}
-                    </p>
-                    <p className="text-xs text-text-muted">
-                      {new Date(reply.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
-                    </p>
-                  </div>
-                </div>
-                <p className="text-text-secondary whitespace-pre-wrap">{reply.message}</p>
-              </div>
-            ))}
+        {/* Replies */}
+        {selectedTicket.replies?.map((r) => (
+          <div
+            key={r.id}
+            className={`rounded-3xl border p-6 shadow-sm space-y-2 ${
+              r.isAdmin
+                ? "border-accent-brand/30 bg-accent-brand/5"
+                : "border-slate-200 bg-surface-light"
+            }`}
+          >
+            <div className="flex items-center justify-between text-xs text-ink-muted">
+              <span className={`font-bold ${r.isAdmin ? "text-accent-brand" : "text-ink-primary"}`}>
+                {r.isAdmin ? "Excel Rx Clinical Support Team" : "You"}
+              </span>
+              <span>{new Date(r.createdAt).toLocaleDateString("en-GB")}</span>
+            </div>
+            <p className="text-sm text-ink-secondary whitespace-pre-wrap leading-relaxed">
+              {r.message}
+            </p>
           </div>
-        )}
+        ))}
 
         {selectedTicket.status !== "closed" && (
-          <form onSubmit={handleReply} className="bg-white rounded-2xl shadow-card p-5">
-            <label className="block text-sm font-medium text-text-secondary mb-2">Add Reply</label>
+          <form onSubmit={handleReply} className="rounded-3xl border border-slate-200 bg-surface-light p-6 shadow-sm space-y-4">
+            <label className="block text-xs font-extrabold text-ink-primary uppercase tracking-wider">
+              Send a Reply
+            </label>
             <textarea
+              rows={3}
               value={replyMessage}
               onChange={(e) => setReplyMessage(e.target.value)}
-              className="w-full px-3 py-2 border rounded-lg text-sm"
-              rows={3}
-              placeholder="Type your reply..."
+              placeholder="Type your clinical question or message..."
               required
+              className="w-full rounded-2xl border border-slate-200 bg-surface-brand p-4 text-sm text-ink-primary focus:border-accent-brand focus:outline-none"
             />
-            <button type="submit" className="btn-primary mt-3">Send Reply</button>
+            <div className="flex justify-end">
+              <Button type="submit" variant="primary" size="md" disabled={submitting}>
+                <Send className="size-4 mr-1.5" />
+                <span>{submitting ? "Sending..." : "Send Reply"}</span>
+              </Button>
+            </div>
           </form>
         )}
       </div>
@@ -201,92 +202,126 @@ function SupportContent() {
   }
 
   return (
-    <div className="py-6 lg:py-8">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="font-display text-2xl font-bold text-text-primary">Support Tickets</h1>
-        {!showForm && (
-          <button onClick={() => setShowForm(true)} className="btn-primary">
-            New Ticket
-          </button>
-        )}
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="rounded-3xl border border-slate-200 bg-surface-light p-8 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <span className="text-xs font-bold uppercase tracking-[0.22em] text-accent-brand">
+              Clinical Support
+            </span>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-ink-primary mt-1">
+              Patient Enquiries
+            </h1>
+            <p className="text-sm text-ink-secondary mt-1">
+              Direct communication channel with our pharmacy and clinical prescribing team.
+            </p>
+          </div>
+          {!showForm && (
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              onClick={() => setShowForm(true)}
+              className="self-start sm:self-auto"
+            >
+              <Plus className="size-4 mr-1.5" />
+              <span>New Enquiry</span>
+            </Button>
+          )}
+        </div>
       </div>
 
       {error && (
-        <div className="p-3 bg-error/10 border border-error/20 rounded-xl text-sm text-error mb-4">{error}</div>
+        <div className="p-4 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-700 font-semibold flex items-center gap-2">
+          <AlertCircle className="size-4 shrink-0" />
+          <span>{error}</span>
+        </div>
       )}
 
       {showForm && (
-        <form onSubmit={handleCreateTicket} className="bg-white rounded-2xl shadow-card p-5 mb-6 space-y-4">
+        <form onSubmit={handleCreateTicket} className="rounded-3xl border border-slate-200 bg-surface-light p-8 sm:p-10 shadow-sm space-y-5">
+          <h2 className="text-lg font-extrabold text-ink-primary pb-4 border-b border-slate-100">
+            Submit New Patient Enquiry
+          </h2>
+
           <div>
-            <label className="block text-sm font-medium text-text-secondary mb-1">Subject *</label>
+            <label className="block text-xs font-extrabold text-ink-primary mb-1.5 uppercase tracking-wider">
+              Subject <span className="text-red-500">*</span>
+            </label>
             <input
               type="text"
+              required
               value={newTicket.subject}
-              onChange={(e) => setNewTicket({ ...newTicket, subject: e.target.value })}
-              className="w-full px-3 py-2 border rounded-lg text-sm"
-              placeholder="Brief description of your issue"
-              required
+              onChange={(e) => setNewTicket((p) => ({ ...p, subject: e.target.value }))}
+              placeholder="e.g. Question about my prescription dosage"
+              className="w-full rounded-2xl border border-slate-200 bg-surface-brand px-4 py-3 text-sm text-ink-primary focus:border-accent-brand focus:outline-none"
             />
           </div>
+
           <div>
-            <label className="block text-sm font-medium text-text-secondary mb-1">Message *</label>
+            <label className="block text-xs font-extrabold text-ink-primary mb-1.5 uppercase tracking-wider">
+              Message <span className="text-red-500">*</span>
+            </label>
             <textarea
-              value={newTicket.message}
-              onChange={(e) => setNewTicket({ ...newTicket, message: e.target.value })}
-              className="w-full px-3 py-2 border rounded-lg text-sm"
               rows={5}
-              placeholder="Describe your issue in detail..."
               required
+              value={newTicket.message}
+              onChange={(e) => setNewTicket((p) => ({ ...p, message: e.target.value }))}
+              placeholder="Provide full details so our pharmacists can assist you..."
+              className="w-full rounded-2xl border border-slate-200 bg-surface-brand p-4 text-sm text-ink-primary focus:border-accent-brand focus:outline-none"
             />
           </div>
-          <div className="flex gap-3">
-            <button type="submit" className="btn-primary">Submit Ticket</button>
-            <button type="button" onClick={() => setShowForm(false)} className="btn-secondary">Cancel</button>
+
+          <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
+            <Button type="button" variant="outline" size="md" onClick={() => setShowForm(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" size="md" disabled={submitting}>
+              {submitting ? "Submitting..." : "Submit Enquiry"}
+            </Button>
           </div>
         </form>
       )}
 
       {tickets.length === 0 ? (
-        <div className="bg-white rounded-2xl shadow-card p-12 text-center">
-          <div className="w-16 h-16 rounded-full bg-primary/5 flex items-center justify-center mx-auto mb-4">
-            <svg className="w-8 h-8 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z" />
-            </svg>
-          </div>
-          <h2 className="font-display text-lg font-bold text-text-primary mb-2">No support tickets</h2>
-          <p className="text-text-secondary mb-6">Need help? Create a ticket and our team will assist you.</p>
-          <button onClick={() => setShowForm(true)} className="btn-primary inline-flex">
-            Create a Ticket
-          </button>
+        <div className="rounded-3xl border border-slate-200 bg-surface-light p-12 text-center space-y-4 shadow-sm">
+          <MessageSquare className="size-12 text-ink-muted mx-auto opacity-40" />
+          <h2 className="text-xl font-extrabold text-ink-primary">No enquiries on record</h2>
+          <p className="text-sm text-ink-secondary max-w-md mx-auto">
+            Need help with a consultation, order, or medicine? Send our clinical team a secure message.
+          </p>
+          <Button type="button" variant="primary" size="md" onClick={() => setShowForm(true)}>
+            <Plus className="size-4 mr-1.5" />
+            <span>Create Enquiry</span>
+          </Button>
         </div>
       ) : (
-        <div className="space-y-3">
-          {tickets.map((ticket) => {
-            const statusConfig = STATUS_CONFIG[ticket.status] ?? STATUS_CONFIG.open!;
-            const priorityConfig = PRIORITY_CONFIG[ticket.priority] ?? PRIORITY_CONFIG.medium!;
+        <div className="space-y-4">
+          {tickets.map((t) => {
+            const statusConfig = STATUS_CONFIG[t.status] ?? STATUS_CONFIG.open!;
             return (
               <div
-                key={ticket.id}
-                onClick={() => loadTicketDetail(ticket.id)}
-                className="bg-white rounded-2xl shadow-card p-5 hover:shadow-card-hover transition-shadow cursor-pointer"
+                key={t.id}
+                onClick={() => loadTicketDetail(t.id)}
+                className="rounded-3xl border border-slate-200 bg-surface-light p-6 shadow-sm hover:border-accent-brand hover:shadow-md transition-all cursor-pointer flex items-center justify-between gap-4"
               >
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-2 flex-wrap">
-                      <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${statusConfig.color}`}>
-                        {statusConfig.label}
-                      </span>
-                      <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${priorityConfig.color}`}>
-                        {priorityConfig.label}
-                      </span>
-                    </div>
-                    <h3 className="font-medium text-text-primary truncate">{ticket.subject}</h3>
-                    <p className="text-sm text-text-secondary mt-1 line-clamp-2">{ticket.message}</p>
-                    <p className="text-xs text-text-muted mt-2">
-                      {new Date(ticket.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
-                    </p>
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-3">
+                    <h3 className="text-sm font-extrabold text-ink-primary truncate">{t.subject}</h3>
+                    <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase ${statusConfig.color}`}>
+                      {statusConfig.label}
+                    </span>
                   </div>
+                  <p className="text-xs text-ink-secondary line-clamp-1">{t.message}</p>
+                  <p className="text-[11px] text-ink-muted">
+                    {new Date(t.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                  </p>
                 </div>
+
+                <Button type="button" variant="outline" size="sm" className="shrink-0">
+                  View Conversation
+                </Button>
               </div>
             );
           })}

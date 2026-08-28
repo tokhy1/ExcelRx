@@ -85,7 +85,9 @@ export default function OrderDetailPage() {
             setAdminNotes(meta.adminNotes || "");
             setTrackingNumber(meta.trackingNumber || "");
             setTrackingUrl(meta.trackingUrl || "");
-          } catch (e) {}
+          } catch (_e) {
+            void _e;
+          }
         }
       })
       .catch((err: unknown) => setMessage({ text: (err as Error).message || "Failed to load order", type: "error" }))

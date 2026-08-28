@@ -5,6 +5,17 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
 import { AuthGuard } from "@/components/auth-guard";
+import {
+  Breadcrumb,
+  BreadcrumbList,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+  Button,
+  SafetyStrip,
+} from "@excelrx/ui";
+import { ArrowRight, ShieldCheck, UserCheck, AlertCircle } from "lucide-react";
 
 interface Question {
   id: string;
@@ -22,17 +33,26 @@ interface Template {
 }
 
 const QUESTION_TYPE_LABELS: Record<string, string> = {
-  single_choice: "Select one",
+  single_choice: "Select one option",
   multiple_choice: "Select all that apply",
-  text: "Your answer",
-  boolean: "Yes / No",
+  text: "Enter your response",
+  boolean: "Select Yes or No",
   number_range: "Enter a number",
 };
 
 export default function TreatmentConsultPage() {
   return (
     <AuthGuard>
-      <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center">Loading…</div>}>
+      <Suspense
+        fallback={
+          <div className="min-h-[70vh] flex items-center justify-center bg-surface-brand">
+            <div className="text-center space-y-3">
+              <div className="size-10 rounded-full border-4 border-accent-brand/20 border-t-accent-brand animate-spin mx-auto" />
+              <p className="text-sm font-semibold text-ink-muted">Loading consultation questionnaire...</p>
+            </div>
+          </div>
+        }
+      >
         <TreatmentConsultContent />
       </Suspense>
     </AuthGuard>
@@ -43,8 +63,6 @@ function TreatmentConsultContent() {
   const params = useParams<{ slug: string }>();
   const slug = params.slug;
   const searchParams = useSearchParams();
-  // The variant the patient selected on the treatment page. Carried through to
-  // the consultation so payment uses the actual selection, not a default.
   const selectedVariantId = searchParams?.get("variantId") || "";
   const router = useRouter();
 
@@ -58,7 +76,6 @@ function TreatmentConsultContent() {
 
   useEffect(() => {
     if (slug) load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
   const load = async () => {
@@ -68,12 +85,12 @@ function TreatmentConsultContent() {
       const treatment = await apiFetch<{ id: string; name: string }>(`/catalog/treatments/${slug}`);
       setTreatmentName(treatment.name || "");
       const data = await apiFetch<{ template: Template | null; questions: Question[] }>(
-        `/questionnaire/${slug}`,
+        `/questionnaire/${slug}`
       );
       setTemplate(data.template);
       setQuestions(data.questions || []);
     } catch (err: unknown) {
-      setError((err as Error).message || "Failed to load consultation");
+      setError((err as Error).message || "Failed to load consultation questionnaire");
     } finally {
       setLoading(false);
     }
@@ -103,7 +120,7 @@ function TreatmentConsultContent() {
         v === "" ||
         (Array.isArray(v) && v.length === 0);
       if (empty) {
-        setError("Please answer all required questions before submitting.");
+        setError("Please answer all required clinical questions before submitting.");
         return;
       }
     }
@@ -135,155 +152,234 @@ function TreatmentConsultContent() {
 
   if (loading) {
     return (
-      <div className="min-h-[80vh] flex items-center justify-center bg-surface-warm">
-        <div className="text-center">
-          <div className="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin mx-auto mb-4" />
-          <p className="text-text-secondary">Loading consultation…</p>
+      <div className="min-h-[70vh] flex items-center justify-center bg-surface-brand">
+        <div className="text-center space-y-3">
+          <div className="size-10 rounded-full border-4 border-accent-brand/20 border-t-accent-brand animate-spin mx-auto" />
+          <p className="text-sm font-semibold text-ink-muted">Loading questionnaire...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="bg-surface-warm min-h-screen">
-      <div className="container-page py-8 sm:py-12">
-        <nav className="flex items-center gap-2 text-sm text-text-secondary mb-8">
-          <Link href="/treatments" className="hover:text-primary transition-colors">Treatments</Link>
-          <svg className="w-4 h-4 text-text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
-          <Link href={`/treatments/${slug}`} className="hover:text-primary transition-colors">{treatmentName || "Treatment"}</Link>
-          <svg className="w-4 h-4 text-text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
-          <span className="text-text-primary font-medium">Consultation</span>
-        </nav>
+    <>
+      <section className="bg-surface-brand pt-36 pb-12 sm:pt-40 sm:pb-16">
+        <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
+          <Breadcrumb className="mb-6">
+            <BreadcrumbList>
+              <BreadcrumbItem>
+                <BreadcrumbLink href="/">Home</BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                <BreadcrumbLink href="/treatments">Treatments</BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                <BreadcrumbLink href={`/treatments/${slug}`}>{treatmentName || "Treatment"}</BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                <BreadcrumbPage>Consultation</BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
 
-        <div className="max-w-2xl mx-auto">
-          <h1 className="font-display text-display-sm font-bold text-text-primary mb-2">
-            Start your consultation
+          <span className="text-xs font-bold uppercase tracking-[0.22em] text-accent-brand">
+            Confidential Clinical Assessment
+          </span>
+          <h1 className="text-3xl font-extrabold text-ink-primary sm:text-4xl mt-2">
+            {treatmentName ? `${treatmentName} Consultation` : "Medical Consultation"}
           </h1>
-          <p className="text-text-secondary mb-8">
-            Answer a few health questions about your condition. It&apos;s free, confidential, and reviewed by a UK-registered doctor — usually within hours.
+          <p className="mt-3 text-sm text-ink-secondary leading-relaxed">
+            Please answer every question truthfully. Every response is assessed by a GMC-registered UK doctor to ensure treatment is safe for your health profile.
           </p>
+        </div>
+      </section>
 
+      <section className="bg-surface-brand pb-20 sm:pb-28">
+        <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
           {error && (
-            <div className="p-3 bg-error/10 border border-error/20 rounded-xl text-sm text-error mb-6">{error}</div>
+            <div className="mb-8 flex items-center gap-3 p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-sm font-semibold">
+              <AlertCircle className="size-5 shrink-0" />
+              <span>{error}</span>
+            </div>
           )}
 
           {!template ? (
-            <div className="bg-white rounded-2xl shadow-card p-10 text-center">
-              <h2 className="font-display text-lg font-bold text-text-primary mb-2">No questionnaire available</h2>
-              <p className="text-text-secondary mb-6">
-                This treatment doesn&apos;t have a consultation questionnaire set up yet. Please check back soon or browse other treatments.
+            <div className="rounded-3xl border border-slate-200 bg-surface-light p-10 text-center shadow-sm">
+              <h2 className="text-xl font-extrabold text-ink-primary mb-2">No active questionnaire found</h2>
+              <p className="text-sm text-ink-secondary mb-6">
+                A consultation form for this category is currently being updated by our medical team. Please check back soon or browse our other clinical categories.
               </p>
-              <Link href={`/treatments/${slug}`} className="btn-primary inline-flex">Back to treatment</Link>
+              <Link
+                href={`/treatments/${slug}`}
+                className="inline-flex items-center gap-2 rounded-full bg-primary-brand px-7 py-3 text-sm font-bold text-surface-brand hover:bg-accent-brand hover:text-ink-primary transition-all"
+              >
+                Back to Treatment Details
+              </Link>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-6">
-              <div className="bg-white rounded-2xl shadow-card p-6 sm:p-8">
-                <h2 className="font-display text-lg font-semibold text-text-primary mb-1">{template.title}</h2>
-                <p className="text-xs text-text-muted mb-6">Version {template.version}</p>
-
-                {questions.map((q) => (
-                  <div key={q.id} className="mb-6 pb-6 border-b border-gray-100 last:border-0 last:mb-0 last:pb-0">
-                    <label className="block font-medium text-text-primary mb-3">
-                      {q.questionText}
-                      {q.isRequired && <span className="text-error ml-1">*</span>}
-                    </label>
-
-                    {q.type === "single_choice" && (
-                      <div className="space-y-2">
-                        {(q.options || []).map((opt) => (
-                          <label key={opt.value} className="flex items-center gap-3 p-3 rounded-xl border border-gray-200 hover:border-primary/40 cursor-pointer">
-                            <input
-                              type="radio"
-                              name={q.id}
-                              value={opt.value}
-                              checked={answers[q.id] === opt.value}
-                              onChange={() => setAnswer(q.id, opt.value)}
-                              className="accent-primary"
-                            />
-                            <span className="text-sm text-text-secondary">{opt.label}</span>
-                          </label>
-                        ))}
-                      </div>
-                    )}
-
-                    {q.type === "multiple_choice" && (
-                      <div className="space-y-2">
-                        {(q.options || []).map((opt) => {
-                          const selected = (answers[q.id] as string[] | undefined)?.includes(opt.value) || false;
-                          return (
-                            <label key={opt.value} className="flex items-center gap-3 p-3 rounded-xl border border-gray-200 hover:border-primary/40 cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={selected}
-                                onChange={() => toggleMulti(q.id, opt.value)}
-                                className="accent-primary"
-                              />
-                              <span className="text-sm text-text-secondary">{opt.label}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {q.type === "boolean" && (
-                      <div className="space-y-2">
-                        {[
-                          { label: "Yes", value: "true" },
-                          { label: "No", value: "false" },
-                        ].map((opt) => (
-                          <label key={opt.value} className="flex items-center gap-3 p-3 rounded-xl border border-gray-200 hover:border-primary/40 cursor-pointer">
-                            <input
-                              type="radio"
-                              name={q.id}
-                              value={opt.value}
-                              checked={answers[q.id] === opt.value}
-                              onChange={() => setAnswer(q.id, opt.value)}
-                              className="accent-primary"
-                            />
-                            <span className="text-sm text-text-secondary">{opt.label}</span>
-                          </label>
-                        ))}
-                      </div>
-                    )}
-
-                    {q.type === "text" && (
-                      <textarea
-                        value={(answers[q.id] as string) || ""}
-                        onChange={(e) => setAnswer(q.id, e.target.value)}
-                        rows={3}
-                        className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm focus:outline-none focus:border-primary"
-                        placeholder={QUESTION_TYPE_LABELS[q.type]}
-                      />
-                    )}
-
-                    {q.type === "number_range" && (
-                      <input
-                        type="number"
-                        value={(answers[q.id] as string) || ""}
-                        onChange={(e) => setAnswer(q.id, e.target.value)}
-                        className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm focus:outline-none focus:border-primary"
-                        placeholder={QUESTION_TYPE_LABELS[q.type]}
-                      />
-                    )}
+            <form onSubmit={handleSubmit} className="space-y-8">
+              <div className="rounded-3xl border border-slate-200 bg-surface-light p-8 sm:p-10 shadow-sm">
+                <div className="flex items-center justify-between pb-6 border-b border-slate-100 mb-8">
+                  <div>
+                    <h2 className="text-lg font-extrabold text-ink-primary">{template.title}</h2>
+                    <p className="text-xs text-ink-muted mt-0.5">Clinical Protocol Version {template.version}</p>
                   </div>
-                ))}
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-accent-brand bg-accent-brand/10 px-3 py-1 rounded-full">
+                    <ShieldCheck className="size-4" />
+                    <span>GMC Compliant</span>
+                  </div>
+                </div>
+
+                <div className="space-y-8">
+                  {questions.map((q, idx) => (
+                    <div key={q.id} className="space-y-3 pb-6 border-b border-slate-100 last:border-0 last:pb-0">
+                      <label className="block text-sm font-extrabold text-ink-primary leading-snug">
+                        <span className="text-accent-brand mr-2 font-mono font-bold">{idx + 1}.</span>
+                        {q.questionText}
+                        {q.isRequired && <span className="text-red-500 ml-1 font-bold">*</span>}
+                      </label>
+
+                      {/* Single Choice */}
+                      {q.type === "single_choice" && (
+                        <div className="space-y-2.5 pt-1">
+                          {(q.options || []).map((opt) => {
+                            const isChecked = answers[q.id] === opt.value;
+                            return (
+                              <label
+                                key={opt.value}
+                                className={`flex items-center gap-3.5 p-4 rounded-2xl border-2 transition-all cursor-pointer ${
+                                  isChecked
+                                    ? "border-accent-brand bg-accent-brand/5 shadow-xs"
+                                    : "border-slate-200 hover:border-slate-300 bg-surface-brand"
+                                }`}
+                              >
+                                <input
+                                  type="radio"
+                                  name={q.id}
+                                  value={opt.value}
+                                  checked={isChecked}
+                                  onChange={() => setAnswer(q.id, opt.value)}
+                                  className="size-4 text-accent-brand accent-accent-brand focus:ring-accent-brand"
+                                />
+                                <span className="text-sm font-semibold text-ink-primary">{opt.label}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* Multiple Choice */}
+                      {q.type === "multiple_choice" && (
+                        <div className="space-y-2.5 pt-1">
+                          {(q.options || []).map((opt) => {
+                            const selected = (answers[q.id] as string[] | undefined)?.includes(opt.value) || false;
+                            return (
+                              <label
+                                key={opt.value}
+                                className={`flex items-center gap-3.5 p-4 rounded-2xl border-2 transition-all cursor-pointer ${
+                                  selected
+                                    ? "border-accent-brand bg-accent-brand/5 shadow-xs"
+                                    : "border-slate-200 hover:border-slate-300 bg-surface-brand"
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={selected}
+                                  onChange={() => toggleMulti(q.id, opt.value)}
+                                  className="size-4 rounded text-accent-brand accent-accent-brand focus:ring-accent-brand"
+                                />
+                                <span className="text-sm font-semibold text-ink-primary">{opt.label}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* Boolean */}
+                      {q.type === "boolean" && (
+                        <div className="grid grid-cols-2 gap-3 pt-1">
+                          {[
+                            { label: "Yes", value: "true" },
+                            { label: "No", value: "false" },
+                          ].map((opt) => {
+                            const isChecked = answers[q.id] === opt.value;
+                            return (
+                              <label
+                                key={opt.value}
+                                className={`flex items-center justify-center gap-3 p-4 rounded-2xl border-2 transition-all cursor-pointer text-center ${
+                                  isChecked
+                                    ? "border-accent-brand bg-accent-brand/5 font-bold"
+                                    : "border-slate-200 hover:border-slate-300 bg-surface-brand font-semibold"
+                                }`}
+                              >
+                                <input
+                                  type="radio"
+                                  name={q.id}
+                                  value={opt.value}
+                                  checked={isChecked}
+                                  onChange={() => setAnswer(q.id, opt.value)}
+                                  className="size-4 text-accent-brand accent-accent-brand"
+                                />
+                                <span className="text-sm text-ink-primary">{opt.label}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* Text */}
+                      {q.type === "text" && (
+                        <textarea
+                          value={(answers[q.id] as string) || ""}
+                          onChange={(e) => setAnswer(q.id, e.target.value)}
+                          rows={3}
+                          className="w-full rounded-2xl border border-slate-200 bg-surface-brand px-4 py-3 text-sm text-ink-primary focus:border-accent-brand focus:outline-none focus:ring-2 focus:ring-accent-brand/20 transition-all"
+                          placeholder="Please provide specific clinical details here..."
+                        />
+                      )}
+
+                      {/* Number Range */}
+                      {q.type === "number_range" && (
+                        <input
+                          type="number"
+                          value={(answers[q.id] as string) || ""}
+                          onChange={(e) => setAnswer(q.id, e.target.value)}
+                          className="w-full rounded-2xl border border-slate-200 bg-surface-brand px-4 py-3 text-sm text-ink-primary focus:border-accent-brand focus:outline-none focus:ring-2 focus:ring-accent-brand/20 transition-all"
+                          placeholder="Enter a number..."
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="btn-primary text-base px-8 py-3.5 inline-flex disabled:opacity-60"
-              >
-                {submitting ? "Submitting…" : "Submit consultation"}
-              </button>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <Link
+                  href={`/treatments/${slug}`}
+                  className="text-sm font-semibold text-ink-muted hover:text-ink-primary transition-colors text-center sm:text-left"
+                >
+                  &larr; Return to treatment overview
+                </Link>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  disabled={submitting}
+                  className="w-full sm:w-auto"
+                >
+                  <span>{submitting ? "Submitting Assessment..." : "Submit Consultation to Doctor"}</span>
+                  <ArrowRight className="size-4 ml-1" />
+                </Button>
+              </div>
             </form>
           )}
-
-          <div className="mt-6 text-center">
-            <Link href="/account" className="text-sm text-text-secondary hover:text-primary">← Back to My Account</Link>
-          </div>
         </div>
-      </div>
-    </div>
+      </section>
+
+      <SafetyStrip />
+    </>
   );
 }

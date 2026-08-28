@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
-import { formatDate } from "@/lib/format";
 import { useAuth } from "@/lib/auth-store";
 import { Pagination } from "@/components/pagination";
 import { useDebounce } from "@/hooks/use-debounce";

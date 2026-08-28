@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from "react";
 import { apiFetch } from "@/lib/api-client";
+import { Button } from "@excelrx/ui";
+import { MapPin, Plus, Edit2, Trash2, CheckCircle2, AlertCircle, Home } from "lucide-react";
 
 interface Address {
   id: string;
@@ -18,10 +20,6 @@ interface Address {
 }
 
 export default function AddressesPage() {
-  return <AddressesContent />;
-}
-
-function AddressesContent() {
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -113,201 +111,260 @@ function AddressesContent() {
     }
   };
 
-  const handleCancel = () => {
-    setShowForm(false);
-    setEditingId(null);
-    setFormData({
-      type: "shipping",
-      addressLine1: "",
-      addressLine2: "",
-      city: "",
-      county: "",
-      postcode: "",
-      country: "UK",
-      isDefault: false,
-    });
+  const handleSetDefault = async (id: string) => {
+    try {
+      await apiFetch(`/auth/me/addresses/${id}/default`, { method: "PATCH" });
+      loadAddresses();
+    } catch (err: unknown) {
+      setError((err as Error).message || "Failed to set default address");
+    }
   };
 
   if (loading) {
     return (
-      <div className="min-h-[80vh] flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin mx-auto mb-4" />
-          <p className="text-text-secondary">Loading addresses...</p>
+      <div className="min-h-[50vh] flex items-center justify-center">
+        <div className="text-center space-y-3">
+          <div className="size-10 rounded-full border-4 border-accent-brand/20 border-t-accent-brand animate-spin mx-auto" />
+          <p className="text-sm font-semibold text-ink-muted">Loading delivery addresses...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="py-6 lg:py-8">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="font-display text-2xl font-bold text-text-primary">My Addresses</h1>
-        {!showForm && (
-          <button onClick={() => setShowForm(true)} className="btn-primary">
-            Add New Address
-          </button>
-        )}
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="rounded-3xl border border-slate-200 bg-surface-light p-8 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <span className="text-xs font-bold uppercase tracking-[0.22em] text-accent-brand">
+              Delivery Locations
+            </span>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-ink-primary mt-1">
+              Saved Addresses
+            </h1>
+            <p className="text-sm text-ink-secondary mt-1">
+              Manage your residential delivery addresses for discreet courier dispatch.
+            </p>
+          </div>
+          {!showForm && (
+            <Button
+              type="button"
+              variant="primary"
+              size="md"
+              onClick={() => {
+                setEditingId(null);
+                setShowForm(true);
+              }}
+              className="self-start sm:self-auto"
+            >
+              <Plus className="size-4 mr-1.5" />
+              <span>Add New Address</span>
+            </Button>
+          )}
+        </div>
       </div>
 
       {error && (
-        <div className="p-3 bg-error/10 border border-error/20 rounded-xl text-sm text-error mb-4">{error}</div>
-      )}
-
-      {showForm && (
-        <div className="bg-white rounded-2xl shadow-card p-5 mb-6">
-          <h2 className="font-semibold text-text-primary mb-4">{editingId ? "Edit Address" : "Add New Address"}</h2>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-text-secondary mb-1">Type *</label>
-                <select
-                  value={formData.type}
-                  onChange={(e) => setFormData({ ...formData, type: e.target.value })}
-                  className="w-full px-3 py-2 border rounded-lg text-sm"
-                  required
-                >
-                  <option value="shipping">Shipping</option>
-                  <option value="billing">Billing</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-text-secondary mb-1">Country *</label>
-                <select
-                  value={formData.country}
-                  onChange={(e) => setFormData({ ...formData, country: e.target.value })}
-                  className="w-full px-3 py-2 border rounded-lg text-sm"
-                  required
-                >
-                  <option value="UK">United Kingdom</option>
-                  <option value="US">United States</option>
-                  <option value="EU">European Union</option>
-                  <option value="OTHER">Other</option>
-                </select>
-              </div>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-text-secondary mb-1">Address Line 1 *</label>
-              <input
-                type="text"
-                value={formData.addressLine1}
-                onChange={(e) => setFormData({ ...formData, addressLine1: e.target.value })}
-                className="w-full px-3 py-2 border rounded-lg text-sm"
-                placeholder="House number and street"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-text-secondary mb-1">Address Line 2</label>
-              <input
-                type="text"
-                value={formData.addressLine2}
-                onChange={(e) => setFormData({ ...formData, addressLine2: e.target.value })}
-                className="w-full px-3 py-2 border rounded-lg text-sm"
-                placeholder="Apartment, suite, etc. (optional)"
-              />
-            </div>
-            <div className="grid md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-text-secondary mb-1">City *</label>
-                <input
-                  type="text"
-                  value={formData.city}
-                  onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                  className="w-full px-3 py-2 border rounded-lg text-sm"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-text-secondary mb-1">County</label>
-                <input
-                  type="text"
-                  value={formData.county}
-                  onChange={(e) => setFormData({ ...formData, county: e.target.value })}
-                  className="w-full px-3 py-2 border rounded-lg text-sm"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-text-secondary mb-1">Postcode *</label>
-              <input
-                type="text"
-                value={formData.postcode}
-                onChange={(e) => setFormData({ ...formData, postcode: e.target.value })}
-                className="w-full px-3 py-2 border rounded-lg text-sm"
-                placeholder="SW1A 1AA"
-                required
-              />
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                id="isDefault"
-                checked={formData.isDefault}
-                onChange={(e) => setFormData({ ...formData, isDefault: e.target.checked })}
-                className="rounded"
-              />
-              <label htmlFor="isDefault" className="text-sm text-text-secondary">
-                Set as default {formData.type} address
-              </label>
-            </div>
-            <div className="flex gap-3 pt-2">
-              <button type="submit" className="btn-primary">
-                {editingId ? "Update Address" : "Add Address"}
-              </button>
-              <button type="button" onClick={handleCancel} className="btn-secondary">
-                Cancel
-              </button>
-            </div>
-          </form>
+        <div className="p-4 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-700 font-semibold flex items-center gap-2">
+          <AlertCircle className="size-4 shrink-0" />
+          <span>{error}</span>
         </div>
       )}
 
-      {addresses.length === 0 ? (
-        <div className="bg-white rounded-2xl shadow-card p-12 text-center">
-          <div className="w-16 h-16 rounded-full bg-primary/5 flex items-center justify-center mx-auto mb-4">
-            <svg className="w-8 h-8 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-            </svg>
+      {showForm ? (
+        <form onSubmit={handleSubmit} className="rounded-3xl border border-slate-200 bg-surface-light p-8 sm:p-10 shadow-sm space-y-5">
+          <h2 className="text-lg font-extrabold text-ink-primary pb-4 border-b border-slate-100">
+            {editingId ? "Edit Address" : "Add New Address"}
+          </h2>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-extrabold text-ink-primary mb-1.5 uppercase tracking-wider">
+                Address Type
+              </label>
+              <select
+                value={formData.type}
+                onChange={(e) => setFormData((p) => ({ ...p, type: e.target.value }))}
+                className="w-full rounded-2xl border border-slate-200 bg-surface-brand px-4 py-3 text-sm text-ink-primary focus:border-accent-brand focus:outline-none"
+              >
+                <option value="shipping">Delivery Address</option>
+                <option value="billing">Billing Address</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-extrabold text-ink-primary mb-1.5 uppercase tracking-wider">
+                Postcode <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={formData.postcode}
+                onChange={(e) => setFormData((p) => ({ ...p, postcode: e.target.value }))}
+                className="w-full rounded-2xl border border-slate-200 bg-surface-brand px-4 py-3 text-sm text-ink-primary focus:border-accent-brand focus:outline-none"
+                placeholder="CF23 8RS"
+              />
+            </div>
           </div>
-          <h2 className="font-display text-lg font-bold text-text-primary mb-2">No addresses yet</h2>
-          <p className="text-text-secondary mb-6">Add your first address to get started.</p>
-          <button onClick={() => setShowForm(true)} className="btn-primary inline-flex">
-            Add Address
-          </button>
+
+          <div>
+            <label className="block text-xs font-extrabold text-ink-primary mb-1.5 uppercase tracking-wider">
+              Address Line 1 <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="text"
+              required
+              value={formData.addressLine1}
+              onChange={(e) => setFormData((p) => ({ ...p, addressLine1: e.target.value }))}
+              className="w-full rounded-2xl border border-slate-200 bg-surface-brand px-4 py-3 text-sm text-ink-primary focus:border-accent-brand focus:outline-none"
+              placeholder="House name / number and street"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-extrabold text-ink-primary mb-1.5 uppercase tracking-wider">
+              Address Line 2 (Optional)
+            </label>
+            <input
+              type="text"
+              value={formData.addressLine2}
+              onChange={(e) => setFormData((p) => ({ ...p, addressLine2: e.target.value }))}
+              className="w-full rounded-2xl border border-slate-200 bg-surface-brand px-4 py-3 text-sm text-ink-primary focus:border-accent-brand focus:outline-none"
+              placeholder="Apartment, suite, unit, etc."
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-extrabold text-ink-primary mb-1.5 uppercase tracking-wider">
+                Town / City <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={formData.city}
+                onChange={(e) => setFormData((p) => ({ ...p, city: e.target.value }))}
+                className="w-full rounded-2xl border border-slate-200 bg-surface-brand px-4 py-3 text-sm text-ink-primary focus:border-accent-brand focus:outline-none"
+                placeholder="Cardiff"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-extrabold text-ink-primary mb-1.5 uppercase tracking-wider">
+                County / Region
+              </label>
+              <input
+                type="text"
+                value={formData.county}
+                onChange={(e) => setFormData((p) => ({ ...p, county: e.target.value }))}
+                className="w-full rounded-2xl border border-slate-200 bg-surface-brand px-4 py-3 text-sm text-ink-primary focus:border-accent-brand focus:outline-none"
+                placeholder="South Glamorgan"
+              />
+            </div>
+          </div>
+
+          <label className="flex items-center gap-2 text-xs font-semibold text-ink-secondary cursor-pointer pt-2">
+            <input
+              type="checkbox"
+              checked={formData.isDefault}
+              onChange={(e) => setFormData((p) => ({ ...p, isDefault: e.target.checked }))}
+              className="size-4 rounded border-slate-300 text-accent-brand accent-accent-brand"
+            />
+            <span>Set as default shipping address</span>
+          </label>
+
+          <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              onClick={() => {
+                setShowForm(false);
+                setEditingId(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" size="md">
+              Save Address
+            </Button>
+          </div>
+        </form>
+      ) : addresses.length === 0 ? (
+        <div className="rounded-3xl border border-slate-200 bg-surface-light p-12 text-center space-y-4 shadow-sm">
+          <MapPin className="size-12 text-ink-muted mx-auto opacity-40" />
+          <h2 className="text-xl font-extrabold text-ink-primary">No addresses saved</h2>
+          <p className="text-sm text-ink-secondary max-w-md mx-auto">
+            Save your home delivery address for faster checkout on future orders.
+          </p>
+          <Button
+            type="button"
+            variant="primary"
+            size="md"
+            onClick={() => setShowForm(true)}
+          >
+            <Plus className="size-4 mr-1.5" />
+            <span>Add Delivery Address</span>
+          </Button>
         </div>
       ) : (
-        <div className="grid md:grid-cols-2 gap-4">
-          {addresses.map((address) => (
-            <div key={address.id} className="bg-white rounded-2xl shadow-card p-5 hover:shadow-card-hover transition-shadow">
-              <div className="flex items-start justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${address.type === "shipping" ? "bg-primary/10 text-primary" : "bg-secondary/10 text-secondary-dark"}`}>
-                    {address.type === "shipping" ? "Shipping" : "Billing"}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+          {addresses.map((addr) => (
+            <div
+              key={addr.id}
+              className="rounded-3xl border border-slate-200 bg-surface-light p-6 shadow-sm flex flex-col justify-between"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-ink-muted">
+                    {addr.type === "shipping" ? "Delivery Address" : "Billing Address"}
                   </span>
-                  {address.isDefault && (
-                    <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-success/10 text-success">
+                  {addr.isDefault && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-accent-brand/10 text-accent-brand text-[10px] font-extrabold">
                       Default
                     </span>
                   )}
                 </div>
-                <div className="flex gap-2">
-                  <button onClick={() => handleEdit(address)} className="text-sm text-primary hover:underline">
-                    Edit
+                <p className="text-sm font-extrabold text-ink-primary">{addr.addressLine1}</p>
+                {addr.addressLine2 && (
+                  <p className="text-xs text-ink-secondary">{addr.addressLine2}</p>
+                )}
+                <p className="text-xs text-ink-secondary mt-0.5">
+                  {addr.city}, {addr.county ? `${addr.county}, ` : ""}{addr.postcode}
+                </p>
+                <p className="text-xs text-ink-muted mt-0.5">{addr.country}</p>
+              </div>
+
+              <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between">
+                <div>
+                  {!addr.isDefault && (
+                    <button
+                      type="button"
+                      onClick={() => handleSetDefault(addr.id)}
+                      className="text-xs font-bold text-accent-brand hover:underline"
+                    >
+                      Set as Default
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleEdit(addr)}
+                    aria-label="Edit address"
+                    className="p-1.5 rounded-lg text-ink-muted hover:text-ink-primary hover:bg-slate-100 transition-colors"
+                  >
+                    <Edit2 className="size-4" />
                   </button>
-                  <button onClick={() => handleDelete(address.id)} className="text-sm text-error hover:underline">
-                    Delete
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(addr.id)}
+                    aria-label="Delete address"
+                    className="p-1.5 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition-colors"
+                  >
+                    <Trash2 className="size-4" />
                   </button>
                 </div>
               </div>
-              <address className="not-italic text-text-secondary space-y-1">
-                <p className="font-medium text-text-primary">{address.addressLine1}</p>
-                {address.addressLine2 && <p>{address.addressLine2}</p>}
-                <p>{address.city}</p>
-                {address.county && <p>{address.county}</p>}
-                <p>{address.postcode}</p>
-                <p>{address.country}</p>
-              </address>
             </div>
           ))}
         </div>

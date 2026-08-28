@@ -47,6 +47,7 @@ export const NoMarkupStringSchema = (max = 100) =>
     .string()
     .max(max)
     .regex(
+      // eslint-disable-next-line no-control-regex
       /^[^\u0000-\u001F<>$"\\']*$/u,
       "Contains characters that are not allowed",
     );

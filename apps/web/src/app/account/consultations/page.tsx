@@ -4,6 +4,8 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
 import { getConsultationDisplayStatus } from "@/lib/consultation-status";
+import { Button } from "@excelrx/ui";
+import { ClipboardList, Stethoscope, ArrowRight, AlertCircle, Clock } from "lucide-react";
 
 interface Consultation {
   id: string;
@@ -24,10 +26,6 @@ interface Consultation {
 }
 
 export default function AccountConsultationsPage() {
-  return <ConsultationsContent />;
-}
-
-function ConsultationsContent() {
   const [consultations, setConsultations] = useState<Consultation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -51,7 +49,7 @@ function ConsultationsContent() {
           } catch {
             return { ...cons, order: null };
           }
-        }),
+        })
       );
 
       setConsultations(withOrders);
@@ -64,115 +62,104 @@ function ConsultationsContent() {
 
   if (loading) {
     return (
-      <div className="min-h-[80vh] flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin mx-auto mb-4" />
-          <p className="text-text-secondary">Loading consultations...</p>
+      <div className="min-h-[50vh] flex items-center justify-center">
+        <div className="text-center space-y-3">
+          <div className="size-10 rounded-full border-4 border-accent-brand/20 border-t-accent-brand animate-spin mx-auto" />
+          <p className="text-sm font-semibold text-ink-muted">Loading consultations...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="py-6 lg:py-8">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="font-display text-2xl font-bold text-text-primary">My Consultations</h1>
-        <Link href="/treatments" className="text-sm text-primary hover:underline">
-          New Consultation →
-        </Link>
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="rounded-3xl border border-slate-200 bg-surface-light p-8 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <span className="text-xs font-bold uppercase tracking-[0.22em] text-accent-brand">
+              Clinical Records
+            </span>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-ink-primary mt-1">
+              Medical Consultations
+            </h1>
+            <p className="text-sm text-ink-secondary mt-1">
+              Questionnaire submissions and doctor prescribing evaluations.
+            </p>
+          </div>
+          <Link
+            href="/treatments"
+            className="inline-flex items-center gap-2 rounded-full bg-primary-brand px-6 py-2.5 text-xs font-bold text-surface-brand hover:bg-accent-brand hover:text-ink-primary transition-all self-start sm:self-auto"
+          >
+            <Stethoscope className="size-4" />
+            <span>New Consultation</span>
+          </Link>
+        </div>
       </div>
 
       {error && (
-        <div className="p-3 bg-error/10 border border-error/20 rounded-xl text-sm text-error mb-4">{error}</div>
+        <div className="p-4 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-700 font-semibold flex items-center gap-2">
+          <AlertCircle className="size-4 shrink-0" />
+          <span>{error}</span>
+        </div>
       )}
 
       {consultations.length === 0 ? (
-        <div className="bg-white rounded-2xl shadow-card p-12 text-center">
-          <div className="w-16 h-16 rounded-full bg-primary/5 flex items-center justify-center mx-auto mb-4">
-            <svg className="w-8 h-8 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-          </div>
-          <h2 className="font-display text-lg font-bold text-text-primary mb-2">No consultations yet</h2>
-          <p className="text-text-secondary mb-6">Complete a consultation for your treatment.</p>
-          <Link href="/treatments" className="btn-primary inline-flex">Browse Treatments</Link>
+        <div className="rounded-3xl border border-slate-200 bg-surface-light p-12 text-center space-y-4 shadow-sm">
+          <ClipboardList className="size-12 text-ink-muted mx-auto opacity-40" />
+          <h2 className="text-xl font-extrabold text-ink-primary">No consultations on file</h2>
+          <p className="text-sm text-ink-secondary max-w-md mx-auto">
+            You haven&apos;t started an online consultation yet. Choose a condition to begin.
+          </p>
+          <Link
+            href="/treatments"
+            className="inline-flex items-center gap-2 rounded-full bg-primary-brand px-7 py-3 text-xs font-bold text-surface-brand hover:bg-accent-brand hover:text-ink-primary transition-all"
+          >
+            <span>Browse Clinical Treatments</span>
+            <ArrowRight className="size-4" />
+          </Link>
         </div>
       ) : (
-        <div className="space-y-3">
-          {consultations.map((cons) => {
-            const config = getConsultationDisplayStatus(cons);
-            const hasOrder = cons.order && cons.order.id;
+        <div className="space-y-4">
+          {consultations.map((c) => {
+            const displayStatus = getConsultationDisplayStatus({
+              status: c.status,
+              order: c.order,
+            });
             return (
-              <div key={cons.id} className="bg-white rounded-2xl shadow-card p-5 hover:shadow-card-hover transition-shadow">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-3 mb-2 flex-wrap">
-                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${config.color}`}>
-                        {config.icon && (
-                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                            <path strokeLinecap="round" strokeLinejoin="round" d={config.icon} />
-                          </svg>
-                        )}
-                        {config.label}
-                      </span>
-                      <span className="text-xs text-text-muted">
-                        {new Date(cons.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
-                      </span>
-                    </div>
-                    <p className="text-sm text-text-secondary truncate">
-                      Consultation ID: <code className="text-xs bg-surface-warm px-1.5 py-0.5 rounded">{cons.id.slice(0, 8)}</code>
-                    </p>
-                    {cons.rejectionReason && (
-                      <p className="text-sm text-error mt-2">
-                        <strong>Reason:</strong> {cons.rejectionReason}
-                      </p>
-                    )}
-                    {cons.reviewedAt && (
-                      <p className="text-xs text-text-muted mt-2">
-                        Reviewed on {new Date(cons.reviewedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
-                      </p>
-                    )}
+              <div
+                key={c.id}
+                className="rounded-3xl border border-slate-200 bg-surface-light p-6 shadow-sm hover:border-accent-brand hover:shadow-md transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center gap-3">
+                    <h3 className="text-base font-extrabold text-ink-primary">
+                      {c.treatmentName || "Clinical Consultation"}
+                    </h3>
+                    <span className="text-xs font-bold px-3 py-0.5 rounded-full bg-accent-brand/10 text-accent-brand uppercase">
+                      {displayStatus.label}
+                    </span>
                   </div>
+                  <p className="text-xs text-ink-muted">
+                    Submitted {new Date(c.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                    {c.reviewedAt && ` • Reviewed ${new Date(c.reviewedAt).toLocaleDateString("en-GB")}`}
+                  </p>
+                  {c.clinicalNotes && (
+                    <p className="text-xs text-ink-secondary mt-2 bg-surface-brand p-3 rounded-xl border border-slate-100 italic">
+                      Doctor note: &ldquo;{c.clinicalNotes}&rdquo;
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
                   <Link
-                    href={`/account/consultations/${cons.id}`}
-                    className="text-sm text-primary hover:underline font-medium shrink-0"
+                    href={`/account/consultations/${c.id}`}
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-surface-brand border border-slate-200 text-xs font-bold text-ink-primary hover:border-accent-brand hover:text-accent-brand transition-all"
                   >
-                    View →
+                    <span>View Details</span>
+                    <ArrowRight className="size-3.5" />
                   </Link>
                 </div>
-                {cons.status === "approved" && (!hasOrder || (cons.order?.status && ["payment_failed", "refunded"].includes(cons.order.status))) && (
-                  <div className="mt-3 p-3 bg-success/5 border border-success/20 rounded-xl">
-                    <p className="text-sm text-success font-medium mb-2">
-                      Your consultation has been approved. You can now proceed to order your treatment.
-                    </p>
-                    <Link
-                      href={`/checkout?consultationId=${cons.id}`}
-                      className="btn-primary text-sm w-fit"
-                    >
-                      Proceed to Payment →
-                    </Link>
-                  </div>
-                )}
-                {hasOrder && (
-                  <div className="mt-3 p-3 bg-primary/5 border border-primary/20 rounded-xl">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm font-medium text-text-primary">
-                          Order {cons.order!.orderNumber}
-                        </p>
-                        <p className="text-xs text-text-secondary mt-0.5">
-                          {new Date(cons.order!.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} — £{Number(cons.order!.total).toFixed(2)}
-                        </p>
-                      </div>
-                      <Link
-                        href={`/account/orders/${cons.order!.id}`}
-                        className="text-sm text-primary hover:underline font-medium"
-                      >
-                        View →
-                      </Link>
-                    </div>
-                  </div>
-                )}
               </div>
             );
           })}

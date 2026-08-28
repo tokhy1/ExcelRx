@@ -5,7 +5,6 @@ import {
   text,
   integer,
   jsonb,
-  boolean,
   pgTable,
   uniqueIndex,
   index,

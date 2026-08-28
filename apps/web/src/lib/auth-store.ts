@@ -9,6 +9,7 @@ export interface AuthUser {
   firstName: string;
   lastName: string;
   phone: string | null;
+  dateOfBirth?: string | null;
   emailVerified: boolean;
   mfaEnabled: boolean;
   roles: string[];

@@ -1,129 +1,68 @@
 "use client";
 
-import React, { useEffect } from "react";
+import * as React from "react";
+import { useEffect } from "react";
 import { createPortal } from "react-dom";
 
-export function Button({
-  children,
-  variant = "primary",
-  size = "md",
-  className = "",
-  disabled = false,
-  type = "button",
-  ...props
-}: {
-  children: React.ReactNode;
-  variant?: "primary" | "secondary" | "outline" | "ghost";
-  size?: "sm" | "md" | "lg";
-  className?: string;
-  disabled?: boolean;
-  type?: "button" | "submit" | "reset";
-} & React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  const base = "inline-flex items-center justify-center font-medium rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed";
-  const variants: Record<string, string> = {
-    primary: "bg-[#1a5c3a] text-white hover:bg-[#2d8a5e] focus:ring-[#1a5c3a]",
-    secondary: "bg-[#c4956a] text-white hover:bg-[#a87d52] focus:ring-[#c4956a]",
-    outline: "border-2 border-[#1a5c3a] text-[#1a5c3a] hover:bg-[#1a5c3a] hover:text-white focus:ring-[#1a5c3a]",
-    ghost: "text-[#1a5c3a] hover:bg-[#1a5c3a]/10 focus:ring-[#1a5c3a]",
-  };
-  const sizes: Record<string, string> = {
-    sm: "px-3 py-1.5 text-sm",
-    md: "px-4 py-2 text-base",
-    lg: "px-6 py-3 text-lg",
-  };
-
-  return (
-    <button
-      type={type}
-      disabled={disabled}
-      className={`${base} ${variants[variant]} ${sizes[size]} ${className}`}
-      {...props}
-    >
-      {children}
-    </button>
-  );
-}
-
-export function Input({
-  label,
-  error,
-  className = "",
-  ...props
-}: {
-  label?: string;
-  error?: string;
-} & React.InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <div className={className}>
-      {label && (
-        <label className="block text-sm font-medium text-[#1a1a1a] mb-1">
-          {label}
-        </label>
-      )}
-      <input
-        className={`w-full px-3 py-2 border rounded-lg text-[#1a1a1a] bg-white focus:outline-none focus:ring-2 focus:ring-[#1a5c3a] focus:border-transparent ${
-          error ? "border-[#ef4444]" : "border-gray-300"
-        }`}
-        {...props}
-      />
-      {error && <p className="mt-1 text-sm text-[#ef4444]">{error}</p>}
-    </div>
-  );
-}
-
-export function Card({
-  children,
-  className = "",
-  padding = true,
-}: {
-  children: React.ReactNode;
-  className?: string;
-  padding?: boolean;
-}) {
-  return (
-    <div
-      className={`bg-white rounded-xl shadow-sm border border-gray-100 ${
-        padding ? "p-6" : ""
-      } ${className}`}
-    >
-      {children}
-    </div>
-  );
-}
-
-export function Badge({
-  children,
-  variant = "default",
-  className = "",
-}: {
-  children: React.ReactNode;
-  variant?: "default" | "success" | "warning" | "error" | "prescription";
-  className?: string;
-}) {
-  const variants: Record<string, string> = {
-    default: "bg-gray-100 text-[#5a5a5a]",
-    success: "bg-green-100 text-green-800",
-    warning: "bg-yellow-100 text-yellow-800",
-    error: "bg-red-100 text-red-800",
-    prescription: "bg-[#c4956a]/20 text-[#a87d52]",
-  };
-
-  return (
-    <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${variants[variant]} ${className}`}
-    >
-      {children}
-    </span>
-  );
-}
-
-export function Skeleton({ className = "" }: { className?: string }) {
-  return (
-    <div
-      className={`animate-pulse bg-gray-200 rounded ${className}`}
-    />
-  );
-}
+export { Button, buttonVariants } from "./button";
+export { Input } from "./input";
+export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent } from "./card";
+export { Badge, badgeVariants } from "./badge";
+export { Skeleton } from "./skeleton";
+export { Table, TableHeader, TableBody, TableFooter, TableHead, TableRow, TableCell, TableCaption } from "./table";
+export { Separator } from "./separator";
+export { Avatar, AvatarImage, AvatarFallback } from "./avatar";
+export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "./tooltip";
+export {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuCheckboxItem,
+  DropdownMenuRadioItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuGroup,
+  DropdownMenuPortal,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuRadioGroup,
+} from "./dropdown-menu";
+export {
+  Sheet,
+  SheetTrigger,
+  SheetClose,
+  SheetContent,
+  SheetHeader,
+  SheetFooter,
+  SheetTitle,
+  SheetDescription,
+} from "./sheet";
+export {
+  Breadcrumb,
+  BreadcrumbList,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+  BreadcrumbEllipsis,
+} from "./breadcrumb";
+export {
+  Pagination,
+  PaginationContent,
+  PaginationLink,
+  PaginationItem,
+  PaginationPrevious,
+  PaginationNext,
+  PaginationEllipsis,
+} from "./pagination";
+export { Accordion } from "./accordion";
+export { SectionHeading } from "./section-heading";
+export { SafetyStrip } from "./safety-strip";
+export { TrustStrip } from "./trust-strip";
+export { Band } from "./band";
 
 export function Alert({
   children,
@@ -135,15 +74,15 @@ export function Alert({
   className?: string;
 }) {
   const variants: Record<string, string> = {
-    info: "bg-primary/10 border-primary/20 text-primary",
-    success: "bg-success/10 border-success/20 text-success",
-    warning: "bg-warning/10 border-warning/20 text-warning",
-    error: "bg-error/10 border-error/20 text-error",
+    info: "bg-accent-brand/10 border-accent-brand/30 text-ink-primary",
+    success: "bg-emerald-50 border-emerald-200 text-emerald-800",
+    warning: "bg-amber-50 border-amber-200 text-amber-800",
+    error: "bg-red-50 border-red-200 text-red-700",
   };
   return (
     <div
       role="alert"
-      className={`p-3 rounded-xl border text-sm ${variants[variant]} ${className}`}
+      className={`p-4 rounded-2xl border text-sm ${variants[variant]} ${className}`}
     >
       {children}
     </div>
@@ -188,31 +127,31 @@ export function Modal({
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
-        className="absolute inset-0 bg-black/50 animate-fade-in"
+        className="absolute inset-0 bg-black/60 backdrop-blur-xs animate-fade-in"
         onClick={onClose}
         aria-hidden="true"
       />
       <div
         role="dialog"
         aria-modal="true"
-        className={`relative w-full ${sizes[size]} bg-white rounded-2xl shadow-soft animate-fade-in-up`}
+        className={`relative w-full ${sizes[size]} bg-surface-light rounded-3xl border border-slate-200 shadow-2xl animate-fade-in`}
       >
         {title && (
-          <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-            <h3 className="font-display text-lg font-bold text-text-primary">{title}</h3>
+          <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100">
+            <h3 className="text-xl font-extrabold text-ink-primary">{title}</h3>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="text-text-muted hover:text-text-primary transition-colors"
+              className="text-ink-muted hover:text-ink-primary p-1 rounded-full hover:bg-slate-100 transition-colors"
             >
               ✕
             </button>
           </div>
         )}
-        <div className="px-6 py-5">{children}</div>
+        <div className="p-6">{children}</div>
       </div>
     </div>,
-    document.body,
+    document.body
   );
 }

@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCartStore } from "@/lib/cart-store";
+import { Button } from "@excelrx/ui";
+import { Check, ShoppingCart, ArrowRight, Plus, Minus, ShieldCheck } from "lucide-react";
 
 interface VariantOption {
   variant: {
@@ -15,10 +17,6 @@ interface VariantOption {
     compareAtPrice: string | null;
   };
   inv: { id: string; variantId: string; quantity: number; lowStockThreshold: number } | null;
-}
-
-function variantLabel(v: VariantOption["variant"]): string {
-  return [v.strength, v.packSize, v.sku].filter(Boolean).join(" ");
 }
 
 function variantName(v: VariantOption["variant"]): string {
@@ -46,34 +44,35 @@ export function ProductPurchase({
   // Prescription-only routes to the consultation flow (compliance: HMR 2012 / MHRA).
   if (isPrescriptionOnly) {
     return (
-      <>
+      <div className="space-y-4">
         <Link
           href={treatmentSlug ? `/treatments/${treatmentSlug}/consult` : "/treatments"}
-          className="btn-primary w-full text-base py-3.5 mb-3 text-center block"
+          className="w-full flex items-center justify-center gap-2 rounded-full bg-primary-brand py-4 px-8 text-base font-bold text-surface-brand shadow-md transition-all hover:bg-accent-brand hover:text-ink-primary"
         >
-          Start Free Consultation
+          <span>Start Free Consultation</span>
+          <ArrowRight className="size-4" />
         </Link>
-        <p className="text-xs text-text-muted text-center">
-          Free consultation, no obligation. Approved by UK-registered doctors.
+        <p className="text-xs text-ink-muted text-center flex items-center justify-center gap-1.5">
+          <ShieldCheck className="size-3.5 text-accent-brand" />
+          <span>Consultation is reviewed by a GMC-registered UK doctor</span>
         </p>
-      </>
+      </div>
     );
   }
 
   const inStockVariants = variants.filter((v) => (v.inv?.quantity ?? 0) > 0);
   const [selectedId, setSelectedId] = useState(
-    inStockVariants[0]?.variant.id || variants[0]?.variant.id || "",
+    inStockVariants[0]?.variant.id || variants[0]?.variant.id || ""
   );
   const selected = variants.find((v) => v.variant.id === selectedId) || variants[0];
   const stock = selected?.inv?.quantity ?? 0;
-  const lowThreshold = selected?.inv?.lowStockThreshold ?? 0;
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
 
   if (!selected) {
     return (
-      <div className="p-4 bg-error/10 border border-error/20 rounded-xl text-sm text-error mb-3">
-        This product is currently unavailable.
+      <div className="p-4 bg-red-50 border border-red-200 rounded-2xl text-sm text-red-700 font-semibold mb-3">
+        This medicine is currently out of stock.
       </div>
     );
   }
@@ -94,7 +93,7 @@ export function ProductPurchase({
         imageUrl,
         maxStock: stock,
       },
-      effectiveQty,
+      effectiveQty
     );
     setAdded(true);
     setTimeout(() => setAdded(false), 2500);
@@ -102,129 +101,129 @@ export function ProductPurchase({
 
   const handleBuyNow = () => {
     if (!available) return;
-    addItem(
-      {
-        variantId: selected.variant.id,
-        productSlug,
-        productName,
-        variantName: variantName(selected.variant),
-        unitPrice: Number(selected.variant.price),
-        isPrescriptionOnly: false,
-        imageUrl,
-        maxStock: stock,
-      },
-      effectiveQty,
-    );
-    router.push("/checkout?cart=1");
+    handleAdd();
+    router.push("/checkout");
   };
 
   return (
-    <div className="space-y-4">
-      {/* Variant selector */}
-      <div>
-        <h3 className="font-display text-sm font-semibold text-text-primary uppercase tracking-wider mb-2">
-          Available Options
-        </h3>
-        <div className="space-y-2">
-          {variants.map(({ variant, inv }) => {
-            const vStock = inv?.quantity ?? 0;
-            const vAvailable = vStock > 0;
-            const isSelected = variant.id === selectedId;
-            return (
-              <button
-                type="button"
-                key={variant.id}
-                onClick={() => { setSelectedId(variant.id); setQty(1); }}
-                className={`w-full flex items-center justify-between p-4 rounded-xl border text-left transition-all ${
-                  isSelected
-                    ? "border-primary ring-1 ring-primary/30 bg-primary/5"
-                    : vAvailable
-                      ? "border-gray-200 hover:border-primary/40"
-                      : "border-gray-100 opacity-50 cursor-not-allowed"
-                }`}
-                disabled={!vAvailable}
-              >
-                <div>
-                  <p className="font-medium text-text-primary">{variantLabel(variant)}</p>
-                  <p className="text-xs text-text-muted mt-0.5">
-                    {vAvailable
-                      ? (inv && vStock <= lowThreshold ? `Only ${vStock} left` : "In stock")
-                      : "Out of stock"}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="text-lg font-bold text-primary">
-                    &pound;{(() => { const val = parseFloat(variant.price); return isNaN(val) ? "0.00" : val.toFixed(2); })()}
-                  </p>
-                  {variant.compareAtPrice && (
-                    <p className="text-sm text-text-muted line-through">
-                      &pound;{(() => { const val = parseFloat(variant.compareAtPrice); return isNaN(val) ? "0.00" : val.toFixed(2); })()}
-                    </p>
+    <div className="space-y-6">
+      {/* Variant Selector */}
+      {variants.length > 1 && (
+        <div className="space-y-3">
+          <label className="block text-xs font-bold uppercase tracking-wider text-ink-muted">
+            Select Option / Pack Size
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {variants.map((v) => {
+              const isSelected = v.variant.id === selectedId;
+              const vStock = v.inv?.quantity ?? 0;
+              const vDisabled = vStock <= 0;
+              const label = variantName(v.variant);
+
+              return (
+                <button
+                  key={v.variant.id}
+                  type="button"
+                  disabled={vDisabled}
+                  onClick={() => setSelectedId(v.variant.id)}
+                  className={`p-3.5 rounded-2xl border-2 text-left transition-all flex items-center justify-between cursor-pointer ${
+                    isSelected
+                      ? "border-accent-brand bg-accent-brand/5 shadow-xs"
+                      : vDisabled
+                      ? "opacity-50 border-slate-200 bg-slate-50 cursor-not-allowed"
+                      : "border-slate-200 hover:border-slate-300 bg-surface-light"
+                  }`}
+                >
+                  <div>
+                    <p className="text-sm font-bold text-ink-primary">{label}</p>
+                    <p className="text-xs text-ink-muted">£{Number(v.variant.price).toFixed(2)}</p>
+                  </div>
+                  {isSelected && (
+                    <div className="size-5 rounded-full bg-accent-brand text-ink-primary flex items-center justify-center">
+                      <Check className="size-3 stroke-[3]" />
+                    </div>
                   )}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Quantity + actions */}
-      {available ? (
-        <>
-          <div className="flex items-center gap-3">
-            <span className="text-sm font-medium text-text-primary">Quantity</span>
-            <div className="inline-flex items-center border border-gray-200 rounded-lg overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setQty((q) => Math.max(1, q - 1))}
-                className="w-10 h-10 flex items-center justify-center text-text-primary hover:bg-surface-warm"
-                aria-label="Decrease quantity"
-              >
-                &minus;
-              </button>
-              <span className="w-12 text-center text-text-primary font-medium">{effectiveQty}</span>
-              <button
-                type="button"
-                onClick={() => setQty((q) => Math.min(stock, q + 1))}
-                className="w-10 h-10 flex items-center justify-center text-text-primary hover:bg-surface-warm"
-                aria-label="Increase quantity"
-                disabled={effectiveQty >= stock}
-              >
-                +
-              </button>
-            </div>
-            <span className="text-xs text-text-muted">{stock} in stock</span>
+                </button>
+              );
+            })}
           </div>
-
-          <div className="flex flex-col sm:flex-row gap-3">
-            <button
-              type="button"
-              onClick={handleAdd}
-              className="btn-outline flex-1 text-base py-3.5"
-            >
-              {added ? "Added ✓" : "Add to Cart"}
-            </button>
-            <button
-              type="button"
-              onClick={handleBuyNow}
-              className="btn-primary flex-1 text-base py-3.5"
-            >
-              Buy Now
-            </button>
-          </div>
-
-          {added && (
-            <div className="flex items-center justify-between p-3 bg-success/10 border border-success/20 rounded-xl text-sm text-success">
-              <span>Added to your cart.</span>
-              <Link href="/cart" className="font-medium underline">View cart</Link>
-            </div>
-          )}
-        </>
-      ) : (
-        <div className="p-4 bg-error/10 border border-error/20 rounded-xl text-sm text-error">
-          This product is out of stock.
         </div>
       )}
+
+      {/* Price Display */}
+      <div className="flex items-baseline gap-3">
+        <span className="text-3xl font-extrabold text-ink-primary">
+          £{Number(selected.variant.price).toFixed(2)}
+        </span>
+        {selected.variant.compareAtPrice && Number(selected.variant.compareAtPrice) > Number(selected.variant.price) && (
+          <span className="text-base text-ink-muted line-through">
+            £{Number(selected.variant.compareAtPrice).toFixed(2)}
+          </span>
+        )}
+      </div>
+
+      {/* Quantity & Actions */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
+        {/* Stepper */}
+        <div className="inline-flex items-center rounded-full border border-slate-200 bg-surface-light p-1 shadow-xs">
+          <button
+            type="button"
+            onClick={() => setQty((q) => Math.max(1, q - 1))}
+            disabled={!available || effectiveQty <= 1}
+            aria-label="Decrease quantity"
+            className="size-9 rounded-full flex items-center justify-center text-ink-muted hover:text-ink-primary hover:bg-slate-100 disabled:opacity-30 transition-colors"
+          >
+            <Minus className="size-4" />
+          </button>
+          <span className="w-10 text-center text-sm font-extrabold text-ink-primary">
+            {effectiveQty}
+          </span>
+          <button
+            type="button"
+            onClick={() => setQty((q) => Math.min(stock, q + 1))}
+            disabled={!available || effectiveQty >= stock}
+            aria-label="Increase quantity"
+            className="size-9 rounded-full flex items-center justify-center text-ink-muted hover:text-ink-primary hover:bg-slate-100 disabled:opacity-30 transition-colors"
+          >
+            <Plus className="size-4" />
+          </button>
+        </div>
+
+        {/* Add to Cart Button */}
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          disabled={!available}
+          onClick={handleAdd}
+          className="flex-1"
+        >
+          {added ? (
+            <>
+              <Check className="size-4 text-emerald-600 mr-1" />
+              <span>Added to Cart!</span>
+            </>
+          ) : (
+            <>
+              <ShoppingCart className="size-4 mr-1" />
+              <span>Add to Cart</span>
+            </>
+          )}
+        </Button>
+
+        {/* Buy Now Button */}
+        <Button
+          type="button"
+          variant="primary"
+          size="lg"
+          disabled={!available}
+          onClick={handleBuyNow}
+          className="flex-1"
+        >
+          <span>Buy Now</span>
+          <ArrowRight className="size-4 ml-1" />
+        </Button>
+      </div>
     </div>
   );
 }

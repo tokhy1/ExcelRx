@@ -148,6 +148,11 @@ services:
       # reverse proxy (port 8080). /api calls are forwarded to
       # the API container via Docker DNS.
       NEXT_PUBLIC_API_URL: "http://localhost:8080/api"       # browser→nginx→api
+      # ─── File watching (Windows Docker volumes) ───────────
+      # Docker on Windows doesn't trigger inotify events for
+      # host-mounted files. Polling makes Next.js detect changes.
+      WATCHPACK_POLLING: "true"
+      CHOKIDAR_USEPOLLING: "true"
     volumes:
       # Mount source code for hot reload
       - ..:/app

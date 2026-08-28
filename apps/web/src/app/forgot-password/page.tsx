@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { SafetyStrip, Button } from "@excelrx/ui";
+import { Mail, AlertCircle, ArrowRight } from "lucide-react";
 
 const isDev = process.env.NODE_ENV === "development";
 
@@ -32,65 +34,95 @@ export default function ForgotPasswordPage() {
 
   if (sent) {
     return (
-      <div className="min-h-[80vh] flex items-center justify-center bg-surface-warm">
-        <div className="w-full max-w-md mx-4 text-center">
-          <div className="bg-white rounded-2xl shadow-card p-8">
-            <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-4">
-              <svg className="w-8 h-8 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-              </svg>
-            </div>
-            <h2 className="font-display text-xl font-bold text-text-primary mb-2">Check your email</h2>
-            <p className="text-text-secondary mb-2">
-              If an account exists for <span className="font-medium text-text-primary">{email}</span>, we&apos;ve sent a password reset link.
-            </p>
-            {isDev && (
-              <p className="text-sm text-text-muted mb-6">
-                In development, check MailHog at <a href="http://localhost:8025" target="_blank" rel="noopener noreferrer" className="text-primary underline">localhost:8025</a>.
+      <>
+        <section className="bg-surface-brand pt-40 pb-24 sm:pt-44 sm:pb-32 min-h-[70vh] flex items-center">
+          <div className="w-full max-w-md mx-auto px-4 text-center">
+            <div className="rounded-3xl border border-slate-200 bg-surface-light p-8 shadow-sm">
+              <div className="size-16 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-4">
+                <Mail className="size-8" />
+              </div>
+              <h2 className="text-2xl font-extrabold text-ink-primary mb-2">Check your email</h2>
+              <p className="text-sm text-ink-secondary mb-4 leading-relaxed">
+                If an account exists for <strong className="text-ink-primary">{email}</strong>, we have dispatched a password reset link.
               </p>
-            )}
-            <Link href="/login" className="btn-primary inline-flex">Back to Login</Link>
+              {isDev && (
+                <p className="text-xs text-ink-muted mb-6 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                  In development, check MailHog at{" "}
+                  <a href="http://localhost:8025" target="_blank" rel="noopener noreferrer" className="text-accent-brand font-bold underline">
+                    localhost:8025
+                  </a>.
+                </p>
+              )}
+              <Link
+                href="/login"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-primary-brand py-3.5 px-6 text-sm font-bold text-surface-brand hover:bg-accent-brand hover:text-ink-primary transition-all"
+              >
+                <span>Back to Login</span>
+                <ArrowRight className="size-4" />
+              </Link>
+            </div>
           </div>
-        </div>
-      </div>
+        </section>
+        <SafetyStrip />
+      </>
     );
   }
 
   return (
-    <div className="min-h-[80vh] flex items-center justify-center bg-surface-warm">
-      <div className="w-full max-w-md mx-4">
-        <div className="text-center mb-8">
-          <h1 className="font-display text-display-sm font-bold text-text-primary mb-2">Forgot password?</h1>
-          <p className="text-text-secondary">Enter your email and we&apos;ll send you a reset link</p>
-        </div>
-
-        <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-card p-6 sm:p-8 space-y-5">
-          {error && <div className="p-3 bg-error/10 border border-error/20 rounded-xl text-sm text-error">{error}</div>}
-
-          <div>
-            <label htmlFor="email" className="block text-sm font-medium text-text-primary mb-1.5">Email</label>
-            <input
-              id="email"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="input-field"
-              placeholder="you@example.com"
-              autoComplete="email"
-            />
+    <>
+      <section className="bg-surface-brand pt-40 pb-24 sm:pt-44 sm:pb-32 min-h-[75vh] flex items-center">
+        <div className="w-full max-w-md mx-auto px-4">
+          <div className="text-center mb-8">
+            <span className="text-xs font-bold uppercase tracking-[0.22em] text-accent-brand">
+              Account Recovery
+            </span>
+            <h1 className="text-3xl font-extrabold text-ink-primary sm:text-4xl mt-2">
+              Forgot password?
+            </h1>
+            <p className="text-sm text-ink-secondary mt-2">
+              Enter your email address and we will send you a password reset link.
+            </p>
           </div>
 
-          <button type="submit" disabled={loading} className="btn-primary w-full py-3">
-            {loading ? "Sending..." : "Send Reset Link"}
-          </button>
+          <form onSubmit={handleSubmit} className="rounded-3xl border border-slate-200 bg-surface-light p-8 shadow-sm space-y-5">
+            {error && (
+              <div className="p-3.5 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-700 font-semibold flex items-center gap-2">
+                <AlertCircle className="size-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
 
-          <p className="text-center text-sm text-text-secondary">
-            Remembered your password?{" "}
-            <Link href="/login" className="font-medium text-primary hover:text-primary-light">Sign in</Link>
-          </p>
-        </form>
-      </div>
-    </div>
+            <div>
+              <label htmlFor="email" className="block text-xs font-extrabold text-ink-primary mb-1.5 uppercase tracking-wider">
+                Email address
+              </label>
+              <input
+                id="email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full rounded-2xl border border-slate-200 bg-surface-brand px-4 py-3 text-sm text-ink-primary focus:border-accent-brand focus:outline-none"
+                placeholder="you@example.com"
+                autoComplete="email"
+              />
+            </div>
+
+            <Button type="submit" variant="primary" size="lg" disabled={loading} className="w-full py-3.5 justify-center">
+              {loading ? "Sending..." : "Send Reset Link"}
+            </Button>
+
+            <p className="text-center text-xs text-ink-secondary pt-2">
+              Remembered your password?{" "}
+              <Link href="/login" className="font-bold text-accent-brand hover:underline">
+                Sign in
+              </Link>
+            </p>
+          </form>
+        </div>
+      </section>
+
+      <SafetyStrip />
+    </>
   );
 }

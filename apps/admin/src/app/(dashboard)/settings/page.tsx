@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
-import { formatDateTime } from "@/lib/format";
 
 interface Setting {
   id: string;

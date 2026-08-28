@@ -18,8 +18,8 @@ import * as crypto from "node:crypto";
 import { db } from "./client";
 import {
   roles, permissions, rolePermissions, type Role,
-  users, userAddresses, userRoles,
-  categories, products, productVariants, productImages,
+  users, userRoles,
+  categories, products, productVariants,
   treatments, treatmentProducts, inventory,
   blogCategories, blogPosts, blogTags, blogPostTags,
   questionnaireTemplates, questionnaireQuestions, questionnaireResponses,
@@ -132,7 +132,7 @@ async function seedCatalog() {
   const [sexualHealth] = await db.insert(categories).values({ name: "Sexual Health", slug: "sexual-health", orderIndex: 2 }).onConflictDoUpdate({ target: categories.slug, set: { name: "Sexual Health" } }).returning();
   const [skinCare] = await db.insert(categories).values({ name: "Skin Care", slug: "skin-care", orderIndex: 3 }).onConflictDoUpdate({ target: categories.slug, set: { name: "Skin Care" } }).returning();
   const [weightLoss] = await db.insert(categories).values({ name: "Weight Management", slug: "weight-management", orderIndex: 4 }).onConflictDoUpdate({ target: categories.slug, set: { name: "Weight Management" } }).returning();
-  const [mentalHealth] = await db.insert(categories).values({ name: "Mental Health", slug: "mental-health", orderIndex: 5 }).onConflictDoUpdate({ target: categories.slug, set: { name: "Mental Health" } }).returning();
+  await db.insert(categories).values({ name: "Mental Health", slug: "mental-health", orderIndex: 5 }).onConflictDoUpdate({ target: categories.slug, set: { name: "Mental Health" } }).returning();
   const [allergies] = await db.insert(categories).values({ name: "Allergies", slug: "allergies", orderIndex: 6 }).onConflictDoUpdate({ target: categories.slug, set: { name: "Allergies" } }).returning();
 
   console.info("→ Seeding treatments...");
@@ -140,8 +140,8 @@ async function seedCatalog() {
   const treatFin = await db.insert(treatments).values({ name: "Finasteride", slug: "finasteride", description: "Effective treatment for male pattern baldness. Finasteride works by reducing DHT levels, helping to prevent further hair loss and promote regrowth.", categoryId: hairLoss!.id, status: "active" }).onConflictDoUpdate({ target: treatments.slug, set: { name: "Finasteride" } }).returning().then(r => r[0]);
   const treatMinox = await db.insert(treatments).values({ name: "Minoxidil", slug: "minoxidil", description: "Topical treatment for hair loss available as a solution or foam. Suitable for both men and women experiencing pattern hair loss.", categoryId: hairLoss!.id, status: "active" }).onConflictDoUpdate({ target: treatments.slug, set: { name: "Minoxidil" } }).returning().then(r => r[0]);
   const treatEd = await db.insert(treatments).values({ name: "Erectile Dysfunction", slug: "erectile-dysfunction", description: "Discrete and effective treatments for erectile dysfunction, including sildenafil and tadalafil. Free online consultation included.", categoryId: sexualHealth!.id, status: "active" }).onConflictDoUpdate({ target: treatments.slug, set: { name: "Erectile Dysfunction" } }).returning().then(r => r[0]);
-  const treatAcne = await db.insert(treatments).values({ name: "Acne", slug: "acne", description: "Prescription-strength acne treatments including topical and oral medications. Start with a free consultation.", categoryId: skinCare!.id, status: "active" }).onConflictDoUpdate({ target: treatments.slug, set: { name: "Acne" } }).returning().then(r => r[0]);
-  const treatWegovy = await db.insert(treatments).values({ name: "Weight Loss", slug: "weight-loss", description: "Medically supervised weight loss treatments including semaglutide-based options. Begin with a free consultation.", categoryId: weightLoss!.id, status: "active" }).onConflictDoUpdate({ target: treatments.slug, set: { name: "Weight Loss" } }).returning().then(r => r[0]);
+  await db.insert(treatments).values({ name: "Acne", slug: "acne", description: "Prescription-strength acne treatments including topical and oral medications. Start with a free consultation.", categoryId: skinCare!.id, status: "active" }).onConflictDoUpdate({ target: treatments.slug, set: { name: "Acne" } }).returning();
+  await db.insert(treatments).values({ name: "Weight Loss", slug: "weight-loss", description: "Medically supervised weight loss treatments including semaglutide-based options. Begin with a free consultation.", categoryId: weightLoss!.id, status: "active" }).onConflictDoUpdate({ target: treatments.slug, set: { name: "Weight Loss" } }).returning();
 
   console.info("→ Seeding products...");
 

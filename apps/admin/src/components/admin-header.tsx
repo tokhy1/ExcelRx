@@ -93,7 +93,9 @@ export function AdminHeader({ onToggleSidebar, sidebarOpen = false }: { onToggle
         method: "POST",
         credentials: "include",
       });
-    } catch {}
+    } catch (_e) {
+      void _e;
+    }
     authActions.clearAuth();
     router.push("/login");
   }

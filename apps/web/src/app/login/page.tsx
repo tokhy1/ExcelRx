@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { authActions } from "@/lib/auth-store";
 import { fetchCsrfToken, getApiUrl } from "@/lib/api-client";
+import { SafetyStrip, Button } from "@excelrx/ui";
+import { ShieldCheck, Lock, AlertCircle, ArrowRight, CheckCircle2 } from "lucide-react";
 
 const isDev = process.env.NODE_ENV === "development";
 
@@ -57,7 +59,7 @@ function LoginForm() {
           setError(
             isDev
               ? "Please verify your email first. Check MailHog at localhost:8025 for the verification link."
-              : "Please verify your email first. Check your inbox for the verification link.",
+              : "Please verify your email first. Check your inbox for the verification link."
           );
           setVerifyEmail(email);
         } else {
@@ -125,21 +127,24 @@ function LoginForm() {
 
   if (mfaToken) {
     return (
-      <div className="min-h-[80vh] flex items-center justify-center bg-surface-warm">
-        <div className="w-full max-w-md mx-4 text-center">
-          <div className="bg-white rounded-2xl shadow-card p-6 sm:p-8">
-            <div className="w-14 h-14 rounded-xl bg-primary/10 flex items-center justify-center mx-auto mb-4">
-              <svg className="w-7 h-7 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-              </svg>
+      <section className="bg-surface-brand pt-40 pb-24 sm:pt-44 sm:pb-32 min-h-[70vh] flex items-center">
+        <div className="w-full max-w-md mx-auto px-4 text-center">
+          <div className="rounded-3xl border border-slate-200 bg-surface-light p-8 shadow-sm">
+            <div className="size-16 rounded-full bg-accent-brand/10 text-accent-brand flex items-center justify-center mx-auto mb-4">
+              <ShieldCheck className="size-8" />
             </div>
-            <h2 className="font-display text-xl font-bold text-text-primary mb-2">Two-Factor Authentication</h2>
-            <p className="text-text-secondary text-sm mb-6">Enter the code from your authenticator app</p>
+            <h2 className="text-2xl font-extrabold text-ink-primary mb-2">Two-Factor Authentication</h2>
+            <p className="text-ink-secondary text-xs mb-6">Enter the 6-digit verification code from your authenticator app.</p>
 
-            {mfaError && <div className="p-3 bg-error/10 border border-error/20 rounded-xl text-sm text-error mb-4">{mfaError}</div>}
+            {mfaError && (
+              <div className="mb-4 p-3.5 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-700 font-semibold flex items-center gap-2">
+                <AlertCircle className="size-4 shrink-0" />
+                <span>{mfaError}</span>
+              </div>
+            )}
 
             {!useRecovery ? (
-              <form onSubmit={handleMfaVerify} className="space-y-5">
+              <form onSubmit={handleMfaVerify} className="space-y-4">
                 <input
                   type="text"
                   required
@@ -148,36 +153,36 @@ function LoginForm() {
                   placeholder="000000"
                   value={totpCode}
                   onChange={(e) => setTotpCode(e.target.value)}
-                  className="input-field w-full text-center text-2xl tracking-[0.3em]"
+                  className="w-full rounded-2xl border border-slate-200 bg-surface-brand px-4 py-3 text-center text-2xl font-mono tracking-[0.3em] text-ink-primary focus:border-accent-brand focus:outline-none"
                 />
-                <button type="submit" disabled={loading} className="btn-primary w-full py-3">
-                  {loading ? "Verifying..." : "Verify"}
-                </button>
-                <button type="button" onClick={() => setUseRecovery(true)} className="text-sm text-primary hover:underline">
-                  Use recovery code instead
+                <Button type="submit" variant="primary" size="lg" disabled={loading} className="w-full justify-center">
+                  {loading ? "Verifying..." : "Verify Code"}
+                </Button>
+                <button type="button" onClick={() => setUseRecovery(true)} className="text-xs font-bold text-accent-brand hover:underline">
+                  Use emergency recovery code instead
                 </button>
               </form>
             ) : (
-              <form onSubmit={handleMfaRecovery} className="space-y-5">
+              <form onSubmit={handleMfaRecovery} className="space-y-4">
                 <input
                   type="text"
                   required
-                  placeholder="Enter recovery code"
+                  placeholder="Enter 16-digit recovery code"
                   value={recoveryCode}
                   onChange={(e) => setRecoveryCode(e.target.value)}
-                  className="input-field"
+                  className="w-full rounded-2xl border border-slate-200 bg-surface-brand px-4 py-3 text-sm text-ink-primary focus:border-accent-brand focus:outline-none"
                 />
-                <button type="submit" disabled={loading} className="btn-primary w-full py-3">
+                <Button type="submit" variant="primary" size="lg" disabled={loading} className="w-full justify-center">
                   {loading ? "Verifying..." : "Recover Account"}
-                </button>
-                <button type="button" onClick={() => setUseRecovery(false)} className="text-sm text-text-secondary hover:underline">
-                  Back to TOTP code
+                </Button>
+                <button type="button" onClick={() => setUseRecovery(false)} className="text-xs font-bold text-ink-muted hover:underline">
+                  Back to 6-digit code
                 </button>
               </form>
             )}
           </div>
         </div>
-      </div>
+      </section>
     );
   }
 
@@ -199,70 +204,123 @@ function LoginForm() {
   };
 
   return (
-    <div className="min-h-[80vh] flex items-center justify-center bg-surface-warm">
-      <div className="w-full max-w-md mx-4">
+    <section className="bg-surface-brand pt-40 pb-24 sm:pt-44 sm:pb-32 min-h-[75vh] flex items-center">
+      <div className="w-full max-w-md mx-auto px-4">
         <div className="text-center mb-8">
-          <h1 className="font-display text-display-sm font-bold text-text-primary mb-2">Welcome back</h1>
-          <p className="text-text-secondary">Sign in to your ExcelRx account</p>
+          <span className="text-xs font-bold uppercase tracking-[0.22em] text-accent-brand">
+            Patient Portal
+          </span>
+          <h1 className="text-3xl font-extrabold text-ink-primary sm:text-4xl mt-2">
+            Welcome back
+          </h1>
+          <p className="text-sm text-ink-secondary mt-2">
+            Sign in to access your consultations, prescriptions, and orders.
+          </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-card p-6 sm:p-8 space-y-5">
-          {error && <div className="p-3 bg-error/10 border border-error/20 rounded-xl text-sm text-error">{error}</div>}
-          {resendMsg && <div className="p-3 bg-success/10 border border-success/20 rounded-xl text-sm text-success">{resendMsg}</div>}
+        <form onSubmit={handleSubmit} className="rounded-3xl border border-slate-200 bg-surface-light p-8 shadow-sm space-y-5">
+          {error && (
+            <div className="p-3.5 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-700 font-semibold flex items-center gap-2">
+              <AlertCircle className="size-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+          {resendMsg && (
+            <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-2xl text-xs text-emerald-700 font-semibold flex items-center gap-2">
+              <CheckCircle2 className="size-4 shrink-0" />
+              <span>{resendMsg}</span>
+            </div>
+          )}
           {verifyEmail && error.includes("verify your email") && (
-            <button type="button" onClick={handleResend} disabled={resending} className="text-sm text-primary hover:underline w-full text-center">
+            <button
+              type="button"
+              onClick={handleResend}
+              disabled={resending}
+              className="text-xs font-bold text-accent-brand hover:underline w-full text-center"
+            >
               {resending ? "Sending..." : "Resend verification email"}
             </button>
           )}
 
           <div>
-            <label htmlFor="email" className="block text-sm font-medium text-text-primary mb-1.5">Email</label>
-            <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="input-field" placeholder="you@example.com" autoComplete="email" />
+            <label htmlFor="email" className="block text-xs font-extrabold text-ink-primary mb-1.5 uppercase tracking-wider">
+              Email address
+            </label>
+            <input
+              id="email"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full rounded-2xl border border-slate-200 bg-surface-brand px-4 py-3 text-sm text-ink-primary focus:border-accent-brand focus:outline-none transition-colors"
+              placeholder="you@example.com"
+              autoComplete="email"
+            />
           </div>
 
           <div>
-            <label htmlFor="password" className="block text-sm font-medium text-text-primary mb-1.5">Password</label>
-            <input id="password" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} className="input-field" placeholder="Enter your password" autoComplete="current-password" />
+            <label htmlFor="password" className="block text-xs font-extrabold text-ink-primary mb-1.5 uppercase tracking-wider">
+              Password
+            </label>
+            <input
+              id="password"
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full rounded-2xl border border-slate-200 bg-surface-brand px-4 py-3 text-sm text-ink-primary focus:border-accent-brand focus:outline-none transition-colors"
+              placeholder="Enter your password"
+              autoComplete="current-password"
+            />
           </div>
 
-          <div className="flex items-center justify-between">
-            <label className="flex items-center gap-2 text-sm text-text-secondary cursor-pointer">
+          <div className="flex items-center justify-between pt-1">
+            <label className="flex items-center gap-2 text-xs font-semibold text-ink-secondary cursor-pointer">
               <input
                 type="checkbox"
                 checked={rememberMe}
                 onChange={(e) => setRememberMe(e.target.checked)}
-                className="rounded border-gray-300 text-primary focus:ring-primary"
+                className="size-4 rounded border-slate-300 text-accent-brand accent-accent-brand"
               />
               Remember me
             </label>
-            <Link href="/forgot-password" className="text-sm font-medium text-primary hover:text-primary-light">Forgot password?</Link>
+            <Link href="/forgot-password" className="text-xs font-bold text-accent-brand hover:underline">
+              Forgot password?
+            </Link>
           </div>
 
-          <button type="submit" disabled={loading} className="btn-primary w-full py-3">{loading ? "Signing in..." : "Sign In"}</button>
+          <Button type="submit" variant="primary" size="lg" disabled={loading} className="w-full py-3.5 justify-center">
+            {loading ? "Signing in..." : "Sign In to Account"}
+          </Button>
 
-          <p className="text-center text-sm text-text-secondary">
+          <p className="text-center text-xs text-ink-secondary pt-2">
             Don&apos;t have an account?{" "}
-            <Link href="/register" className="font-medium text-primary hover:text-primary-light">Create account</Link>
+            <Link href="/register" className="font-bold text-accent-brand hover:underline">
+              Create an account
+            </Link>
           </p>
         </form>
-
-        {isDev && (
-          <div className="mt-4 p-3 bg-primary/5 rounded-xl text-xs text-text-secondary">
-            <p className="font-medium text-text-primary mb-1">Demo info:</p>
-            <p>1. Register first at <Link href="/register" className="text-primary underline">/register</Link></p>
-            <p>2. Verify email via MailHog at <a href="http://localhost:8025" target="_blank" rel="noopener noreferrer" className="text-primary underline">localhost:8025</a></p>
-            <p>3. Then login here with your credentials</p>
-          </div>
-        )}
       </div>
-    </div>
+    </section>
   );
 }
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="min-h-[80vh] flex items-center justify-center"><div className="text-text-secondary">Loading...</div></div>}>
-      <LoginForm />
-    </Suspense>
+    <>
+      <Suspense
+        fallback={
+          <div className="min-h-[70vh] flex items-center justify-center bg-surface-brand">
+            <div className="text-center space-y-3">
+              <div className="size-10 rounded-full border-4 border-accent-brand/20 border-t-accent-brand animate-spin mx-auto" />
+              <p className="text-sm font-semibold text-ink-muted">Loading sign in...</p>
+            </div>
+          </div>
+        }
+      >
+        <LoginForm />
+      </Suspense>
+      <SafetyStrip />
+    </>
   );
 }

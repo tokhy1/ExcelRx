@@ -70,7 +70,9 @@ export class InvoiceService {
           if (addr.line1) doc.text(addr.line1);
           if (addr.city) doc.text(`${addr.city}${addr.postcode ? `, ${addr.postcode}` : ""}`);
           if (addr.country) doc.text(addr.country);
-        } catch {}
+        } catch (_e) {
+          void _e;
+        }
       }
       doc.moveDown(1);
     }
@@ -83,7 +85,9 @@ export class InvoiceService {
         if (addr.line1) doc.text(addr.line1);
         if (addr.city) doc.text(`${addr.city}${addr.postcode ? `, ${addr.postcode}` : ""}`);
         if (addr.country) doc.text(addr.country);
-      } catch {}
+      } catch (_e) {
+        void _e;
+      }
       doc.moveDown(1);
     }
 

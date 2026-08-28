@@ -182,7 +182,9 @@ export class OrdersService {
       let currentMetadata = {};
       try {
         if (order.metadata) currentMetadata = JSON.parse(order.metadata);
-      } catch (e) {}
+      } catch (_e) {
+        void _e;
+      }
       updateData.metadata = JSON.stringify({ ...currentMetadata, ...dto.metadata });
     }
 

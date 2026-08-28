@@ -4,6 +4,18 @@ import { notFound } from "next/navigation";
 import { VariantSelector } from "./variant-selector";
 import type { Metadata } from "next";
 import { JsonLd } from "@/components/json-ld";
+import {
+  SectionHeading,
+  SafetyStrip,
+  Badge,
+  Breadcrumb,
+  BreadcrumbList,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@excelrx/ui";
+import { ArrowRight, ShieldCheck, UserCheck, Stethoscope, AlertTriangle } from "lucide-react";
 
 const SITE_URL = process.env.FRONTEND_URL ?? "http://localhost:8080";
 
@@ -19,10 +31,10 @@ export async function generateMetadata({
     const treatment = await getCatalogTreatment(slug);
     if (!treatment) return {};
     return {
-      title: treatment.name,
+      title: `${treatment.name} — Online Medical Consultation & Prescriptions`,
       description:
         treatment.description ??
-        `Start a free online consultation for ${treatment.name} at ExcelRx, a GPhC-registered UK online pharmacy.`,
+        `Start a confidential online consultation for ${treatment.name} at Excel Rx, a GPhC-registered UK online pharmacy.`,
       alternates: { canonical: `/treatments/${slug}` },
     };
   } catch {
@@ -43,7 +55,7 @@ export default async function TreatmentDetailPage({
     notFound();
   }
 
-  const productSlugs = treatment.products?.map((tp: any) => tp.product?.slug).filter(Boolean) || [];
+  const productSlugs = treatment.products?.map((tp: { product?: { slug?: string } }) => tp.product?.slug).filter(Boolean) as string[] || [];
 
   const breadcrumbLd = {
     "@context": "https://schema.org",
@@ -66,75 +78,132 @@ export default async function TreatmentDetailPage({
   };
 
   return (
-    <div className="bg-surface-warm min-h-screen">
+    <>
       <JsonLd data={breadcrumbLd} />
-      <div className="container-page py-8 sm:py-12">
-        <nav className="flex items-center gap-2 text-sm text-text-secondary mb-8">
-          <Link href="/treatments" className="hover:text-primary transition-colors">Treatments</Link>
-          <svg className="w-4 h-4 text-text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
-          <span className="text-text-primary font-medium">{treatment.name}</span>
-        </nav>
 
-        <div className="max-w-3xl">
-          <h1 className="font-display text-display-md font-bold text-text-primary mb-4">
-            {treatment.name}
-          </h1>
+      <section className="bg-surface-brand pt-36 pb-12 sm:pt-40 sm:pb-16">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
+          <Breadcrumb className="mb-6">
+            <BreadcrumbList>
+              <BreadcrumbItem>
+                <BreadcrumbLink href="/">Home</BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                <BreadcrumbLink href="/treatments">Treatments</BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                <BreadcrumbPage>{treatment.name}</BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
 
-          {treatment.description && (
-            <p className="text-body-lg mb-8">{treatment.description}</p>
-          )}
+          <SectionHeading
+            eyebrow="Clinical Treatment Service"
+            as="h1"
+            title={treatment.name}
+            intro={treatment.description || "Start a confidential online medical consultation. Every assessment is reviewed by a GMC-registered UK doctor."}
+          />
+        </div>
+      </section>
 
-          <div className="bg-white rounded-2xl shadow-card p-6 sm:p-8 mb-8">
-            <h2 className="font-display text-lg font-semibold text-text-primary mb-5">How it works</h2>
-            <div className="space-y-5">
-              {[
-                { step: "1", title: "Complete a consultation", desc: "Answer a few health questions about your condition. It only takes a few minutes." },
-                { step: "2", title: "Doctor reviews your answers", desc: "A UK-registered doctor reviews your consultation — usually within hours." },
-                { step: "3", title: "Treatment dispatched discreetly", desc: "If approved, your prescription is dispensed by our pharmacy and delivered in plain packaging." },
-              ].map((item) => (
-                <div key={item.step} className="flex gap-4">
-                  <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
-                    <span className="text-sm font-bold text-primary">{item.step}</span>
-                  </div>
-                  <div>
-                    <p className="font-medium text-text-primary mb-0.5">{item.title}</p>
-                    <p className="text-sm text-text-secondary">{item.desc}</p>
-                  </div>
+      <section className="bg-surface-brand pb-20 sm:pb-28">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 space-y-10">
+          {/* Variant Selector Component */}
+          <VariantSelector productSlugs={productSlugs} slug={slug} />
+
+          {/* 3-Step Process Breakdown */}
+          <div className="rounded-3xl border border-slate-200 bg-surface-light p-8 sm:p-10 shadow-sm">
+            <h2 className="text-2xl font-extrabold text-ink-primary mb-8">How your consultation works</h2>
+            <div className="grid gap-6 sm:grid-cols-3">
+              <div className="space-y-3">
+                <div className="flex size-10 items-center justify-center rounded-xl bg-accent-brand/15 text-accent-brand">
+                  <UserCheck className="size-5" />
                 </div>
-              ))}
+                <h3 className="text-base font-bold text-ink-primary">1. Online Questionnaire</h3>
+                <p className="text-xs leading-relaxed text-ink-secondary">
+                  Answer questions about your symptoms, medical history, and existing medications.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex size-10 items-center justify-center rounded-xl bg-accent-soft/25 text-ink-primary">
+                  <Stethoscope className="size-5" />
+                </div>
+                <h3 className="text-base font-bold text-ink-primary">2. Doctor Evaluation</h3>
+                <p className="text-xs leading-relaxed text-ink-secondary">
+                  Dr Zubair Gani Wani (GMC #7042110) or our medical team reviews your file to evaluate safety.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex size-10 items-center justify-center rounded-xl bg-accent-brand/15 text-accent-brand">
+                  <ShieldCheck className="size-5" />
+                </div>
+                <h3 className="text-base font-bold text-ink-primary">3. Pharmacy Dispensing</h3>
+                <p className="text-xs leading-relaxed text-ink-secondary">
+                  Our Cardiff registered pharmacy dispenses and sends your prescription in plain packaging.
+                </p>
+              </div>
             </div>
           </div>
 
-          <VariantSelector productSlugs={productSlugs} slug={slug} />
+          {/* Red Flags / Contraindication Notice */}
+          <div className="rounded-3xl border-2 border-accent-brand bg-surface-light p-8 sm:p-10 shadow-sm">
+            <div className="flex items-center gap-3 mb-4">
+              <AlertTriangle className="size-6 text-accent-brand" />
+              <h2 className="text-xl font-extrabold text-ink-primary">When not to use this online service</h2>
+            </div>
+            <p className="text-sm leading-relaxed text-ink-secondary mb-4">
+              If you have sudden severe symptoms, severe chest pain, shortness of breath, or emergency complications, you must seek urgent in-person medical care:
+            </p>
+            <ul className="space-y-2 text-sm text-ink-secondary">
+              <li className="flex items-start gap-2">
+                <span className="size-1.5 rounded-full bg-accent-brand mt-2 shrink-0" />
+                <span>Call <strong className="text-ink-primary">999</strong> immediately for emergency medical crises.</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="size-1.5 rounded-full bg-accent-brand mt-2 shrink-0" />
+                <span>Call <strong className="text-ink-primary">NHS 111</strong> or contact your local GP practice for urgent non-emergency medical advice.</span>
+              </li>
+            </ul>
+          </div>
 
+          {/* Available Medicines List */}
           {treatment.products && treatment.products.length > 0 && (
-            <div className="mt-12">
-              <h2 className="font-display text-lg font-semibold text-text-primary mb-5">
-                Available products
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {treatment.products.map(({ product }: any) => (
+            <div className="rounded-3xl border border-slate-200 bg-surface-light p-8 sm:p-10 shadow-sm">
+              <h2 className="text-2xl font-extrabold text-ink-primary mb-6">Available medications in this category</h2>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {treatment.products.map(({ product }: { product: { id: string; name: string; slug: string; isPrescriptionOnly?: boolean; description?: string | null } }) => (
                   <Link
                     key={product.id}
                     href={`/products/${product.slug}`}
-                    className="flex items-center gap-4 p-4 bg-white rounded-xl border border-gray-100 hover:shadow-soft hover:border-primary/20 transition-all group"
+                    className="p-5 rounded-2xl bg-surface-brand border border-slate-200 hover:border-accent-brand hover:shadow-md transition-all flex items-center justify-between group"
                   >
-                    <div className="w-14 h-14 rounded-xl bg-primary/5 flex items-center justify-center flex-shrink-0">
-                      <svg className="w-7 h-7 text-primary/40" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
-                      </svg>
-                    </div>
                     <div>
-                      <p className="font-medium text-text-primary group-hover:text-primary transition-colors">{product.name}</p>
-                      {product.isPrescriptionOnly && <span className="text-xs text-secondary-dark">Prescription only</span>}
+                      <div className="mb-2">
+                        <Badge variant={product.isPrescriptionOnly ? "pom" : "otc"}>
+                          {product.isPrescriptionOnly ? "Prescription Only" : "Pharmacy Medicine"}
+                        </Badge>
+                      </div>
+                      <h4 className="text-base font-extrabold text-ink-primary group-hover:text-accent-brand transition-colors">
+                        {product.name}
+                      </h4>
+                      <p className="text-xs text-ink-secondary mt-1 line-clamp-1">
+                        {product.description || "UK licensed treatment."}
+                      </p>
                     </div>
+                    <ArrowRight className="size-5 text-accent-brand group-hover:translate-x-1 transition-transform shrink-0 ml-4" />
                   </Link>
                 ))}
               </div>
             </div>
           )}
         </div>
-      </div>
-    </div>
+      </section>
+
+      <SafetyStrip />
+    </>
   );
 }
