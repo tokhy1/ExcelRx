@@ -14,7 +14,11 @@ export class SupportService {
   }
 
   async listUserTickets(userId: string) {
-    return db.select().from(supportTickets).where(eq(supportTickets.userId, userId)).orderBy(desc(supportTickets.createdAt));
+    return db
+      .select()
+      .from(supportTickets)
+      .where(eq(supportTickets.userId, userId))
+      .orderBy(desc(supportTickets.createdAt));
   }
 
   async getTicket(ticketId: string, userId?: string) {
@@ -37,10 +41,14 @@ export class SupportService {
   }
 
   async addReply(ticketId: string, userId: string, message: string, isAdmin = false) {
+    const whereClause = isAdmin
+      ? eq(supportTickets.id, ticketId)
+      : and(eq(supportTickets.id, ticketId), eq(supportTickets.userId, userId));
+
     const [ticket] = await db
       .select({ id: supportTickets.id })
       .from(supportTickets)
-      .where(and(eq(supportTickets.id, ticketId), eq(supportTickets.userId, userId)))
+      .where(whereClause)
       .limit(1);
 
     if (!ticket) throw new NotFoundException("Ticket not found");

@@ -4,6 +4,7 @@ import {
   ArgumentsHost,
   HttpException,
   HttpStatus,
+  Logger,
 } from "@nestjs/common";
 import { Request, Response } from "express";
 
@@ -18,6 +19,8 @@ interface Rfc7807Body {
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
+  private readonly logger = new Logger(HttpExceptionFilter.name);
+
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
@@ -54,6 +57,15 @@ export class HttpExceptionFilter implements ExceptionFilter {
       detail = process.env.NODE_ENV === "production"
         ? "An unexpected error occurred."
         : exception.message;
+    }
+
+    if (status >= 500) {
+      const stack = exception instanceof Error ? exception.stack : undefined;
+      const message = exception instanceof Error ? exception.message : String(exception);
+      this.logger.error(
+        `[500 ERROR] ${request.method} ${request.url} - ${message}`,
+        stack,
+      );
     }
 
     const body: Rfc7807Body = {

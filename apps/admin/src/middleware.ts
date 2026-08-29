@@ -22,7 +22,6 @@ const dashboardRoutes = [
   "/feature-flags",
   "/health",
   "/blog",
-  "/cms",
 ];
 
 export function middleware(request: NextRequest) {

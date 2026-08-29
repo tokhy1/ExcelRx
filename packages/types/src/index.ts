@@ -7,3 +7,4 @@ export * from "./auth/token.dto";
 export * from "./auth/mfa.dto";
 export * from "./catalog/catalog.schema";
 export * from "./blog/blog.schema";
+export * from "./admin/admin.schema";

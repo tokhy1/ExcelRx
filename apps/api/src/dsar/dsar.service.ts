@@ -16,14 +16,31 @@ import { eq } from "drizzle-orm";
 export class DsarService {
   /**
    * Aggregate all personal data we hold for a user (GDPR Article 15 / data
-   * portability). Reads existing tables; no new table required.
+   * portability). Strips sensitive authentication hashes and internal security metadata.
    */
   async exportUserData(userId: string) {
-    const [profile] = await db
+    const [rawProfile] = await db
       .select()
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);
+
+    // Sanitize sensitive credentials and auth secrets from GDPR export
+    const safeProfile = rawProfile
+      ? {
+          id: rawProfile.id,
+          email: rawProfile.email,
+          firstName: rawProfile.firstName,
+          lastName: rawProfile.lastName,
+          phone: rawProfile.phone,
+          dateOfBirth: rawProfile.dateOfBirth,
+          emailVerified: rawProfile.emailVerified,
+          mfaEnabled: rawProfile.mfaEnabled,
+          status: rawProfile.status,
+          createdAt: rawProfile.createdAt,
+          updatedAt: rawProfile.updatedAt,
+        }
+      : null;
 
     const [addresses, userOrders, userConsultations, medical, tickets] =
       await Promise.all([
@@ -40,7 +57,7 @@ export class DsarService {
     return {
       exportedAt: new Date().toISOString(),
       schemaVersion: 1,
-      profile,
+      profile: safeProfile,
       addresses,
       orders: userOrders,
       consultations: userConsultations,

@@ -1,0 +1,303 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { S3Client, PutObjectCommand, HeadBucketCommand, CreateBucketCommand, PutBucketPolicyCommand } from "@aws-sdk/client-s3";
+import { db } from "./index";
+import { doctors, pharmacists, blogPosts, blogCategories, products, productImages } from "./schema";
+import { eq, and } from "drizzle-orm";
+
+const MIME_MAP: Record<string, string> = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".pdf": "application/pdf",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".svg": "image/svg+xml",
+  ".md": "text/markdown; charset=utf-8",
+  ".json": "application/json",
+};
+
+function getMimeType(filePath: string): string {
+  const ext = path.extname(filePath).toLowerCase();
+  return MIME_MAP[ext] || "application/octet-stream";
+}
+
+function parseMarkdownFrontmatter(content: string) {
+  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
+  if (!match) {
+    return { metadata: {} as Record<string, string>, body: content };
+  }
+
+  const [, frontmatter, body] = match;
+  const metadata: Record<string, string> = {};
+
+  if (frontmatter) {
+    for (const line of frontmatter.split(/\r?\n/)) {
+      const colonIdx = line.indexOf(":");
+      if (colonIdx !== -1) {
+        const key = line.slice(0, colonIdx).trim();
+        let val = line.slice(colonIdx + 1).trim();
+        if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+          val = val.slice(1, -1);
+        }
+        metadata[key] = val;
+      }
+    }
+  }
+
+  return { metadata, body: (body || "").trim() };
+}
+
+async function ensureBucket(client: S3Client, bucketName: string) {
+  try {
+    await client.send(new HeadBucketCommand({ Bucket: bucketName }));
+  } catch (_e) {
+    console.log(`Bucket ${bucketName} does not exist. Creating...`);
+    try {
+      await client.send(new CreateBucketCommand({ Bucket: bucketName }));
+      const policy = JSON.stringify({
+        Version: "2012-10-17",
+        Statement: [{
+          Effect: "Allow",
+          Principal: "*",
+          Action: "s3:GetObject",
+          Resource: `arn:aws:s3:::${bucketName}/*`,
+        }],
+      });
+      await client.send(new PutBucketPolicyCommand({ Bucket: bucketName, Policy: policy }));
+      console.log(`Created bucket ${bucketName} with public-read policy.`);
+    } catch (createErr) {
+      console.warn(`Could not create bucket ${bucketName}: ${(createErr as Error).message}`);
+    }
+  }
+}
+
+async function syncDirectory(
+  client: S3Client,
+  bucketName: string,
+  baseDir: string,
+  currentDir: string = baseDir,
+  s3Prefix: string = "",
+): Promise<Array<{ localPath: string; s3Key: string; mimeType: string }>> {
+  const results: Array<{ localPath: string; s3Key: string; mimeType: string }> = [];
+  if (!fs.existsSync(currentDir)) return results;
+
+  const entries = fs.readdirSync(currentDir, { withFileTypes: true });
+
+  for (const entry of entries) {
+    const fullPath = path.join(currentDir, entry.name);
+    if (entry.isDirectory()) {
+      const subResults = await syncDirectory(
+        client,
+        bucketName,
+        baseDir,
+        fullPath,
+        s3Prefix ? `${s3Prefix}/${entry.name}` : entry.name,
+      );
+      results.push(...subResults);
+    } else if (entry.isFile()) {
+      const ext = path.extname(entry.name).toLowerCase();
+      // Strict rejection of GIF files
+      if (ext === ".gif") {
+        console.warn(`[storage-sync] Skipping disallowed GIF file: ${entry.name}`);
+        continue;
+      }
+
+      const s3Key = s3Prefix ? `${s3Prefix}/${entry.name}` : entry.name;
+      const mimeType = getMimeType(entry.name);
+      const fileBuffer = fs.readFileSync(fullPath);
+
+      await client.send(
+        new PutObjectCommand({
+          Bucket: bucketName,
+          Key: s3Key,
+          Body: fileBuffer,
+          ContentType: mimeType,
+          CacheControl: "public, max-age=31536000, immutable",
+        }),
+      );
+
+      console.log(`[storage-sync] Uploaded: ${s3Key} (${mimeType}, ${fileBuffer.length} bytes)`);
+      results.push({ localPath: fullPath, s3Key, mimeType });
+    }
+  }
+
+  return results;
+}
+
+export async function seedStorage() {
+  console.log("=== EXCELRX S3 STORAGE SEED & SYNC ===");
+
+  const s3Endpoint = process.env.S3_ENDPOINT || "http://localhost:9000";
+  const s3Bucket = process.env.S3_BUCKET || "excelrx-media";
+  const s3AccessKey = process.env.S3_ACCESS_KEY || "minioadmin";
+  const s3SecretKey = process.env.S3_SECRET_KEY || "minioadmin";
+  const s3Region = process.env.S3_REGION || "us-east-1";
+  const s3ForcePathStyle = process.env.S3_FORCE_PATH_STYLE !== "false";
+
+  const s3Client = new S3Client({
+    endpoint: s3Endpoint,
+    region: s3Region,
+    credentials: {
+      accessKeyId: s3AccessKey,
+      secretAccessKey: s3SecretKey,
+    },
+    forcePathStyle: s3ForcePathStyle,
+  });
+
+  await ensureBucket(s3Client, s3Bucket);
+
+  // Path to local uploads staging directory
+  const rootDir = path.resolve(__dirname, "../../..");
+  const uploadsDir = path.join(rootDir, "apps/web/public/uploads");
+
+  if (!fs.existsSync(uploadsDir)) {
+    console.log(`Uploads staging directory ${uploadsDir} not found.`);
+    return;
+  }
+
+  console.log(`Scanning local uploads from: ${uploadsDir}`);
+  const uploaded = await syncDirectory(s3Client, s3Bucket, uploadsDir);
+  console.log(`Synced ${uploaded.length} objects to bucket ${s3Bucket}`);
+
+  // Base URL calculation for public assets
+  const publicBaseUrl = s3ForcePathStyle
+    ? `${s3Endpoint.replace(/\/$/, "")}/${s3Bucket}`
+    : `https://${s3Bucket}.s3.${s3Region}.amazonaws.com`;
+
+  // 1. Link Team Portraits
+  const doctorImgUrl = `${publicBaseUrl}/team/dr-zubair-wani.jpg`;
+
+  await db
+    .update(pharmacists)
+    .set({ updatedAt: new Date() })
+    .where(eq(pharmacists.gphcNumber, "2231157"));
+
+  await db
+    .update(doctors)
+    .set({ signatureImageUrl: doctorImgUrl, updatedAt: new Date() })
+    .where(eq(doctors.gmcNumber, "7042110"));
+
+  console.log("[db-link] Linked Superintendent & Prescriber S3 portraits to database.");
+
+  // 2. Sync Markdown Blog Articles
+  const articlesDir = path.join(uploadsDir, "blogs/articles");
+  if (fs.existsSync(articlesDir)) {
+    const articleFiles = fs.readdirSync(articlesDir).filter((f) => f.endsWith(".md"));
+
+    for (const file of articleFiles) {
+      const filePath = path.join(articlesDir, file);
+      const rawContent = fs.readFileSync(filePath, "utf-8");
+      const { metadata, body } = parseMarkdownFrontmatter(rawContent);
+
+      const slug = metadata.slug || path.basename(file, ".md");
+      const title = metadata.title || slug;
+      const excerpt = metadata.excerpt || "";
+      const readingTimeMinutes = parseInt(metadata.readingTimeMinutes || "5", 10);
+      const categoryName = metadata.category || "General";
+
+      // Ensure category exists
+      let [cat] = await db
+        .select()
+        .from(blogCategories)
+        .where(eq(blogCategories.slug, categoryName.toLowerCase().replace(/\s+/g, "-")))
+        .limit(1);
+
+      if (!cat) {
+        [cat] = await db
+          .insert(blogCategories)
+          .values({
+            name: categoryName,
+            slug: categoryName.toLowerCase().replace(/\s+/g, "-"),
+          })
+          .returning();
+      }
+
+      // Upsert blog post
+      const [existingPost] = await db
+        .select()
+        .from(blogPosts)
+        .where(eq(blogPosts.slug, slug))
+        .limit(1);
+
+      if (existingPost) {
+        await db
+          .update(blogPosts)
+          .set({
+            title,
+            excerpt,
+            content: body,
+            categoryId: cat?.id ?? null,
+            status: "published",
+            readingTimeMinutes,
+            updatedAt: new Date(),
+          })
+          .where(eq(blogPosts.id, existingPost.id));
+        console.log(`[db-link] Updated blog post: ${slug}`);
+      } else {
+        await db.insert(blogPosts).values({
+          title,
+          slug,
+          excerpt,
+          content: body,
+          categoryId: cat?.id ?? null,
+          status: "published",
+          publishedAt: new Date(),
+          readingTimeMinutes,
+        });
+        console.log(`[db-link] Created blog post: ${slug}`);
+      }
+    }
+  }
+
+  // 3. Sync Catalog Product Images
+  const productsDir = path.join(uploadsDir, "products");
+  if (fs.existsSync(productsDir)) {
+    const productFiles = fs.readdirSync(productsDir).filter((f) => {
+      const ext = path.extname(f).toLowerCase();
+      return [".jpg", ".jpeg", ".png", ".webp"].includes(ext);
+    });
+
+    for (const file of productFiles) {
+      const ext = path.extname(file);
+      const fileBase = path.basename(file, ext);
+
+      const [matchedProduct] = await db
+        .select({ id: products.id, name: products.name, slug: products.slug })
+        .from(products)
+        .where(eq(products.slug, fileBase))
+        .limit(1);
+
+      if (matchedProduct) {
+        const imgUrl = `${publicBaseUrl}/products/${file}`;
+        const [existingImg] = await db
+          .select()
+          .from(productImages)
+          .where(and(eq(productImages.productId, matchedProduct.id), eq(productImages.url, imgUrl)))
+          .limit(1);
+
+        if (!existingImg) {
+          await db.insert(productImages).values({
+            productId: matchedProduct.id,
+            url: imgUrl,
+            altText: `${matchedProduct.name} package presentation`,
+            orderIndex: 0,
+          });
+          console.log(`[db-link] Linked product image ${file} to product ${matchedProduct.slug}`);
+        }
+      }
+    }
+  }
+
+  console.log("=== S3 STORAGE SEED & SYNC COMPLETED SUCCESSFULLY ===");
+}
+
+if (require.main === module) {
+  seedStorage()
+    .then(() => process.exit(0))
+    .catch((err) => {
+      console.error("[storage-sync] Fatal error:", err);
+      process.exit(1);
+    });
+}

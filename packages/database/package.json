@@ -26,10 +26,13 @@
     "db:push:force": "drizzle-kit push --force",
     "db:seed-dev": "tsx src/seed-dev.ts",
     "db:seed-prod": "tsx src/seed-prod.ts",
+    "db:seed-storage": "tsx src/seed-storage.ts",
+    "db:create-admin": "tsx src/seed-admin.ts",
     "clean": "rm -rf .turbo dist"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1101.0",
+    "argon2": "^0.45.1",
     "dotenv": "^16.4.5",
     "drizzle-orm": "^0.43.1",
     "postgres": "^3.4.5"

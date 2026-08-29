@@ -796,14 +796,24 @@ export class PaymentsService {
   private async decrementInventory(orderId: string) {
     try {
       const items = await db
-        .select({ variantId: orderItems.variantId, quantity: orderItems.quantity })
+        .select({
+          variantId: orderItems.variantId,
+          quantity: orderItems.quantity,
+          isPrescriptionOnly: products.isPrescriptionOnly,
+        })
         .from(orderItems)
+        .innerJoin(productVariants, eq(orderItems.variantId, productVariants.id))
+        .innerJoin(products, eq(productVariants.productId, products.id))
         .where(eq(orderItems.orderId, orderId));
 
-      if (items.length === 0) return;
+      const otcItems = items.filter((item) => !item.isPrescriptionOnly);
+      if (otcItems.length === 0) {
+        this.logger.log(`Order ${orderId} contains only prescription items; inventory deduction deferred to pharmacist dispensing`);
+        return;
+      }
 
       await db.transaction(async (tx) => {
-        for (const item of items) {
+        for (const item of otcItems) {
           const result = await tx
             .update(inventory)
             .set({

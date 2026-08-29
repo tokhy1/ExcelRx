@@ -133,28 +133,28 @@ services:
   # ==========================================================
 
   # Admin Panel (apps/admin) — Next.js on port 3001
-  # admin:
-  #   build:
-  #     context: ..
-  #     dockerfile: docker/Dockerfile.admin
-  #   container_name: excelrx-prod-admin
-  #   restart: unless-stopped
-  #   expose:
-  #     - "3001"
-  #   env_file:
-  #     - path: ../.env.production
-  #       required: false
-  #   environment:
-  #     NEXT_PUBLIC_API_URL: "/api"
-  #     API_URL: "http://api:4000/api/v1"
-  #   networks:
-  #     - excelrx-internal
-#   healthcheck:
-#     test: ["CMD", "node", "-e", "fetch('http://localhost:3001/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-  #     interval: 10s
-  #     timeout: 5s
-  #     retries: 5
-  #     start_period: 15s
+  admin:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.admin
+    container_name: excelrx-prod-admin
+    restart: unless-stopped
+    expose:
+      - "3001"
+    env_file:
+      - path: ../.env.production
+        required: false
+    environment:
+      NEXT_PUBLIC_API_URL: "/api"
+      API_URL: "http://api:4000/api/v1"
+    networks:
+      - excelrx-internal
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/admin').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   # ==========================================================
   # NOTE: No database, storage, or email services here.

@@ -20,4 +20,6 @@ export * from "./safety-strip";
 export * from "./trust-strip";
 export * from "./band";
 export * from "./icons";
+export * from "./confirm-dialog";
+export * from "./statistics-card";
 export { Alert, Modal } from "./components";
