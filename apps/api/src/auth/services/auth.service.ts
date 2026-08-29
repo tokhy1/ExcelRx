@@ -75,12 +75,6 @@ export class AuthService {
       throw new UnauthorizedException("Invalid email or password");
     }
 
-    if (!user.emailVerified) {
-      throw new UnauthorizedException(
-        "Please verify your email address before logging in. Check your inbox for the verification link.",
-      );
-    }
-
     if (user.mfaEnabled) {
       const mfaToken = this.jwtService.sign(
         {
@@ -212,6 +206,9 @@ export class AuthService {
         roles: roleNames,
         tokenVersion: user.tokenVersion,
         sessId: session.id,
+        emailVerified: user.emailVerified,
+        mustChangePassword: user.mustChangePassword,
+        mfaEnabled: user.mfaEnabled,
       },
       { expiresIn: ACCESS_TOKEN_EXPIRY_SECONDS },
     );
@@ -237,7 +234,8 @@ export class AuthService {
         lastName: user.lastName,
         roles: roleNames,
         emailVerified: user.emailVerified,
-        mfaEnabled: user.mfaEnabled, // P1 FIX: was missing — frontend showed stale MFA state after TOTP login
+        mustChangePassword: user.mustChangePassword,
+        mfaEnabled: user.mfaEnabled,
       },
       sessionId: session.id,
     };
@@ -298,6 +296,7 @@ export class AuthService {
         phone: users.phone,
         dateOfBirth: users.dateOfBirth,
         emailVerified: users.emailVerified,
+        mustChangePassword: users.mustChangePassword,
         mfaEnabled: users.mfaEnabled,
         status: users.status,
         createdAt: users.createdAt,

@@ -16,17 +16,28 @@ export function AuthGuard({ children, requiredRoles }: { children: React.ReactNo
     if (status === "guest") {
       setRedirecting(true);
       router.push("/login");
-    } else if (status === "authenticated") {
-      setRedirecting(false);
-    }
-  }, [status, router]);
+    } else if (status === "authenticated" && user) {
+      const isStaff = user.roles?.some((role) =>
+        ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support"].includes(role),
+      );
 
-  useEffect(() => {
-    if (status === "authenticated" && !hasRequiredRole) {
-      setRedirecting(true);
-      router.push("/unauthorized");
+      if (!user.emailVerified) {
+        setRedirecting(true);
+        router.push("/verify-email");
+      } else if (user.mustChangePassword) {
+        setRedirecting(true);
+        router.push("/change-password");
+      } else if (isStaff && !user.mfaEnabled) {
+        setRedirecting(true);
+        router.push("/setup-mfa");
+      } else if (!hasRequiredRole) {
+        setRedirecting(true);
+        router.push("/unauthorized");
+      } else {
+        setRedirecting(false);
+      }
     }
-  }, [status, hasRequiredRole, router]);
+  }, [status, user, hasRequiredRole, router]);
 
   useEffect(() => {
     if (redirecting && status === "authenticated") {

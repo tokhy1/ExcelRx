@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { PutObjectCommand, GetObjectCommand, DeleteObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { PutObjectCommand, GetObjectCommand, DeleteObjectCommand, S3Client, S3ClientConfig } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import * as path from "node:path";
 import * as crypto from "node:crypto";
@@ -11,59 +11,72 @@ export class StorageService {
   private readonly s3: S3Client;
   private readonly s3Public: S3Client;
   private readonly bucket: string;
-  private readonly endpoint: string;
+  private readonly endpoint?: string;
   private readonly publicEndpoint: string;
+  private readonly region: string;
+  private readonly isCustomEndpoint: boolean;
 
   constructor(private readonly config: ConfigService) {
-    const endpoint = this.config.get<string>("S3_ENDPOINT", "http://localhost:9000");
-    // Browser-reachable host for presigned/public URLs. The API reaches MinIO
-    // by its Docker service name (e.g. http://minio:9000), but the browser must
-    // use the published host (http://localhost:9000). Derive it from the
-    // internal endpoint so it works without extra config; S3_PUBLIC_ENDPOINT
-    // can override when set.
-    const publicEndpoint = process.env.S3_PUBLIC_ENDPOINT || endpoint.replace(/minio(?=:)/, "localhost");
-    const region = this.config.get<string>("S3_REGION", "us-east-1");
+    const rawEndpoint = this.config.get<string>("S3_ENDPOINT");
+    const region = this.config.get<string>("S3_REGION", "eu-west-2");
     const accessKey = this.config.get<string>("S3_ACCESS_KEY");
     const secretKey = this.config.get<string>("S3_SECRET_KEY");
-    const forcePathStyle = this.config.get<string>("S3_FORCE_PATH_STYLE", "true") === "true";
+    const forcePathStyle = this.config.get<string>("S3_FORCE_PATH_STYLE", "false") === "true";
+    const bucket = this.config.get<string>("S3_BUCKET", "excelrx-media");
+    const publicEndpointOverride = this.config.get<string>("S3_PUBLIC_ENDPOINT");
 
-    if (!accessKey && process.env.NODE_ENV === "production") {
-      throw new Error("S3_ACCESS_KEY is required in production");
+    this.bucket = bucket;
+    this.region = region;
+
+    // Dual-Mode Credentials & Endpoint Resolution
+    // Mode A: Static Credentials (Local MinIO / Dev / Custom S3)
+    if (accessKey && secretKey) {
+      const endpoint = rawEndpoint || "http://localhost:9000";
+      const publicEndpoint = publicEndpointOverride || endpoint.replace(/minio(?=:)/, "localhost");
+      this.endpoint = endpoint;
+      this.publicEndpoint = publicEndpoint;
+      this.isCustomEndpoint = true;
+
+      const clientConfig: S3ClientConfig = {
+        endpoint,
+        region,
+        credentials: {
+          accessKeyId: accessKey,
+          secretAccessKey: secretKey,
+        },
+        forcePathStyle,
+      };
+
+      this.s3 = new S3Client(clientConfig);
+
+      this.s3Public = new S3Client({
+        ...clientConfig,
+        endpoint: publicEndpoint,
+      });
+
+      this.logger.log(`StorageService initialized with static credentials: ${endpoint}/${this.bucket} (public: ${publicEndpoint})`);
+    } 
+    // Mode B: AWS Production with EC2 IAM Role / Task Role (No static keys in env)
+    else {
+      this.isCustomEndpoint = Boolean(rawEndpoint && !rawEndpoint.includes("localhost") && !rawEndpoint.includes("minio"));
+      this.endpoint = this.isCustomEndpoint ? rawEndpoint : undefined;
+      this.publicEndpoint = publicEndpointOverride || `https://${this.bucket}.s3.${region}.amazonaws.com`;
+
+      const prodConfig: S3ClientConfig = {
+        region,
+        forcePathStyle: forcePathStyle || false,
+      };
+
+      if (this.endpoint) {
+        prodConfig.endpoint = this.endpoint;
+      }
+
+      // AWS SDK v3 Default Credential Provider Chain resolves credentials via EC2 IMDSv2 / IAM Role
+      this.s3 = new S3Client(prodConfig);
+      this.s3Public = this.s3;
+
+      this.logger.log(`StorageService initialized via AWS IAM Instance Role / Default Credential Chain: bucket=${this.bucket}, region=${region}, publicEndpoint=${this.publicEndpoint}`);
     }
-    if (!secretKey && process.env.NODE_ENV === "production") {
-      throw new Error("S3_SECRET_KEY is required in production");
-    }
-
-    this.bucket = this.config.get<string>("S3_BUCKET", "excelrx-media");
-    this.endpoint = endpoint;
-    this.publicEndpoint = publicEndpoint;
-
-    // Internal client used for PUT/DELETE — talks to the storage service
-    // using the container-resolvable hostname (e.g. http://minio:9000).
-    this.s3 = new S3Client({
-      endpoint,
-      region,
-      credentials: {
-        accessKeyId: accessKey || "minioadmin",
-        secretAccessKey: secretKey || "minioadmin",
-      },
-      forcePathStyle,
-    });
-
-    // Public client used to mint presigned GET URLs. Its endpoint is the
-    // browser-reachable host (e.g. http://localhost:9000) so the signed
-    // URL's Host matches what the browser actually requests.
-    this.s3Public = new S3Client({
-      endpoint: publicEndpoint,
-      region,
-      credentials: {
-        accessKeyId: accessKey || "minioadmin",
-        secretAccessKey: secretKey || "minioadmin",
-      },
-      forcePathStyle,
-    });
-
-    this.logger.log(`StorageService initialized: ${endpoint}/${this.bucket} (public: ${publicEndpoint})`);
   }
 
   getBucket(): string {
@@ -85,6 +98,7 @@ export class StorageService {
         Key: key,
         Body: buffer,
         ContentType: mimeType,
+        CacheControl: "public, max-age=31536000, immutable",
       }),
     );
 
@@ -107,11 +121,6 @@ export class StorageService {
     return getSignedUrl(this.s3Public, new GetObjectCommand({ Bucket: this.bucket, Key: key }), { expiresIn });
   }
 
-  /**
-   * Build a time-limited, browser-reachable presigned GET URL from a stored
-   * public URL. The object key is extracted from the path so this works
-   * regardless of whether the stored URL uses the internal or public host.
-   */
   async getSignedUrlFromPublicUrl(publicUrl: string, expiresIn: number = 3600): Promise<string> {
     const key = this.getKeyFromUrl(publicUrl);
     return getSignedUrl(
@@ -121,22 +130,27 @@ export class StorageService {
     );
   }
 
-  /**
-   * Delete the underlying storage object referenced by a stored public URL.
-   * Used when a media/image database record is removed so the object does not
-   * become an orphan.
-   */
   async deleteByUrl(publicUrl: string): Promise<void> {
     const key = this.getKeyFromUrl(publicUrl);
     await this.deleteFile(key);
   }
 
   private getKeyFromUrl(publicUrl: string): string {
-    const u = new URL(publicUrl);
-    return u.pathname.replace(/^\/[^/]+\//, "");
+    try {
+      const u = new URL(publicUrl);
+      if (this.isCustomEndpoint) {
+        return u.pathname.replace(/^\/[^/]+\//, "");
+      }
+      return u.pathname.replace(/^\//, "");
+    } catch (_e) {
+      return publicUrl.replace(/^.*\/([^/]+\/[^/]+)$/, "$1");
+    }
   }
 
   buildPublicUrl(key: string): string {
-    return `${this.publicEndpoint}/${this.bucket}/${key}`;
+    if (this.isCustomEndpoint) {
+      return `${this.publicEndpoint}/${this.bucket}/${key}`;
+    }
+    return `${this.publicEndpoint.replace(/\/$/, "")}/${key}`;
   }
 }

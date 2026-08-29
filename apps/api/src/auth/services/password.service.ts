@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException } from "@nestjs/common";
+import { Injectable, BadRequestException, ForbiddenException } from "@nestjs/common";
 import * as argon2 from "argon2";
 import { db } from "@excelrx/database";
 import { users, passwordResets, sessions, refreshTokens, AUDIT_ACTIONS } from "@excelrx/database";
@@ -87,13 +87,17 @@ export class PasswordService {
     userAgent?: string,
   ) {
     const [user] = await db
-      .select({ id: users.id, passwordHash: users.passwordHash })
+      .select({ id: users.id, passwordHash: users.passwordHash, emailVerified: users.emailVerified })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);
 
     if (!user || !user.passwordHash) {
       throw new BadRequestException("User not found");
+    }
+
+    if (!user.emailVerified) {
+      throw new ForbiddenException("You must verify your email address before changing your password.");
     }
 
     const valid = await argon2.verify(user.passwordHash, dto.currentPassword);
@@ -120,6 +124,7 @@ export class PasswordService {
         .update(users)
         .set({
           passwordHash,
+          mustChangePassword: false,
           tokenVersion: sql`${users.tokenVersion} + 1`,
           updatedAt: new Date(),
         })

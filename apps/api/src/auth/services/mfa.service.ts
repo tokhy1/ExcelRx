@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException, NotFoundException, BadRequestException } from "@nestjs/common";
+import { Injectable, UnauthorizedException, NotFoundException, BadRequestException, ForbiddenException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import * as crypto from "node:crypto";
 import * as argon2 from "argon2";
@@ -29,6 +29,26 @@ export class MfaService {
   ) {}
 
   async setupMfa(userId: string) {
+    const [user] = await db
+      .select({
+        email: users.email,
+        emailVerified: users.emailVerified,
+        mustChangePassword: users.mustChangePassword,
+      })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    if (!user) throw new NotFoundException("User not found");
+
+    if (!user.emailVerified) {
+      throw new ForbiddenException("You must verify your email address before setting up MFA.");
+    }
+
+    if (user.mustChangePassword) {
+      throw new ForbiddenException("You must change your temporary password before setting up MFA.");
+    }
+
     const secret = generateSecret();
     const { MFA_SECRET } = validateEnv();
     const key = deriveMfaKey(MFA_SECRET);
@@ -38,14 +58,6 @@ export class MfaService {
       .update(users)
       .set({ mfaSecret: encryptedSecret, updatedAt: new Date() })
       .where(eq(users.id, userId));
-
-    const [user] = await db
-      .select({ email: users.email })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
-
-    if (!user) throw new NotFoundException("User not found");
 
     const otpauthUrl = generateURI({ issuer: "ExcelRx", label: user.email, secret });
     
@@ -61,12 +73,25 @@ export class MfaService {
 
   async enableMfa(userId: string, totpCode: string) {
     const [user] = await db
-      .select({ mfaSecret: users.mfaSecret, mfaEnabled: users.mfaEnabled })
+      .select({
+        mfaSecret: users.mfaSecret,
+        mfaEnabled: users.mfaEnabled,
+        emailVerified: users.emailVerified,
+        mustChangePassword: users.mustChangePassword,
+      })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);
 
     if (!user) throw new NotFoundException("User not found");
+
+    if (!user.emailVerified) {
+      throw new ForbiddenException("You must verify your email address before enabling MFA.");
+    }
+
+    if (user.mustChangePassword) {
+      throw new ForbiddenException("You must change your temporary password before enabling MFA.");
+    }
 
     if (user.mfaEnabled) {
       throw new BadRequestException("MFA is already enabled");

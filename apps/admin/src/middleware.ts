@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 // Routes that don't require authentication
-const publicRoutes = ["/login", "/login/mfa", "/unauthorized"];
+const publicRoutes = ["/login", "/login/mfa", "/unauthorized", "/verify-email"];
+
+// Onboarding routes for staff setup
+const onboardingRoutes = ["/verify-email", "/change-password", "/setup-mfa"];
 
 // Dashboard routes that require authentication
 const dashboardRoutes = [
@@ -22,6 +25,7 @@ const dashboardRoutes = [
   "/feature-flags",
   "/health",
   "/blog",
+  ...onboardingRoutes,
 ];
 
 export function middleware(request: NextRequest) {

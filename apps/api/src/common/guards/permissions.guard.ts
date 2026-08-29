@@ -96,10 +96,25 @@ export class PermissionsGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest();
     const user = request.user as
-      | { sub?: string; roles?: string[] }
+      | { sub?: string; roles?: string[]; emailVerified?: boolean; mustChangePassword?: boolean; mfaEnabled?: boolean }
       | undefined;
     if (!user || !user.sub) {
       throw new ForbiddenException("No authenticated user in request context");
+    }
+
+    if (user.emailVerified === false) {
+      throw new ForbiddenException("Email verification is required before accessing this resource");
+    }
+
+    if (user.mustChangePassword === true) {
+      throw new ForbiddenException("Password change is required before accessing this resource");
+    }
+
+    const userRoleNames = await this.loadUserRoleNames(user.sub);
+    const STAFF_ROLES = ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support"];
+    const isStaff = userRoleNames.some((r) => STAFF_ROLES.includes(r));
+    if (isStaff && user.mfaEnabled === false) {
+      throw new ForbiddenException("MFA enrollment is mandatory for staff members before accessing this resource");
     }
 
     // Load the user's permission set (cached by (userId, tokenVersion)).
@@ -120,7 +135,6 @@ export class PermissionsGuard implements CanActivate {
     // JWT payload alone (payload roles are a snapshot at login; this guard is
     // the source of truth for the request).
     if (requiredRoles.length > 0) {
-      const userRoleNames = await this.loadUserRoleNames(user.sub);
       const ok = requiredRoles.some((r) => userRoleNames.includes(r));
       if (!ok) {
         throw new ForbiddenException(

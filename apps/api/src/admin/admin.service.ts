@@ -37,6 +37,7 @@ import {
   settings,
   sessions,
   refreshTokens,
+  emailVerifications,
 } from "@excelrx/database";
 import { eq, and, desc, asc, sql, ilike, or, inArray, count, isNull, gte, lte, ne, type SQL } from "drizzle-orm";
 import * as argon2 from "argon2";
@@ -45,6 +46,7 @@ import { generateOpaqueToken } from "@excelrx/utils";
 import { loadRoleNames } from "../auth/services/auth.utils";
 import { AUDIT_ACTIONS } from "@excelrx/database";
 import { AuditService } from "../audit/audit.module";
+import { EmailService } from "../email/email.service";
 import { JwtService } from "@nestjs/jwt";
 import { assertAssignableRoles, validateUserUpdateSecurity } from "./admin-security.util";
 import { formatQuestionnaireAnswer } from "../lib/questionnaire-display";
@@ -55,10 +57,12 @@ import type * as adminDto from "./dto/admin.dto";
 export class AdminService {
   private readonly jwtService: JwtService;
   private readonly auditService: AuditService;
+  private readonly emailService?: EmailService;
 
-  constructor(jwtService?: JwtService, auditService?: AuditService) {
+  constructor(jwtService?: JwtService, auditService?: AuditService, emailService?: EmailService) {
     this.jwtService = jwtService || new JwtService();
     this.auditService = auditService || ({ log: async () => {} } as AuditService);
+    this.emailService = emailService;
   }
 
   async impersonateUser(targetUserId: string, currentUser: JwtPayload) {
@@ -630,7 +634,8 @@ export class AdminService {
     dto: { email: string; password: string; firstName?: string; lastName?: string; roles?: string[] },
     currentUser: JwtPayload,
   ) {
-    const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, dto.email.toLowerCase())).limit(1);
+    const email = dto.email.toLowerCase().trim();
+    const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
     if (existing.length > 0) throw new BadRequestException("Email already registered");
 
     if (dto.roles?.includes("SuperAdmin") && !currentUser.roles.includes("SuperAdmin")) {
@@ -641,18 +646,36 @@ export class AdminService {
       assertAssignableRoles(dto.roles);
     }
 
+    const STAFF_ROLES = ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support"];
+    const requestedRoles = dto.roles || ["User"];
+    const isStaff = requestedRoles.some((r) => STAFF_ROLES.includes(r));
+    const staffDomain = (process.env.STAFF_EMAIL_DOMAIN || "excelrx.co.uk").toLowerCase();
+
+    if (isStaff) {
+      if (!email.endsWith(`@${staffDomain}`)) {
+        throw new BadRequestException(`Staff user email must belong to the @${staffDomain} domain.`);
+      }
+    }
+
     if (dto.password.length < 8) throw new BadRequestException("Password must be at least 8 characters");
 
-    const passwordHash = await argon2.hash(dto.password);
+    const passwordHash = await argon2.hash(dto.password, {
+      type: argon2.argon2id,
+      memoryCost: 65536,
+      timeCost: 3,
+      parallelism: 4,
+    });
+
     const [user] = await db
       .insert(users)
       .values({
-        email: dto.email.toLowerCase(),
+        email,
         passwordHash,
         firstName: dto.firstName || null,
         lastName: dto.lastName || null,
         status: "active",
-        emailVerified: true,
+        emailVerified: false,
+        mustChangePassword: isStaff ? true : false,
       })
       .returning();
 
@@ -672,12 +695,30 @@ export class AdminService {
       }
     }
 
+    // Generate email verification token
+    const token = await generateOpaqueToken();
+    const expiresAt = new Date();
+    expiresAt.setHours(expiresAt.getHours() + 24);
+
+    await db.insert(emailVerifications).values({
+      userId: user.id,
+      tokenLookupHash: token.lookupHash,
+      tokenHash: token.argonHash,
+      expiresAt,
+    });
+
+    if (this.emailService && typeof this.emailService.sendVerificationEmail === "function") {
+      await this.emailService
+        .sendVerificationEmail(user.email, token.raw, user.firstName || undefined)
+        .catch(() => {});
+    }
+
     await db.insert(auditLogs).values({
       actorId: currentUser.sub,
       action: "user.created",
       entityType: "user",
       entityId: user.id,
-      newData: { email: user.email, roles: dto.roles || ["User"] },
+      newData: { email: user.email, roles: requestedRoles, isStaff, mustChangePassword: isStaff },
     });
 
     return this.getUserById(user.id);

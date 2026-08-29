@@ -58,7 +58,20 @@ export default function LoginPage() {
 
       authActions.setSession(data.user, data.accessToken, csrfToken ?? undefined);
 
-      router.push("/");
+      // Monotonic Router Logic for Onboarding
+      const isStaff = (data.user?.roles || []).some((r: string) =>
+        ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support"].includes(r),
+      );
+
+      if (!data.user?.emailVerified) {
+        router.push("/verify-email");
+      } else if (data.user?.mustChangePassword) {
+        router.push("/change-password");
+      } else if (isStaff && !data.user?.mfaEnabled) {
+        router.push("/setup-mfa");
+      } else {
+        router.push("/");
+      }
     } catch (err: unknown) {
       setError((err as Error).message || "Login failed");
     } finally {

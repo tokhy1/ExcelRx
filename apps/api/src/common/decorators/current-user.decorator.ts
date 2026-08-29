@@ -23,6 +23,9 @@ export interface JwtPayload {
   tokenVersion?: number;
   isImpersonated?: boolean;
   impersonatedBy?: string;
+  emailVerified?: boolean;
+  mustChangePassword?: boolean;
+  mfaEnabled?: boolean;
 }
 
 export const CurrentUser = createParamDecorator(

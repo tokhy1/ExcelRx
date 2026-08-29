@@ -16,6 +16,7 @@ import { eq, sql } from "drizzle-orm";
 import * as argon2 from "argon2";
 import * as crypto from "node:crypto";
 import { db } from "./client";
+import { seedStorage } from "./seed-storage";
 import {
   roles, permissions, rolePermissions, type Role,
   users, userRoles,
@@ -188,24 +189,13 @@ async function seedCatalog() {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// Part 3 — Blog
+// Part 3 — Storage & Markdown Blog Pipeline
 // ═══════════════════════════════════════════════════════════════
 
-async function seedBlog() {
-  console.info("→ Seeding blog content...");
-
-  const [catHealth] = await db.insert(blogCategories).values({ name: "Health Guides", slug: "health-guides" }).onConflictDoUpdate({ target: blogCategories.slug, set: { name: "Health Guides" } }).returning();
-  await db.insert(blogCategories).values({ name: "Medication Info", slug: "medication-info" }).onConflictDoUpdate({ target: blogCategories.slug, set: { name: "Medication Info" } }).returning();
-
-  if (catHealth) {
-    const post = await db.insert(blogPosts).values({ title: "Understanding Hair Loss: Causes and Treatments", slug: "understanding-hair-loss", content: { html: "<p>Hair loss affects millions of men and women in the UK.</p>" }, excerpt: "Learn about the causes of hair loss and the most effective treatments available through ExcelRx.", categoryId: catHealth.id, status: "published", publishedAt: new Date(), readingTimeMinutes: 4 }).onConflictDoUpdate({ target: blogPosts.slug, set: { title: "Understanding Hair Loss: Causes and Treatments" } }).returning().then(r => r[0]);
-    if (post) {
-      const [tag1] = await db.insert(blogTags).values({ name: "Hair Loss", slug: "hair-loss" }).onConflictDoUpdate({ target: blogTags.slug, set: { name: "Hair Loss" } }).returning();
-      if (tag1) await db.insert(blogPostTags).values({ postId: post.id, tagId: tag1.id }).onConflictDoNothing();
-    }
-    await db.insert(blogPosts).values({ title: "Online Pharmacy Safety: What to Look For", slug: "online-pharmacy-safety", content: { html: "<p>When choosing an online pharmacy, safety should be your top priority.</p>" }, excerpt: "Essential tips for identifying a safe and legitimate online pharmacy in the UK.", categoryId: catHealth.id, status: "published", publishedAt: new Date(), readingTimeMinutes: 3 }).onConflictDoUpdate({ target: blogPosts.slug, set: { title: "Online Pharmacy Safety: What to Look For" } }).returning();
-  }
-  console.info("✓ Blog seed complete");
+async function syncMediaAndBlog() {
+  console.info("→ Running unified S3 storage & markdown blog sync...");
+  await seedStorage();
+  console.info("✓ S3 storage and blog sync complete");
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -270,11 +260,13 @@ async function seedTestUsers() {
   }
 
   const usersToCreate = [
-    { email: "testadmin@excelrx.com", firstName: "Test", lastName: "Admin", password: "Admin123!@#", roles: ["Admin"], status: "active" },
-    { email: "dr.smith@excelrx.com", firstName: "John", lastName: "Smith", password: "Doc123!@#", roles: ["Doctor"], status: "active" },
-    { email: "dr.jones@excelrx.com", firstName: "Sarah", lastName: "Jones", password: "Doc123!@#", roles: ["Doctor"], status: "active" },
-    { email: "pharm.davis@excelrx.com", firstName: "Mike", lastName: "Davis", password: "Pharm123!@#", roles: ["Pharmacist"], status: "active" },
-    { email: "support@excelrx.com", firstName: "Emma", lastName: "Wilson", password: "Supp123!@#", roles: ["Support"], status: "active" },
+    { email: "testadmin@excelrx.co.uk", firstName: "Test", lastName: "Admin", password: "Admin123!@#", roles: ["Admin"], status: "active", emailVerified: true, mustChangePassword: false },
+    { email: "dr.smith@excelrx.co.uk", firstName: "John", lastName: "Smith", password: "Doc123!@#", roles: ["Doctor"], status: "active", emailVerified: true, mustChangePassword: false },
+    { email: "dr.jones@excelrx.co.uk", firstName: "Sarah", lastName: "Jones", password: "Doc123!@#", roles: ["Doctor"], status: "active", emailVerified: true, mustChangePassword: false },
+    { email: "pharm.davis@excelrx.co.uk", firstName: "Mike", lastName: "Davis", password: "Pharm123!@#", roles: ["Pharmacist"], status: "active", emailVerified: true, mustChangePassword: false },
+    { email: "support@excelrx.co.uk", firstName: "Emma", lastName: "Wilson", password: "Supp123!@#", roles: ["Support"], status: "active", emailVerified: true, mustChangePassword: false },
+    // Dedicated account to test the full 4-step onboarding state machine on dev
+    { email: "onboarding.test@excelrx.co.uk", firstName: "Onboarding", lastName: "Tester", password: "Pass123!@#", roles: ["Admin"], status: "active", emailVerified: false, mustChangePassword: true },
   ];
 
   for (const u of usersToCreate) {
@@ -288,7 +280,8 @@ async function seedTestUsers() {
       firstName: u.firstName,
       lastName: u.lastName,
       status: u.status,
-      emailVerified: true,
+      emailVerified: u.emailVerified ?? true,
+      mustChangePassword: u.mustChangePassword ?? false,
     }).returning();
 
     // Assign roles
@@ -333,8 +326,9 @@ async function seedTestUsers() {
   }
 
   console.info(`  ✅ Seeded ${usersToCreate.length + customers.length} test users`);
-  console.info(`  ℹ SuperAdmin: admin@excelrx.com / admin123`);
-  console.info(`  ℹ Test Admin: testadmin@excelrx.com / Admin123!@#`);
+  console.info(`  ℹ SuperAdmin: admin@excelrx.co.uk / Admin123!@#`);
+  console.info(`  ℹ Test Admin: testadmin@excelrx.co.uk / Admin123!@#`);
+  console.info(`  ℹ Onboarding Test: onboarding.test@excelrx.co.uk / Pass123!@# (full pipeline)`);
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -602,7 +596,7 @@ async function ensureDsarTable() {
 }
 
 async function seedAdminUser() {
-  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, "admin@excelrx.com")).limit(1);
+  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, "admin@excelrx.co.uk")).limit(1);
 
   const [superAdminRole] = await db.select({ id: roles.id }).from(roles).where(eq(roles.name, "SuperAdmin")).limit(1);
 
@@ -610,21 +604,22 @@ async function seedAdminUser() {
   if (existing) {
     userId = existing.id;
   } else {
-    const hash = await argon2.hash("admin123", { memoryCost: 65536, timeCost: 3, parallelism: 4 });
+    const hash = await argon2.hash("Admin123!@#", { memoryCost: 65536, timeCost: 3, parallelism: 4 });
 
     const [user] = await db
       .insert(users)
       .values({
-        email: "admin@excelrx.com",
+        email: "admin@excelrx.co.uk",
         passwordHash: hash,
         firstName: "Super",
         lastName: "Admin",
         status: "active",
         emailVerified: true,
+        mustChangePassword: false,
       })
       .returning();
     userId = user.id;
-    console.info("  ✅ Seeded admin user: admin@excelrx.com / admin123");
+    console.info("  ✅ Seeded admin user: admin@excelrx.co.uk / Admin123!@#");
   }
 
   if (superAdminRole) {
@@ -648,7 +643,7 @@ async function main() {
     await seedAdminUser();
     // 2. Development/demo data
     await seedCatalog();
-    await seedBlog();
+    await syncMediaAndBlog();
     await seedFeatureFlags();
     await seedQuestionnaires();
     // 3. Test data for dashboard testing

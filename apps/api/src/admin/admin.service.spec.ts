@@ -59,6 +59,7 @@ jest.mock("@excelrx/database", () => {
     settings: makeTable("settings"),
     sessions: makeTable("sessions"),
     refreshTokens: makeTable("refreshTokens"),
+    emailVerifications: makeTable("emailVerifications"),
     AUDIT_ACTIONS: {
       USER_IMPERSONATED: "user.impersonate",
       USER_IMPERSONATION_STOPPED: "user.impersonation_stopped",

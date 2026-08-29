@@ -41,6 +41,7 @@ export const users = pgTable(
     gpDetails: jsonb("gp_details"),
     nhsNumber: varchar("nhs_number", { length: 20 }).unique(),
     emailVerified: boolean("email_verified").default(false).notNull(),
+    mustChangePassword: boolean("must_change_password").default(false).notNull(),
     mfaEnabled: boolean("mfa_enabled").default(false).notNull(),
     mfaSecret: varchar("mfa_secret", { length: 255 }),
     mfaLastUsedAt: timestamp("mfa_last_used_at", { withTimezone: true, mode: "date" }),

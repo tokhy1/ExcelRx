@@ -79,6 +79,7 @@ export async function seedAdmin() {
         firstName,
         lastName,
         emailVerified: true,
+        mustChangePassword: true,
         status: "active",
         updatedAt: new Date(),
       })
@@ -100,6 +101,7 @@ export async function seedAdmin() {
         firstName,
         lastName,
         emailVerified: true,
+        mustChangePassword: true,
         status: "active",
       })
       .returning();

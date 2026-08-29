@@ -61,7 +61,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     // any tokenVersion mismatch invalidates the access token immediately,
     // regardless of whether the JWT payload claimed a tokenVersion at all.
     const [user] = await db
-      .select({ tokenVersion: users.tokenVersion, status: users.status })
+      .select({
+        tokenVersion: users.tokenVersion,
+        status: users.status,
+        emailVerified: users.emailVerified,
+        mustChangePassword: users.mustChangePassword,
+        mfaEnabled: users.mfaEnabled,
+      })
       .from(users)
       .where(eq(users.id, payload.sub))
       .limit(1);
@@ -85,6 +91,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       sub: payload.sub,
       email: payload.email,
       roles: payload.roles || [],
+      emailVerified: user.emailVerified,
+      mustChangePassword: user.mustChangePassword,
+      mfaEnabled: user.mfaEnabled,
       ...(payload.sessId ? { sessId: payload.sessId } : {}),
       ...(payload.isImpersonated ? { isImpersonated: true } : {}),
       ...(payload.impersonatedBy ? { impersonatedBy: payload.impersonatedBy } : {}),

@@ -202,14 +202,22 @@ describe("AuthService", () => {
     ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
-  it("throws UnauthorizedException for unverified email", async () => {
-    const unverifiedUser = { ...mockUser, emailVerified: false };
+  it("allows login for unverified email to enter onboarding pipeline", async () => {
+    const unverifiedUser = { ...mockUser, emailVerified: false, mustChangePassword: true };
     const { db } = require("@excelrx/database");
     db.limit.mockResolvedValueOnce([unverifiedUser]);
 
-    await expect(
-      authService.login({ email: "alice@example.com", password: "correct-password", rememberMe: false }),
-    ).rejects.toBeInstanceOf(UnauthorizedException);
+    const result = await authService.login({
+      email: "alice@example.com",
+      password: "correct-password",
+      rememberMe: false,
+    });
+
+    expect(result).toHaveProperty("accessToken");
+    if ("user" in result) {
+      expect(result.user.emailVerified).toBe(false);
+      expect(result.user.mustChangePassword).toBe(true);
+    }
   });
 
   it("throws UnauthorizedException for inactive account", async () => {

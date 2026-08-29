@@ -129,22 +129,35 @@ async function syncDirectory(
 export async function seedStorage() {
   console.log("=== EXCELRX S3 STORAGE SEED & SYNC ===");
 
-  const s3Endpoint = process.env.S3_ENDPOINT || "http://localhost:9000";
+  const s3Endpoint = process.env.S3_ENDPOINT;
   const s3Bucket = process.env.S3_BUCKET || "excelrx-media";
-  const s3AccessKey = process.env.S3_ACCESS_KEY || "minioadmin";
-  const s3SecretKey = process.env.S3_SECRET_KEY || "minioadmin";
-  const s3Region = process.env.S3_REGION || "us-east-1";
-  const s3ForcePathStyle = process.env.S3_FORCE_PATH_STYLE !== "false";
+  const s3AccessKey = process.env.S3_ACCESS_KEY;
+  const s3SecretKey = process.env.S3_SECRET_KEY;
+  const s3Region = process.env.S3_REGION || "eu-west-2";
+  const s3ForcePathStyle = process.env.S3_FORCE_PATH_STYLE === "true";
+  const s3PublicEndpoint = process.env.S3_PUBLIC_ENDPOINT;
 
-  const s3Client = new S3Client({
-    endpoint: s3Endpoint,
+  const isCustomEndpoint = Boolean(s3Endpoint && (s3Endpoint.includes("localhost") || s3Endpoint.includes("minio")));
+
+  const clientConfig: Record<string, any> = {
     region: s3Region,
-    credentials: {
+  };
+
+  if (s3AccessKey && s3SecretKey) {
+    clientConfig.credentials = {
       accessKeyId: s3AccessKey,
       secretAccessKey: s3SecretKey,
-    },
-    forcePathStyle: s3ForcePathStyle,
-  });
+    };
+    clientConfig.endpoint = s3Endpoint || "http://localhost:9000";
+    clientConfig.forcePathStyle = s3ForcePathStyle ?? true;
+  } else {
+    if (s3Endpoint && !isCustomEndpoint) {
+      clientConfig.endpoint = s3Endpoint;
+    }
+    clientConfig.forcePathStyle = s3ForcePathStyle || false;
+  }
+
+  const s3Client = new S3Client(clientConfig);
 
   await ensureBucket(s3Client, s3Bucket);
 
@@ -162,9 +175,11 @@ export async function seedStorage() {
   console.log(`Synced ${uploaded.length} objects to bucket ${s3Bucket}`);
 
   // Base URL calculation for public assets
-  const publicBaseUrl = s3ForcePathStyle
-    ? `${s3Endpoint.replace(/\/$/, "")}/${s3Bucket}`
-    : `https://${s3Bucket}.s3.${s3Region}.amazonaws.com`;
+  const publicBaseUrl = s3PublicEndpoint
+    ? s3PublicEndpoint.replace(/\/$/, "")
+    : isCustomEndpoint
+      ? `${(s3Endpoint || "http://localhost:9000").replace(/\/$/, "")}/${s3Bucket}`
+      : `https://${s3Bucket}.s3.${s3Region}.amazonaws.com`;
 
   // 1. Link Team Portraits
   const doctorImgUrl = `${publicBaseUrl}/team/dr-zubair-wani.jpg`;
