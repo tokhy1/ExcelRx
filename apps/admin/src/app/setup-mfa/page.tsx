@@ -67,12 +67,15 @@ export default function SetupMfaPage() {
         setLoadingSetup(true);
         setError("");
 
-        const activeCsrf = csrfToken || (await fetchCsrfToken());
+        const store = authActions.getState();
+        const activeToken = accessToken || store.accessToken;
+        const activeCsrf = csrfToken || store.csrfToken || (await fetchCsrfToken());
+
         const res = await fetch(`${getApiUrl()}/auth/mfa/setup`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+            ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
             ...(activeCsrf ? { "X-CSRF-Token": activeCsrf } : {}),
           },
           credentials: "include",
@@ -80,7 +83,8 @@ export default function SetupMfaPage() {
 
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
-          throw new Error(data.message || "Failed to initialize MFA setup");
+          const errMsg = Array.isArray(data.message) ? data.message.join(", ") : data.message;
+          throw new Error(errMsg || data.detail || "Failed to initialize MFA setup");
         }
 
         const data = await res.json();
@@ -136,12 +140,15 @@ export default function SetupMfaPage() {
     setVerifying(true);
 
     try {
-      const activeCsrf = csrfToken || (await fetchCsrfToken());
+      const store = authActions.getState();
+      const activeToken = accessToken || store.accessToken;
+      const activeCsrf = csrfToken || store.csrfToken || (await fetchCsrfToken());
+
       const res = await fetch(`${getApiUrl()}/auth/mfa/enable`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+          ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
           ...(activeCsrf ? { "X-CSRF-Token": activeCsrf } : {}),
         },
         credentials: "include",
@@ -150,18 +157,20 @@ export default function SetupMfaPage() {
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.message || data.detail || "Invalid TOTP verification code");
+        const errMsg = Array.isArray(data.message) ? data.message.join(", ") : data.message;
+        throw new Error(errMsg || data.detail || "Invalid TOTP verification code");
       }
 
       const data = await res.json();
       setRecoveryCodes(data.recoveryCodes || []);
 
       // Update session state
-      if (user) {
+      const currentStore = authActions.getState();
+      if (currentStore.user) {
         authActions.setSession(
-          { ...user, mfaEnabled: true },
-          accessToken || "",
-          csrfToken || undefined,
+          { ...currentStore.user, mfaEnabled: true },
+          activeToken || "",
+          activeCsrf || undefined,
         );
       }
     } catch (err: unknown) {

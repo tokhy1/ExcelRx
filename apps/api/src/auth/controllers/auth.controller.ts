@@ -304,8 +304,18 @@ export class AuthController {
     @CurrentUser() user: JwtPayload,
     @Body(new ZodValidationPipe(ChangePasswordSchema)) dto: ChangePasswordDto,
     @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    return this.passwordService.changePassword(user.sub, dto, req.ip, req.headers["user-agent"]);
+    const result = await this.passwordService.changePassword(user.sub, dto, req.ip, req.headers["user-agent"]);
+    if (result.refreshToken) {
+      setRefreshCookie(res, result.refreshToken, REFRESH_COOKIE_NAME, false);
+    }
+    return {
+      message: result.message,
+      accessToken: result.accessToken,
+      user: result.user,
+      sessionId: result.sessionId,
+    };
   }
 
   @Public()

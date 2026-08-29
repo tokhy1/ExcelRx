@@ -105,12 +105,20 @@ export default function ChangePasswordPage() {
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.message || data.detail || "Failed to update password");
+        const errMsg = Array.isArray(data.message) ? data.message.join(", ") : data.message;
+        throw new Error(errMsg || data.detail || "Failed to update password");
       }
 
+      const data = await res.json();
       setSuccessMsg("Password changed successfully! Advancing to Step 3: Enable MFA...");
 
-      if (user) {
+      if (data.accessToken && data.user) {
+        authActions.setSession(
+          data.user,
+          data.accessToken,
+          csrfToken || undefined,
+        );
+      } else if (user) {
         authActions.setSession(
           { ...user, mustChangePassword: false },
           accessToken || "",
@@ -121,7 +129,7 @@ export default function ChangePasswordPage() {
       // Auto-advance to Step 3 (Setup MFA)
       setTimeout(() => {
         router.push("/setup-mfa");
-      }, 1200);
+      }, 1500);
     } catch (err: unknown) {
       setError((err as Error).message || "Failed to change password");
     } finally {

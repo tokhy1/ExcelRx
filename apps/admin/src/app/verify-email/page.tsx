@@ -240,7 +240,7 @@ function VerifyEmailContent() {
                 />
               </div>
               <p className="text-[11px] text-ink-muted mt-1.5">
-                Check your inbox or spam folder for the email sent from <span className="font-semibold">noreply@excelrx.co.uk</span>.
+                Check your inbox or spam folder for the email sent from <span className="font-semibold">support@excelrx.co.uk</span>.
               </p>
             </div>
 

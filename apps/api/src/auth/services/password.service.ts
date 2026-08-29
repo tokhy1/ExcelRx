@@ -5,6 +5,7 @@ import { users, passwordResets, sessions, refreshTokens, AUDIT_ACTIONS } from "@
 import { eq, and, isNull, sql } from "@excelrx/database";
 import { EmailService } from "../../email/email.service";
 import { AuditService } from "../../audit/audit.module";
+import { AuthService } from "./auth.service";
 import { 
   generateOpaqueToken, 
   lookupHashOf, 
@@ -20,6 +21,7 @@ export class PasswordService {
   constructor(
     private readonly emailService: EmailService,
     private readonly auditService: AuditService,
+    private readonly authService: AuthService,
   ) {}
 
   async forgotPassword(
@@ -119,8 +121,8 @@ export class PasswordService {
       parallelism: 4,
     });
 
-    await db.transaction(async (tx) => {
-      await tx
+    const [updatedUser] = await db.transaction(async (tx) => {
+      const [u] = await tx
         .update(users)
         .set({
           passwordHash,
@@ -128,7 +130,8 @@ export class PasswordService {
           tokenVersion: sql`${users.tokenVersion} + 1`,
           updatedAt: new Date(),
         })
-        .where(eq(users.id, userId));
+        .where(eq(users.id, userId))
+        .returning();
 
       await tx.delete(sessions).where(eq(sessions.userId, userId));
 
@@ -138,6 +141,8 @@ export class PasswordService {
         .where(
           and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)),
         );
+
+      return [u];
     });
 
     await this.auditService.log({
@@ -149,7 +154,16 @@ export class PasswordService {
       userAgent: userAgent ?? null,
     });
 
-    return { message: "Password changed successfully. All sessions have been invalidated." };
+    if (!updatedUser) {
+      throw new BadRequestException("Failed to update password");
+    }
+
+    const loginResult = await this.authService.completeLogin(updatedUser, ip, userAgent, false);
+
+    return {
+      message: "Password changed successfully.",
+      ...loginResult,
+    };
   }
 
   async resetPassword(dto: { token: string; password: string }, ip?: string, userAgent?: string) {

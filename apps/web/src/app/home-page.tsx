@@ -189,12 +189,14 @@ export default function HomePage() {
                   role: "Superintendent Pharmacist",
                   reg: `GPhC ${companyData.superintendent.registrationNumber}`,
                   image: companyData.superintendent.image,
+                  fallback: companyData.superintendent.localFallbackImage,
                 },
                 {
                   name: companyData.prescriber.name,
                   role: "Prescriber, GMC registered doctor",
                   reg: `GMC ${companyData.prescriber.registrationNumber}`,
                   image: companyData.prescriber.image,
+                  fallback: companyData.prescriber.localFallbackImage,
                 },
               ].map((person) => (
                 <div
@@ -203,7 +205,7 @@ export default function HomePage() {
                 >
                   <div className="relative h-16 w-16 sm:h-20 sm:w-20 shrink-0 overflow-hidden rounded-full border-2 border-accent-brand/30 bg-surface-brand shadow-xs">
                     <Image
-                      src={optimizeImageUrl(person.image) || person.image}
+                      src={optimizeImageUrl(person.image) || person.fallback}
                       alt={person.name}
                       fill
                       sizes="(max-width: 768px) 64px, 80px"

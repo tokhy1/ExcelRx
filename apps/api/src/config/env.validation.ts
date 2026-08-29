@@ -35,7 +35,8 @@ const envSchema = z.object({
   SMTP_PORT: z.coerce.number().int().positive().default(1025),
   SMTP_USER: z.string().default(""),
   SMTP_PASS: z.string().default(""),
-  SMTP_FROM: z.string().email().default("noreply@excelrx.com"),
+  SMTP_FROM: z.string().email().default("support@excelrx.co.uk"),
+  STAFF_EMAIL_DOMAIN: z.string().default("excelrx.co.uk"),
 
   // ─── App URLs ───────────────────────────────────────────────────
   // FRONTEND_URL is used for CORS allowlist + email verification link base.

@@ -50,26 +50,37 @@ function parseMarkdownFrontmatter(content: string) {
 }
 
 async function ensureBucket(client: S3Client, bucketName: string) {
+  // Create the bucket if it doesn't exist yet.
   try {
     await client.send(new HeadBucketCommand({ Bucket: bucketName }));
+    console.log(`Bucket ${bucketName} already exists.`);
   } catch (_e) {
     console.log(`Bucket ${bucketName} does not exist. Creating...`);
     try {
       await client.send(new CreateBucketCommand({ Bucket: bucketName }));
-      const policy = JSON.stringify({
-        Version: "2012-10-17",
-        Statement: [{
-          Effect: "Allow",
-          Principal: "*",
-          Action: "s3:GetObject",
-          Resource: `arn:aws:s3:::${bucketName}/*`,
-        }],
-      });
-      await client.send(new PutBucketPolicyCommand({ Bucket: bucketName, Policy: policy }));
-      console.log(`Created bucket ${bucketName} with public-read policy.`);
+      console.log(`Created bucket ${bucketName}.`);
     } catch (createErr) {
       console.warn(`Could not create bucket ${bucketName}: ${(createErr as Error).message}`);
     }
+  }
+
+  // Always (re-)apply the public-read policy.
+  // minio-init creates the bucket as private before the seed runs, so we must
+  // set the policy every time — not just on creation.
+  try {
+    const policy = JSON.stringify({
+      Version: "2012-10-17",
+      Statement: [{
+        Effect: "Allow",
+        Principal: "*",
+        Action: "s3:GetObject",
+        Resource: `arn:aws:s3:::${bucketName}/*`,
+      }],
+    });
+    await client.send(new PutBucketPolicyCommand({ Bucket: bucketName, Policy: policy }));
+    console.log(`Applied public-read policy to bucket ${bucketName}.`);
+  } catch (policyErr) {
+    console.warn(`Could not set bucket policy on ${bucketName}: ${(policyErr as Error).message}`);
   }
 }
 

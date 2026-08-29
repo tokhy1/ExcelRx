@@ -74,7 +74,7 @@ export default function AboutPage() {
                   <Image
                     src={
                       optimizeImageUrl(companyData.superintendent.image) ||
-                      companyData.superintendent.image
+                      companyData.superintendent.localFallbackImage
                     }
                     alt={companyData.superintendent.name}
                     fill
@@ -160,7 +160,7 @@ export default function AboutPage() {
                   <Image
                     src={
                       optimizeImageUrl(companyData.prescriber.image) ||
-                      companyData.prescriber.image
+                      companyData.prescriber.localFallbackImage
                     }
                     alt={companyData.prescriber.name}
                     fill
