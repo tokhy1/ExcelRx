@@ -422,7 +422,13 @@ function CheckoutForm({
               <h2 className="text-lg font-extrabold text-ink-primary mb-6">
                 2. Delivery Address
               </h2>
-              <AddressElement options={{ mode: "shipping" }} />
+              <AddressElement
+                options={{
+                  mode: "shipping",
+                  allowedCountries: ["GB"],
+                  defaultValues: { country: "GB" },
+                }}
+              />
             </div>
 
             {/* Payment Method Element */}

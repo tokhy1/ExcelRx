@@ -1,113 +1,69 @@
-# ExcelRx — Online Pharmacy & Prescriptions
+# ExcelRx — UK Online Pharmacy
 
-A UK-regulated online pharmacy platform with prescription workflows, doctor consultations, and pharmacy dispensing — built as a Turborepo monorepo with Next.js, NestJS, and PostgreSQL.
+A UK-only online pharmacy platform (Next.js web + admin, NestJS API, PostgreSQL, MinIO, MailHog). Prescription treatments are released only after a GMC-registered doctor review; OTC products can be purchased directly.
 
-> **Status:** Phase 1 (Foundation) — Monorepo, DevOps & Local Infrastructure ✅
+> **Local development only.** AWS services (RDS, S3, SES) are replaced by Docker Compose equivalents. Swap `.env` values to go to production later.
 
 ## Prerequisites
 
-- **Node.js** ≥ 22.0.0 ([download](https://nodejs.org/))
-- **pnpm** ≥ 10.0.0 — `npm install -g pnpm@10`
-- **Docker Desktop** — for local database, storage, and email services
+- **Node.js** >= 22
+- **pnpm** >= 10 (`npm i -g pnpm`)
+- **Docker Desktop** (for Postgres, MinIO, MailHog)
 
-## Quick Start
-
-### 1. Install Dependencies
+## Quick start
 
 ```bash
+# 1. Start infrastructure (Postgres, MinIO, MailHog)
+pnpm docker:dev
+
+# 2. Install dependencies
 pnpm install
-```
 
-### 2. Start Local Infrastructure (Docker)
+# 3. Push schema + seed dev data (creates admin, doctors, patients, products, blog, sample orders)
+pnpm db:setup
 
-Make sure Docker Desktop is running, then:
-
-```bash
-# Start PostgreSQL, MinIO, and MailHog
-docker compose -f docker/compose.dev.yml up -d
-
-# (One-time) Create the MinIO bucket for media uploads
-docker run --rm --network docker_default --entrypoint /bin/sh minio/mc:latest \
-  -c "mc alias set local http://minio:9000 minioadmin minioadmin && \
-      mc mb local/excelrx-media --ignore-existing && \
-      mc anonymous set private local/excelrx-media"
-```
-
-### 3. Start Development Servers
-
-From repo root (runs all apps in parallel via Turborepo):
-
-```bash
+# 4. Run all apps (web :3000, api :4000, admin :3001)
 pnpm dev
-```
-
-Or run individual apps in separate terminals:
-
-```bash
-pnpm dev --filter=@excelrx/web      # http://localhost:3000
-pnpm dev --filter=@excelrx/api      # http://localhost:4000/api/v1
-pnpm dev --filter=@excelrx/admin    # http://localhost:3001
 ```
 
 ## Local URLs
 
-| Service                  | URL                                          |
-| :----------------------- | :------------------------------------------- |
-| Next.js Frontend         | http://localhost:3000                        |
-| NestJS API               | http://localhost:4000/api/v1                  |
-| Admin Panel              | http://localhost:3001                        |
-| MinIO Console (S3)       | http://localhost:9001 (u: `minioadmin`)     |
-| MailHog (Email Catcher)  | http://localhost:8025                        |
-| PostgreSQL               | `localhost:5432` (u: `postgres` / p: `postgres` / db: `excelrx`) |
+| Service | URL |
+| :--- | :--- |
+| Web (storefront) | http://localhost:3000 |
+| API | http://localhost:4000/api/v1 |
+| Admin panel | http://localhost:3001 |
+| MinIO console | http://localhost:9001 (minioadmin / minioadmin) |
+| MailHog (email) | http://localhost:8025 |
+| PostgreSQL | localhost:5432 (postgres / postgres / excelrx) |
 
-## Architecture
+## Test accounts (seeded)
 
-```
-excelrx/
-├── apps/
-│   ├── web/          # Next.js 15 (App Router) — User Frontend, port 3000
-│   ├── api/          # NestJS 11 — Backend API, port 4000
-│   └── admin/        # Next.js 15 — Admin Dashboard, port 3001
-├── packages/
-│   ├── config/       # Shared ESLint, Prettier, TSConfig
-│   ├── database/     # Drizzle ORM schemas & migrations
-│   ├── email/        # React Email templates
-│   ├── types/        # Zod schemas & TypeScript types
-│   ├── ui/           # Shared React components
-│   └── utils/        # Formatters, constants, helpers
-├── docker/
-│   ├── compose.dev.yml    # Local dev services (PostgreSQL 16, MinIO, MailHog)
-│   └── init-db.sql        # Initial DB extensions (uuid-ossp, pgcrypto)
-├── .github/workflows/ci.yml   # Lint → Typecheck → Test → Build
-├── turbo.json           # Turborepo pipeline
-├── pnpm-workspace.yaml
-└── package.json
+| Role | Email | Password |
+| :--- | :--- | :--- |
+| Admin | `testadmin@excelrx.co.uk` | `Admin123!@#` |
+| Doctor | `dr.smith@excelrx.co.uk` | `Doc123!@#` |
+| Pharmacist | `pharm.davis@excelrx.co.uk` | `Pharm123!@#` |
+| Support | `support@excelrx.co.uk` | `Supp123!@#` |
+| Patient | `customer1@example.com` … `customer5@example.com` | `Pass123!@#` |
+
+## Useful scripts
+
+```bash
+pnpm db:seed-dev        # re-seed dev data
+pnpm db:seed-storage    # upload sample product images to MinIO
+pnpm db:create-admin    # create a super-admin
+pnpm typecheck          # type-check all apps/packages
+pnpm lint               # lint all apps/packages
+pnpm test               # run all unit/integration tests (API = Jest)
+pnpm build              # production build (turbo)
 ```
 
-## Common Scripts
+## Testing
 
-| Command           | Description                                     |
-| :---------------- | :---------------------------------------------- |
-| `pnpm dev`        | Start all apps in development mode             |
-| `pnpm build`      | Build all apps for production                  |
-| `pnpm lint`       | ESLint across all packages                    |
-| `pnpm typecheck`  | TypeScript type-check across all packages      |
-| `pnpm test`       | Run unit tests (Vitest / Jest per project)     |
-| `pnpm format`     | Format all files with Prettier                |
-| `pnpm clean`      | Remove build artifacts & cache                 |
+- **Unit & integration (API):** `pnpm --filter @excelrx/api test` (Jest). Includes service unit tests, an HTTP integration suite (`/health`, `/ready`, `/feed.xml`).
+- **End-to-end (Web):** `pnpm --filter @excelrx/web exec playwright test` (Playwright). Requires the stack running (`pnpm dev`) and `npx playwright install chromium`. Specs live in `apps/web/e2e/` (auth, checkout, accessibility/axe, visual).
 
-## Development vs Production
+## Compliance notes
 
-| Purpose        | 🟢 Development (NOW)        | 🔵 Production (LATER)   |
-| :------------- | :-------------------------- | :---------------------- |
-| Database       | PostgreSQL in Docker         | AWS RDS PostgreSQL     |
-| File Storage   | MinIO in Docker              | AWS S3                 |
-| Email          | MailHog in Docker            | AWS SES                |
-| Compute        | `pnpm dev` on localhost      | AWS EC2 + Nginx        |
-| All other      | Local + test mode services   | Production AWS stack   |
-
-The difference is just an environment variable swap — no code changes needed because MinIO is S3-compatible and MailHog speaks SMTP.
-
-## License
-
-Proprietary — All rights reserved.
+This is a UK pharmacy: addresses and deliveries are restricted to the United Kingdom (the checkout `AddressElement` is locked to `GB` and the API rejects non-UK addresses). GPhC/MHRA registration, VAT treatment (0% prescription / 20% OTC), and a granular consent + DSAR flow are built in. See `docs/tasks.md` for the full phase plan.

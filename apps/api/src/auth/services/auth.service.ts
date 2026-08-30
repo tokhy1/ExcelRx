@@ -2,6 +2,7 @@ import {
   Injectable,
   UnauthorizedException,
   NotFoundException,
+  BadRequestException,
   Logger,
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
@@ -336,6 +337,16 @@ export class AuthService {
       isDefault?: boolean;
     },
   ) {
+    const ALLOWED_COUNTRIES = ["GB", "UK", "United Kingdom"];
+    const UK_POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
+    const country = data.country ?? "UK";
+    if (!ALLOWED_COUNTRIES.includes(country)) {
+      throw new BadRequestException("Address country must be United Kingdom.");
+    }
+    if (!UK_POSTCODE.test(data.postcode.trim())) {
+      throw new BadRequestException("Please provide a valid UK postcode.");
+    }
+
     if (data.isDefault) {
       await db
         .update(userAddresses)
@@ -353,7 +364,7 @@ export class AuthService {
         city: data.city,
         county: data.county ?? null,
         postcode: data.postcode,
-        country: data.country ?? "UK",
+        country,
         isDefault: data.isDefault ?? false,
       })
       .returning();
@@ -383,6 +394,15 @@ export class AuthService {
 
     if (!existing) {
       throw new NotFoundException("Address not found");
+    }
+
+    const ALLOWED_COUNTRIES = ["GB", "UK", "United Kingdom"];
+    const UK_POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
+    if (data.country !== undefined && !ALLOWED_COUNTRIES.includes(data.country)) {
+      throw new BadRequestException("Address country must be United Kingdom.");
+    }
+    if (data.postcode !== undefined && !UK_POSTCODE.test(data.postcode.trim())) {
+      throw new BadRequestException("Please provide a valid UK postcode.");
     }
 
     const updateData: Record<string, unknown> = { updatedAt: new Date() };

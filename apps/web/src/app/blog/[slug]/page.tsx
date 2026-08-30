@@ -120,7 +120,20 @@ export async function generateMetadata({
     return {
       title: `${post.title} — Excel Rx Health Blog`,
       description: post.excerpt || "",
-      alternates: { canonical: `/blog/${slug}` },
+      alternates: { canonical: `${SITE_URL}/blog/${slug}` },
+      openGraph: {
+        type: "article",
+        title: post.title,
+        description: post.excerpt || "",
+        url: `${SITE_URL}/blog/${slug}`,
+        siteName: "Excel Rx",
+        locale: "en_GB",
+      },
+      twitter: {
+        card: "summary_large_image",
+        title: post.title,
+        description: post.excerpt || "",
+      },
     };
   } catch {
     return { title: "Article Not Found" };

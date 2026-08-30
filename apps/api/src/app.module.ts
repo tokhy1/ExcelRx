@@ -3,6 +3,7 @@ import { ConfigModule } from "@nestjs/config";
 import { ThrottlerModule, ThrottlerGuard } from "@nestjs/throttler";
 import { APP_GUARD } from "@nestjs/core";
 import { AppController } from "./app.controller";
+import { FeedController } from "./feed.controller";
 import { AuthModule } from "./auth/auth.module";
 import { WaitlistModule } from "./waitlist/waitlist.module";
 import { StorageModule } from "./storage/storage.module";
@@ -53,7 +54,7 @@ import { AppThrottlerGuard } from "./common/guards/app-throttler.guard";
     SupportModule,
     DsarModule,
   ],
-  controllers: [AppController],
+  controllers: [AppController, FeedController],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: AppThrottlerGuard },

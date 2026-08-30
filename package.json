@@ -34,5 +34,10 @@
   "engines": {
     "node": ">=22.0.0",
     "pnpm": ">=10.0.0"
+  },
+  "pnpm": {
+    "overrides": {
+      "drizzle-orm": "0.43.1"
+    }
   }
 }

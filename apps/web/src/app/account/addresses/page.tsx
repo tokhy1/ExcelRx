@@ -32,7 +32,7 @@ export default function AddressesPage() {
     city: "",
     county: "",
     postcode: "",
-    country: "UK",
+    country: "GB",
     isDefault: false,
   });
 
@@ -56,6 +56,11 @@ export default function AddressesPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    const UK_POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
+    if (!UK_POSTCODE.test(formData.postcode.trim())) {
+      setError("Please enter a valid UK postcode (e.g. CF23 8RS).");
+      return;
+    }
     try {
       if (editingId) {
         await apiFetch(`/auth/me/addresses/${editingId}`, {
@@ -77,7 +82,7 @@ export default function AddressesPage() {
         city: "",
         county: "",
         postcode: "",
-        country: "UK",
+        country: "GB",
         isDefault: false,
       });
       loadAddresses();

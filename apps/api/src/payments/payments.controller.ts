@@ -44,7 +44,10 @@ const paymentIntentSchema = z.object({
       postcode: z.string().min(1),
       country: z.string().default("GB"),
     })
-    .optional(),
+      .refine((a) => ["GB", "UK", "United Kingdom"].includes(a.country), {
+        message: "Address country must be United Kingdom",
+      })
+      .optional(),
   billingAddress: z
     .object({
       name: z.string().optional(),
@@ -55,7 +58,10 @@ const paymentIntentSchema = z.object({
       postcode: z.string().min(1),
       country: z.string().default("GB"),
     })
-    .optional(),
+      .refine((a) => ["GB", "UK", "United Kingdom"].includes(a.country), {
+        message: "Address country must be United Kingdom",
+      })
+      .optional(),
 }).refine(
   (data) => {
     // Either items must be provided OR consultationId must be provided
