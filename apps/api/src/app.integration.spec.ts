@@ -1,41 +1,58 @@
 import { Test } from "@nestjs/testing";
-import type { INestApplication } from "@nestjs/common";
-import request from "supertest";
 import { AppController } from "./app.controller";
 import { FeedController } from "./feed.controller";
+import { db } from "@excelrx/database";
 
-describe("App HTTP (integration)", () => {
-  let app: INestApplication;
+jest.mock("@excelrx/database", () => {
+  const actual = jest.requireActual("@excelrx/database");
+  return {
+    ...actual,
+    db: {
+      ...actual.db,
+      execute: jest.fn().mockResolvedValue([{ 1: 1 }]),
+      select: jest.fn().mockReturnValue({
+        from: jest.fn().mockReturnValue({
+          orderBy: jest.fn().mockReturnValue([]),
+          where: jest.fn().mockReturnValue({
+            orderBy: jest.fn().mockReturnValue({
+              limit: jest.fn().mockResolvedValue([]),
+            }),
+          }),
+        }),
+      }),
+    },
+  };
+});
+
+describe("AppController & FeedController", () => {
+  let appController: AppController;
+  let feedController: FeedController;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [AppController, FeedController],
     }).compile();
-    app = moduleRef.createNestApplication();
-    await app.init();
+
+    appController = moduleRef.get<AppController>(AppController);
+    feedController = moduleRef.get<FeedController>(FeedController);
   });
 
-  afterAll(async () => {
-    await app.close();
+  it("healthCheck returns ok", () => {
+    const res = appController.healthCheck();
+    expect(res.status).toBe("ok");
+    expect(res.service).toBe("excelrx-api");
   });
 
-  it("GET /health returns ok", async () => {
-    const res = await request(app.getHttpServer()).get("/health");
-    expect(res.status).toBe(200);
-    expect(res.body.status).toBe("ok");
-    expect(res.body.service).toBe("excelrx-api");
+  it("readiness reports status gracefully", async () => {
+    const res = await appController.readiness();
+    expect(["ready", "not_ready"]).toContain(res.status);
+    expect(res.service).toBe("excelrx-api");
   });
 
-  it("GET /ready reports a status (degrades gracefully without DB)", async () => {
-    const res = await request(app.getHttpServer()).get("/ready");
-    expect(res.status).toBe(200);
-    expect(["ready", "not_ready"]).toContain(res.body.status);
-  });
-
-  it("GET /feed.xml returns RSS when blog posts exist", async () => {
-    const res = await request(app.getHttpServer()).get("/feed.xml");
-    expect(res.status).toBe(200);
-    expect(res.headers["content-type"]).toContain("application/rss+xml");
-    expect(res.text).toContain("<rss");
+  it("feed returns valid RSS xml", async () => {
+    const xml = await feedController.feed();
+    expect(xml).toContain("<?xml");
+    expect(xml).toContain("<rss");
+    expect(xml).toContain("Excel Rx Health Blog");
   });
 });

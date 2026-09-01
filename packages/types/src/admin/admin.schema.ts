@@ -12,7 +12,7 @@ export const NonEmptyUpdateSchema = <T extends z.ZodRawShape>(schema: z.ZodObjec
 
 export const StatusSchema = z.enum(["draft", "active", "archived"]);
 export const PublishedStatusSchema = z.enum(["draft", "published"]);
-export const QuestionTypeSchema = z.enum(["single_choice", "multiple_choice", "text", "boolean", "number_range"]);
+export const QuestionTypeSchema = z.enum(["single_choice", "multiple_choice", "text", "boolean", "number_range", "date"]);
 export const JsonObjectSchema = z.record(z.string(), z.unknown());
 export const NullableUuidSchema = z.string().uuid().nullable();
 
@@ -127,42 +127,10 @@ export type UpdateQuestionnaireDto = z.infer<typeof UpdateQuestionnaireSchema>;
 export const CreateQuestionSchema = z.object({
   questionText: z.string().min(1, "Question text is required"),
   type: QuestionTypeSchema.default("single_choice"),
-  options: z.array(z.unknown()).optional(),
+  options: z.union([z.array(z.unknown()), z.record(z.string(), z.unknown())]).optional().nullable(),
   isRequired: z.boolean().default(true),
   orderIndex: z.number().int().nonnegative().optional(),
-  flagRules: z.preprocess(
-    (val) => {
-      if (val == null) return null;
-      if (
-        !Array.isArray(val) &&
-        typeof val === "object" &&
-        ("reject" in val || "refer" in val || "accept" in val)
-      ) {
-        const out: Array<{ operator: string; value: unknown; action: string }> = [];
-        const collect = (values: unknown, action: string) => {
-          if (Array.isArray(values)) {
-            for (const v of values) out.push({ operator: "in", value: v, action });
-          }
-        };
-        collect((val as Record<string, unknown>).reject, "reject");
-        collect((val as Record<string, unknown>).refer, "refer");
-        collect((val as Record<string, unknown>).accept, "flag");
-        return out;
-      }
-      return val;
-    },
-    z
-      .array(
-        z.object({
-          operator: z.enum(["equals", "not_equals", "in", "gt", "lt", "gte", "lte"]),
-          value: z.any(),
-          action: z.enum(["reject", "refer", "flag"]),
-          message: z.string().optional(),
-        }),
-      )
-      .optional()
-      .nullable(),
-  ),
+  flagRules: z.union([z.array(z.unknown()), z.record(z.string(), z.unknown())]).optional().nullable(),
 });
 
 export type CreateQuestionDto = z.infer<typeof CreateQuestionSchema>;

@@ -1026,6 +1026,8 @@ export class AdminService {
           questionText: questionnaireQuestions.questionText,
           type: questionnaireQuestions.type,
           options: questionnaireQuestions.options,
+          orderIndex: questionnaireQuestions.orderIndex,
+          flagRules: questionnaireQuestions.flagRules,
         })
           .from(questionnaireQuestions)
           .where(inArray(questionnaireQuestions.id, questionIds))
@@ -1034,11 +1036,44 @@ export class AdminService {
 
     const answers = responses.map((r) => {
       const q = questionMap.get(r.questionId);
+      
+      // Determine if a specific flag rule was triggered
+      let triggeredRule: { action: string; message?: string } | null = null;
+      if (q?.flagRules) {
+        let rulesList: any[] = [];
+        if (Array.isArray(q.flagRules)) rulesList = q.flagRules;
+        else if (typeof q.flagRules === "object" && Array.isArray((q.flagRules as any).rules)) rulesList = (q.flagRules as any).rules;
+
+        const valStr = String(r.answerValue ?? "").trim().toLowerCase();
+        for (const rule of rulesList) {
+          if (!rule || !rule.action) continue;
+          const ruleValStr = String(rule.value ?? "").trim().toLowerCase();
+          const match =
+            valStr === ruleValStr ||
+            (ruleValStr === "yes" && (valStr === "true" || valStr === "yes")) ||
+            (ruleValStr === "no" && (valStr === "false" || valStr === "no")) ||
+            (Array.isArray(r.answerValue) && r.answerValue.some((v) => String(v).toLowerCase() === ruleValStr));
+          if (match) {
+            triggeredRule = { action: rule.action, message: rule.message };
+            break;
+          }
+        }
+      }
+
       return {
+        questionId: r.questionId,
         question: q?.questionText || "Unknown question",
+        type: q?.type || "single_choice",
         answer: formatQuestionnaireAnswer(q ?? {}, r.answerValue),
+        rawValue: r.answerValue,
+        isFlagged: r.isFlagged || Boolean(triggeredRule),
+        flagAction: triggeredRule?.action || (r.isFlagged ? "flag" : null),
+        flagMessage: triggeredRule?.message || null,
+        orderIndex: q?.orderIndex ?? 0,
       };
     });
+
+    answers.sort((a, b) => a.orderIndex - b.orderIndex);
 
     let doctorInfo: { id: string; firstName: string | null; lastName: string | null } | null = null;
     if (consultation.doctorId) {

@@ -48,7 +48,15 @@ interface ConsultationDetail {
   patientFirstName: string;
   patientLastName: string;
   treatmentName: string;
-  answers: Array<{ question: string; answer: string }>;
+  answers: Array<{
+    questionId?: string;
+    question: string;
+    type?: string;
+    answer: string;
+    isFlagged?: boolean;
+    flagAction?: string | null;
+    flagMessage?: string | null;
+  }>;
   medicalHistory: {
     conditions: string[];
     allergies: string[];
@@ -466,20 +474,71 @@ export default function ConsultationsPage() {
 
                   {/* Questionnaire Responses */}
                   <div className="space-y-4">
-                    <h4 className="text-xs font-extrabold text-ink-primary uppercase tracking-wider">
-                      Consultation Questionnaire Responses
-                    </h4>
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-extrabold text-ink-primary uppercase tracking-wider">
+                        Consultation Questionnaire Responses
+                      </h4>
+                      {detailModal.data?.answers?.some((a) => a.isFlagged) && (
+                        <span className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                          <AlertCircle className="size-3 text-amber-600" />
+                          <span>Clinical Flags Present</span>
+                        </span>
+                      )}
+                    </div>
                     <div className="space-y-3">
-                      {detailModal.data?.answers?.map((ans, idx) => (
-                        <div key={idx} className="p-4 rounded-2xl bg-surface-brand border border-slate-200">
-                          <p className="text-xs font-extrabold text-ink-primary mb-1">
-                            Q{idx + 1}: {ans.question}
-                          </p>
-                          <p className="text-xs font-semibold text-accent-brand bg-surface-light p-2 rounded-xl border border-slate-100 mt-2">
-                            {ans.answer}
-                          </p>
-                        </div>
-                      ))}
+                      {detailModal.data?.answers?.map((ans, idx) => {
+                        const typeMap: Record<string, string> = {
+                          boolean: "Yes / No",
+                          single_choice: "Single Choice",
+                          multiple_choice: "Multiple Choice",
+                          text: "Free Text",
+                          number_range: "Numeric",
+                          date: "Date",
+                        };
+
+                        return (
+                          <div
+                            key={idx}
+                            className={`p-4 rounded-2xl border transition-all ${
+                              ans.isFlagged
+                                ? "bg-amber-50/40 border-amber-200/80"
+                                : "bg-surface-brand border-slate-200"
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2 mb-1">
+                              <p className="text-xs font-extrabold text-ink-primary">
+                                <span className="text-accent-brand font-mono mr-1.5 font-bold">Q{idx + 1}:</span>
+                                {ans.question}
+                              </p>
+                              {ans.type && (
+                                <span className="text-[10px] font-bold text-ink-muted bg-slate-100 px-2 py-0.5 rounded shrink-0">
+                                  {typeMap[ans.type] || ans.type}
+                                </span>
+                              )}
+                            </div>
+
+                            <p className="text-xs font-bold text-ink-primary bg-surface-light p-3 rounded-xl border border-slate-100 mt-2">
+                              {ans.answer || "—"}
+                            </p>
+
+                            {ans.isFlagged && (
+                              <div className="mt-2.5 p-2.5 rounded-xl bg-amber-100/70 border border-amber-300/60 text-amber-900 text-xs font-medium flex items-start gap-2">
+                                <AlertCircle className="size-4 text-amber-700 shrink-0 mt-0.5" />
+                                <div>
+                                  <span className="font-bold uppercase tracking-wider text-[10px] block">
+                                    {ans.flagAction === "reject"
+                                      ? "Clinical Contraindication"
+                                      : ans.flagAction === "refer"
+                                      ? "Mandatory GMC Prescriber Review"
+                                      : "Clinical Advisory"}
+                                  </span>
+                                  <span>{ans.flagMessage || "Flagged based on clinical safety triage rule."}</span>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                       {(!detailModal.data?.answers || detailModal.data.answers.length === 0) && (
                         <p className="text-xs text-ink-muted py-4 text-center">
                           No questionnaire answers recorded for this entry.

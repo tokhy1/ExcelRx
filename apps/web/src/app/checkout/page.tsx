@@ -426,7 +426,7 @@ function CheckoutForm({
                 options={{
                   mode: "shipping",
                   allowedCountries: ["GB"],
-                  defaultValues: { country: "GB" },
+                  defaultValues: { address: { country: "GB" } },
                 }}
               />
             </div>

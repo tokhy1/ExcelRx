@@ -97,6 +97,9 @@ export class QuestionnaireService {
     }
 
     if (!Array.isArray(rules)) {
+      if (rules && typeof rules === "object" && Array.isArray((rules as Record<string, unknown>).rules)) {
+        return this.normalizeFlagRules((rules as Record<string, unknown>).rules);
+      }
       if (
         rules &&
         typeof rules === "object" &&
