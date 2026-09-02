@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
+import { AuthGuard } from "@/components/auth-guard";
 import { Pagination } from "@/components/pagination";
 import { formatDate, formatDateTime } from "@/lib/format";
 import {
@@ -158,7 +159,8 @@ export default function SupportTicketsPage() {
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    <AuthGuard requiredRoles={["SuperAdmin", "Admin", "Support"]}>
+      <div className="space-y-6 max-w-7xl mx-auto">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -433,5 +435,6 @@ export default function SupportTicketsPage() {
         </div>
       )}
     </div>
+    </AuthGuard>
   );
 }

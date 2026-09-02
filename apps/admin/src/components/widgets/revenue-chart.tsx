@@ -23,17 +23,24 @@ interface RevenueChartProps {
   className?: string;
 }
 
-const defaultChartData: ChartDataPoint[] = [
-  { day: "Mon", revenue: 840, orders: 8 },
-  { day: "Tue", revenue: 990, orders: 11 },
-  { day: "Wed", revenue: 1120, orders: 14 },
-  { day: "Thu", revenue: 950, orders: 10 },
-  { day: "Fri", revenue: 1350, orders: 16 },
-  { day: "Sat", revenue: 1480, orders: 18 },
-  { day: "Sun", revenue: 1248, orders: 12 },
-];
+function generateEmptyChartData(): ChartDataPoint[] {
+  const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const points: ChartDataPoint[] = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const day = dayNames[d.getDay()] ?? "Mon";
+    points.push({
+      day,
+      revenue: 0,
+      orders: 0,
+    });
+  }
+  return points;
+}
 
-export function RevenueChart({ data = defaultChartData, className = "" }: RevenueChartProps) {
+export function RevenueChart({ data, className = "" }: RevenueChartProps) {
+  const chartData = data && data.length > 0 ? data : generateEmptyChartData();
   const [metric, setMetric] = useState<"revenue" | "orders">("revenue");
 
   return (
@@ -71,7 +78,7 @@ export function RevenueChart({ data = defaultChartData, className = "" }: Revenu
 
       <div className="h-64 sm:h-72 w-full">
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+          <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
             <defs>
               <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor="#28c2c2" stopOpacity={0.35} />

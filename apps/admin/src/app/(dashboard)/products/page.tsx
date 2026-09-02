@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
+import { AuthGuard } from "@/components/auth-guard";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Pagination } from "@/components/pagination";
 import { useDebounce } from "@/hooks/use-debounce";
@@ -173,7 +174,8 @@ export default function ProductsPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    <AuthGuard requiredRoles={["SuperAdmin", "Admin", "Pharmacist"]}>
+      <div className="space-y-6 max-w-7xl mx-auto">
       <ConfirmDialog
         open={confirmDialog.open}
         title={confirmDialog.title}
@@ -439,5 +441,6 @@ export default function ProductsPage() {
         </div>
       )}
     </div>
+    </AuthGuard>
   );
 }

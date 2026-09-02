@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
+import { AuthGuard } from "@/components/auth-guard";
 import { formatDate } from "@/lib/format";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import {
@@ -97,7 +98,8 @@ export default function BlogPostsPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    <AuthGuard requiredRoles={["SuperAdmin", "Admin"]}>
+      <div className="space-y-6 max-w-7xl mx-auto">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -314,5 +316,6 @@ export default function BlogPostsPage() {
         </div>
       </div>
     </div>
+    </AuthGuard>
   );
 }

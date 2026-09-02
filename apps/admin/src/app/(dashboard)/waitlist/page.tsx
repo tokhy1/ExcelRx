@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiFetch, getApiUrl } from "@/lib/api-client";
+import { AuthGuard } from "@/components/auth-guard";
 import { authActions } from "@/lib/auth-store";
 import { Pagination } from "@/components/pagination";
 import { formatDate } from "@/lib/format";
@@ -87,7 +88,8 @@ export default function WaitlistPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    <AuthGuard requiredRoles={["SuperAdmin", "Admin"]}>
+      <div className="space-y-6 max-w-7xl mx-auto">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -216,5 +218,6 @@ export default function WaitlistPage() {
         )}
       </div>
     </div>
+    </AuthGuard>
   );
 }

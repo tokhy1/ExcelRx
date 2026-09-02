@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
+import { AuthGuard } from "@/components/auth-guard";
 import {
   Settings,
   DollarSign,
@@ -130,7 +131,8 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto">
+    <AuthGuard requiredRoles={["SuperAdmin"]}>
+      <div className="space-y-6 max-w-5xl mx-auto">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -221,5 +223,6 @@ export default function SettingsPage() {
         })}
       </div>
     </div>
+    </AuthGuard>
   );
 }

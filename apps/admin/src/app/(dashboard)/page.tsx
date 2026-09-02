@@ -7,206 +7,112 @@ import {
   TrendingUp,
   Clock,
   Users,
-  ArrowUpRight,
-  ArrowDownRight,
   Search,
-  ExternalLink,
   ChevronRight,
+  Stethoscope,
+  CheckSquare,
+  Boxes,
+  MessageSquare,
+  AlertTriangle,
+  FileText,
+  ClipboardCheck,
+  CheckCircle2,
+  Shield,
 } from "lucide-react";
-import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from "recharts";
 import { apiFetch } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
-
-/* ─── Mock Fallback Data ──────────────────────────────────────────────── */
-const defaultKpiData = [
-  {
-    label: "Orders today",
-    value: "12",
-    percentage: "+25%",
-    trend: "up",
-    subtext: "vs. 9 yesterday",
-    icon: ShoppingBag,
-    accent: "bg-teal-50 text-teal-600 border-teal-100",
-  },
-  {
-    label: "Revenue today",
-    value: "£1,248.50",
-    percentage: "+18.4%",
-    trend: "up",
-    subtext: "Target: £1,000",
-    icon: TrendingUp,
-    accent: "bg-emerald-50 text-emerald-600 border-emerald-100",
-  },
-  {
-    label: "Pending consultations",
-    value: "8",
-    percentage: "-20%",
-    trend: "down",
-    subtext: "Avg. wait: 18 mins",
-    icon: Clock,
-    accent: "bg-amber-50 text-amber-600 border-amber-100",
-  },
-  {
-    label: "Active users",
-    value: "342",
-    percentage: "+3.6%",
-    trend: "up",
-    subtext: "84 online now",
-    icon: Users,
-    accent: "bg-blue-50 text-blue-600 border-blue-100",
-  },
-];
-
-const defaultRevenueChartData = [
-  { day: "Mon", revenue: 840, orders: 8 },
-  { day: "Tue", revenue: 990, orders: 11 },
-  { day: "Wed", revenue: 1120, orders: 14 },
-  { day: "Thu", revenue: 950, orders: 10 },
-  { day: "Fri", revenue: 1350, orders: 16 },
-  { day: "Sat", revenue: 1480, orders: 18 },
-  { day: "Sun", revenue: 1248, orders: 12 },
-];
-
-const defaultRecentOrders = [
-  {
-    id: "RX-2026-004",
-    customer: "John Smith",
-    email: "j.smith@gmail.com",
-    treatment: "Weight Management (Wegovy)",
-    total: "£42.99",
-    status: "Paid",
-    time: "10 mins ago",
-    date: "10 Feb 2026",
-    paymentMethod: "Mastercard ••4242",
-  },
-  {
-    id: "RX-2026-003",
-    customer: "Jane Doe",
-    email: "jane.doe@outlook.com",
-    treatment: "Hair Loss (Finasteride)",
-    total: "£18.50",
-    status: "Processing",
-    time: "42 mins ago",
-    date: "09 Feb 2026",
-    paymentMethod: "Visa ••8891",
-  },
-  {
-    id: "RX-2026-002",
-    customer: "Bob Wilson",
-    email: "b.wilson@yahoo.co.uk",
-    treatment: "Hay Fever (Fexofenadine)",
-    total: "£7.98",
-    status: "Shipped",
-    time: "2 hours ago",
-    date: "08 Feb 2026",
-    paymentMethod: "Apple Pay",
-  },
-  {
-    id: "RX-2026-001",
-    customer: "Alice Brown",
-    email: "alice.b@icloud.com",
-    treatment: "Pain Relief (Co-codamol)",
-    total: "£2.49",
-    status: "Delivered",
-    time: "Yesterday",
-    date: "07 Feb 2026",
-    paymentMethod: "Visa ••1204",
-  },
-];
-
-const pendingConsultations = [
-  {
-    id: "CON-892",
-    patient: "Michael Scott",
-    service: "Asthma Review",
-    doctor: "Dr. Sarah Jenkins",
-    wait: "12m",
-    priority: "High",
-  },
-  {
-    id: "CON-891",
-    patient: "Elena Rostova",
-    service: "Weight Loss Initial Assessment",
-    doctor: "Dr. Michael Chen",
-    wait: "24m",
-    priority: "Medium",
-  },
-  {
-    id: "CON-890",
-    patient: "Marcus Brody",
-    service: "Erectile Dysfunction Renewal",
-    doctor: "Unassigned",
-    wait: "45m",
-    priority: "Normal",
-  },
-];
-
-const pharmacyAlerts = [
-  { title: "GPhC Verification Service", status: "Operational", color: "bg-emerald-500" },
-  { title: "Royal Mail Tracked 24 API", status: "Connected", color: "bg-emerald-500" },
-  { title: "Prescription Sync Engine", status: "Operational", color: "bg-emerald-500" },
-  { title: "Payment Gateway (Stripe)", status: "Active", color: "bg-emerald-500" },
-];
+import { useAuth } from "@/lib/auth-store";
+import { RevenueChart } from "@/components/widgets/revenue-chart";
 
 interface DashboardStats {
   ordersToday: number;
   revenueToday: number;
+  revenueThisMonth: number;
   totalUsers: number;
   pendingConsultations: number;
+  pendingOrders: number;
+  dispensingOrders: number;
+  dispensedToday: number;
+  lowStockCount: number;
+  openTickets: number;
+  urgentTickets: number;
   recentOrders?: Array<{
     id: string;
     orderNumber: string;
     status: string;
     total: string;
     createdAt: string;
-    userEmail: string;
+    userEmail?: string;
+    userFirstName?: string;
+    userLastName?: string;
+  }>;
+  recentConsultations?: Array<{
+    id: string;
+    patientId: string;
+    treatmentId: string;
+    status: string;
+    startedAt: string;
+    createdAt: string;
+    patientEmail?: string;
+    patientFirstName?: string;
+    patientLastName?: string;
+    treatmentName?: string;
+  }>;
+  recentPrescriptions?: Array<{
+    id: string;
+    consultationId: string;
+    status: string;
+    issuedAt: string;
+    patientEmail?: string;
+    patientFirstName?: string;
+    patientLastName?: string;
+    treatmentName?: string;
+  }>;
+  recentTickets?: Array<{
+    id: string;
+    subject: string;
+    status: string;
+    priority: string;
+    createdAt: string;
+    userEmail?: string;
+    userFirstName?: string;
+    userLastName?: string;
+  }>;
+  chartData?: Array<{
+    day: string;
+    date: string;
+    revenue: number;
+    orders: number;
   }>;
 }
 
 export default function AdminDashboard() {
-  const [filterTab, setFilterTab] = useState<"all" | "paid" | "processing" | "shipped">("all");
-  const [searchTerm, setSearchTerm] = useState("");
+  const { user } = useAuth();
   const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  // Filter state for recent orders table
+  const [orderFilterTab, setOrderFilterTab] = useState<"all" | "paid" | "processing" | "dispensed" | "shipped">("all");
+  const [searchTerm, setSearchTerm] = useState("");
+
+  const userRoles = user?.roles ?? [];
+  const isSuperAdmin = userRoles.includes("SuperAdmin");
+  const isAdmin = userRoles.includes("Admin") || isSuperAdmin;
+  const isDoctor = userRoles.includes("Doctor");
+  const isPharmacist = userRoles.includes("Pharmacist");
+  const isSupport = userRoles.includes("Support");
 
   useEffect(() => {
+    setLoading(true);
     apiFetch<DashboardStats>("/admin/stats/dashboard")
-      .then(setStats)
+      .then((data) => {
+        setStats(data);
+      })
       .catch(() => {
-        // Fallback to mock data gracefully
-      });
+        setStats(null);
+      })
+      .finally(() => setLoading(false));
   }, []);
-
-  const orders = stats?.recentOrders?.length
-    ? stats.recentOrders.map((o) => ({
-        id: o.orderNumber || o.id.slice(0, 8),
-        customer: o.userEmail ? o.userEmail.split("@")[0] : "Customer",
-        email: o.userEmail || "patient@example.com",
-        treatment: "Prescription Order",
-        total: `£${parseFloat(o.total || "0").toFixed(2)}`,
-        status: o.status,
-        time: "Recent",
-        date: formatDateTime(o.createdAt),
-        paymentMethod: "Stripe Card",
-      }))
-    : defaultRecentOrders;
-
-  const filteredOrders = orders.filter((order) => {
-    const matchesFilter =
-      filterTab === "all" || (order.status || "").toLowerCase() === filterTab;
-    const matchesSearch =
-      (order.id || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (order.customer || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (order.treatment || "").toLowerCase().includes(searchTerm.toLowerCase());
-    return matchesFilter && matchesSearch;
-  });
 
   const getStatusBadge = (status: string) => {
     switch (status.toLowerCase()) {
@@ -218,46 +124,568 @@ export default function AdminDashboard() {
       case "dispensed":
         return "bg-sky-50 text-sky-700 border-sky-200/80";
       case "delivered":
+      case "completed":
         return "bg-teal-50 text-teal-700 border-teal-200/80";
+      case "cancelled":
+      case "payment_failed":
+        return "bg-rose-50 text-rose-700 border-rose-200";
       default:
         return "bg-slate-50 text-slate-700 border-slate-200";
     }
   };
 
+  const getPriorityBadge = (priority: string) => {
+    switch (priority.toLowerCase()) {
+      case "urgent":
+        return "bg-rose-50 text-rose-700 border-rose-200";
+      case "high":
+        return "bg-amber-50 text-amber-700 border-amber-200";
+      default:
+        return "bg-slate-50 text-slate-600 border-slate-200";
+    }
+  };
+
+  if (loading && !stats) {
+    return (
+      <div className="space-y-8 animate-pulse">
+        <div className="h-14 bg-slate-200/60 rounded-2xl w-1/3" />
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-28 bg-slate-200/60 rounded-3xl" />
+          ))}
+        </div>
+        <div className="h-80 bg-slate-200/60 rounded-3xl" />
+      </div>
+    );
+  }
+
+  // 1. DOCTOR CLINICAL DASHBOARD VIEW
+  if (isDoctor && !isAdmin) {
+    const consultations = stats?.recentConsultations ?? [];
+
+    return (
+      <div className="space-y-8">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-5">
+          <div>
+            <h2 className="text-2xl font-bold tracking-tight text-ink-primary">
+              Clinical Prescribing Console
+            </h2>
+            <p className="text-sm text-ink-muted mt-0.5">
+              Review patient assessments, evaluate clinical safety, and issue authorized prescriptions.
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 border border-emerald-200">
+              <Shield className="w-3.5 h-3.5 text-emerald-600" />
+              GMC Registered Prescriber
+            </span>
+            <Link
+              href="/consultations"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary-brand px-4 py-2 text-xs font-semibold text-surface-brand shadow-sm hover:bg-primary-dark transition-colors"
+            >
+              <Stethoscope className="w-3.5 h-3.5" />
+              Open Clinical Queue
+            </Link>
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-3xl border border-slate-200/80 bg-surface-light p-6 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-ink-muted">Awaiting Doctor Review</span>
+              <div className="size-10 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                <Clock className="w-5 h-5" />
+              </div>
+            </div>
+            <p className="text-3xl font-extrabold text-ink-primary mt-3">
+              {stats?.pendingConsultations ?? 0}
+            </p>
+            <p className="text-xs text-ink-muted mt-1">Pending clinical review</p>
+          </div>
+
+          <div className="rounded-3xl border border-slate-200/80 bg-surface-light p-6 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-ink-muted">Prescriptions Dispensed Today</span>
+              <div className="size-10 rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center">
+                <CheckCircle2 className="w-5 h-5" />
+              </div>
+            </div>
+            <p className="text-3xl font-extrabold text-ink-primary mt-3">
+              {stats?.dispensedToday ?? 0}
+            </p>
+            <p className="text-xs text-ink-muted mt-1">Medications fulfilled</p>
+          </div>
+
+          <div className="rounded-3xl border border-slate-200/80 bg-surface-light p-6 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-ink-muted">Active Treatments</span>
+              <div className="size-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                <FileText className="w-5 h-5" />
+              </div>
+            </div>
+            <div className="mt-3 flex items-center justify-between">
+              <p className="text-xs font-semibold text-ink-muted">Condition Protocols</p>
+              <Link href="/treatments" className="text-xs font-bold text-accent-brand hover:underline">
+                View Catalog &rarr;
+              </Link>
+            </div>
+          </div>
+
+          <div className="rounded-3xl border border-slate-200/80 bg-surface-light p-6 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-ink-muted">Medical Assessments</span>
+              <div className="size-10 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center">
+                <ClipboardCheck className="w-5 h-5" />
+              </div>
+            </div>
+            <div className="mt-3 flex items-center justify-between">
+              <p className="text-xs font-semibold text-ink-muted">Questionnaire Templates</p>
+              <Link href="/questionnaires" className="text-xs font-bold text-accent-brand hover:underline">
+                View Questionnaires &rarr;
+              </Link>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-3xl border border-slate-200/80 bg-surface-light p-6 sm:p-8 shadow-2xs">
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h3 className="text-lg font-bold text-ink-primary">
+                Pending Patient Consultations
+              </h3>
+              <p className="text-xs text-ink-muted mt-0.5">
+                Patients awaiting clinical evaluation and prescriber decision
+              </p>
+            </div>
+            <Link
+              href="/consultations"
+              className="text-xs font-bold text-accent-brand hover:underline inline-flex items-center gap-1"
+            >
+              Full Review Queue <ChevronRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200/80 text-xs font-bold text-ink-muted uppercase tracking-wider">
+                  <th className="pb-3 pr-4">Patient</th>
+                  <th className="pb-3 px-4">Treatment / Condition</th>
+                  <th className="pb-3 px-4">Status</th>
+                  <th className="pb-3 px-4">Submitted</th>
+                  <th className="pb-3 pl-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {consultations.length > 0 ? (
+                  consultations.map((cons) => {
+                    const patientName = cons.patientFirstName
+                      ? `${cons.patientFirstName} ${cons.patientLastName || ""}`.trim()
+                      : cons.patientEmail?.split("@")[0] || "Patient";
+
+                    return (
+                      <tr key={cons.id} className="group hover:bg-slate-50/80 transition-colors">
+                        <td className="py-4 pr-4">
+                          <p className="font-semibold text-ink-primary">{patientName}</p>
+                          <p className="text-xs text-ink-muted">{cons.patientEmail}</p>
+                        </td>
+                        <td className="py-4 px-4 font-medium text-xs text-ink-primary">
+                          {cons.treatmentName || "Clinical Consultation"}
+                        </td>
+                        <td className="py-4 px-4">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                            Awaiting Review
+                          </span>
+                        </td>
+                        <td className="py-4 px-4 text-xs text-ink-muted">
+                          {formatDateTime(cons.createdAt)}
+                        </td>
+                        <td className="py-4 pl-4 text-right">
+                          <Link
+                            href={`/consultations`}
+                            className="inline-flex items-center gap-1 rounded-lg bg-primary-brand px-3 py-1.5 text-xs font-semibold text-surface-brand shadow-xs hover:bg-primary-dark transition-colors"
+                          >
+                            <Stethoscope className="w-3 h-3" />
+                            Review
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })
+                ) : (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-sm text-ink-muted">
+                      No pending consultations awaiting review.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 2. PHARMACIST DISPENSARY DASHBOARD VIEW
+  if (isPharmacist && !isAdmin) {
+    const prescriptions = stats?.recentPrescriptions ?? [];
+
+    return (
+      <div className="space-y-8">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-5">
+          <div>
+            <h2 className="text-2xl font-bold tracking-tight text-ink-primary">
+              Dispensary & Pharmacy Console
+            </h2>
+            <p className="text-sm text-ink-muted mt-0.5">
+              Dispense approved prescriptions, control inventory levels, and manage pharmacy stock.
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 border border-emerald-200">
+              <Shield className="w-3.5 h-3.5 text-emerald-600" />
+              GPhC Registered Pharmacy
+            </span>
+            <Link
+              href="/pharmacy"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary-brand px-4 py-2 text-xs font-semibold text-surface-brand shadow-sm hover:bg-primary-dark transition-colors"
+            >
+              <CheckSquare className="w-3.5 h-3.5" />
+              Open Dispensing Queue
+            </Link>
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-3xl border border-slate-200/80 bg-surface-light p-6 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-ink-muted">Ready to Dispense</span>
+              <div className="size-10 rounded-2xl bg-cyan-50 text-cyan-600 flex items-center justify-center">
+                <CheckSquare className="w-5 h-5" />
+              </div>
+            </div>
+            <p className="text-3xl font-extrabold text-ink-primary mt-3">
+              {stats?.dispensingOrders ?? 0}
+            </p>
+            <p className="text-xs text-ink-muted mt-1">Prescriptions awaiting dispensing</p>
+          </div>
+
+          <div className="rounded-3xl border border-slate-200/80 bg-surface-light p-6 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-ink-muted">Low Stock Alerts</span>
+              <div className="size-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+            </div>
+            <p className="text-3xl font-extrabold text-ink-primary mt-3">
+              {stats?.lowStockCount ?? 0}
+            </p>
+            <p className="text-xs text-ink-muted mt-1">SKU items below threshold</p>
+          </div>
+
+          <div className="rounded-3xl border border-slate-200/80 bg-surface-light p-6 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-ink-muted">Dispensed Today</span>
+              <div className="size-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                <CheckCircle2 className="w-5 h-5" />
+              </div>
+            </div>
+            <p className="text-3xl font-extrabold text-ink-primary mt-3">
+              {stats?.dispensedToday ?? 0}
+            </p>
+            <p className="text-xs text-ink-muted mt-1">Medications fulfilled today</p>
+          </div>
+
+          <div className="rounded-3xl border border-slate-200/80 bg-surface-light p-6 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-ink-muted">Inventory & Stock</span>
+              <div className="size-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                <Boxes className="w-5 h-5" />
+              </div>
+            </div>
+            <div className="mt-3 flex items-center justify-between">
+              <p className="text-xs font-semibold text-ink-muted">Manage stock levels</p>
+              <Link href="/inventory" className="text-xs font-bold text-accent-brand hover:underline">
+                Inventory &rarr;
+              </Link>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-3xl border border-slate-200/80 bg-surface-light p-6 sm:p-8 shadow-2xs">
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h3 className="text-lg font-bold text-ink-primary">
+                Prescriptions Ready for Dispensing
+              </h3>
+              <p className="text-xs text-ink-muted mt-0.5">
+                Clinically approved prescriptions with confirmed customer payment
+              </p>
+            </div>
+            <Link
+              href="/pharmacy"
+              className="text-xs font-bold text-accent-brand hover:underline inline-flex items-center gap-1"
+            >
+              Full Dispensing Queue <ChevronRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200/80 text-xs font-bold text-ink-muted uppercase tracking-wider">
+                  <th className="pb-3 pr-4">Prescription Ref</th>
+                  <th className="pb-3 px-4">Patient</th>
+                  <th className="pb-3 px-4">Medication / Treatment</th>
+                  <th className="pb-3 px-4">Approved At</th>
+                  <th className="pb-3 pl-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {prescriptions.length > 0 ? (
+                  prescriptions.map((p) => {
+                    const patientName = p.patientFirstName
+                      ? `${p.patientFirstName} ${p.patientLastName || ""}`.trim()
+                      : p.patientEmail || "Patient";
+
+                    return (
+                      <tr key={p.id} className="group hover:bg-slate-50/80 transition-colors">
+                        <td className="py-4 pr-4 font-mono font-bold text-xs text-ink-primary">
+                          {p.id.slice(0, 8)}
+                        </td>
+                        <td className="py-4 px-4 font-semibold text-ink-primary">
+                          {patientName}
+                        </td>
+                        <td className="py-4 px-4 font-medium text-xs text-ink-primary">
+                          {p.treatmentName || "Prescription Item"}
+                        </td>
+                        <td className="py-4 px-4 text-xs text-ink-muted">
+                          {formatDateTime(p.issuedAt)}
+                        </td>
+                        <td className="py-4 pl-4 text-right">
+                          <Link
+                            href="/pharmacy"
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 transition-colors"
+                          >
+                            <CheckSquare className="w-3 h-3" />
+                            Dispense
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })
+                ) : (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-sm text-ink-muted">
+                      No prescriptions currently awaiting dispensing.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 3. SUPPORT HELPDESK DASHBOARD VIEW
+  if (isSupport && !isAdmin) {
+    const tickets = stats?.recentTickets ?? [];
+
+    return (
+      <div className="space-y-8">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-5">
+          <div>
+            <h2 className="text-2xl font-bold tracking-tight text-ink-primary">
+              Patient Support & Inquiries Console
+            </h2>
+            <p className="text-sm text-ink-muted mt-0.5">
+              Respond to patient questions, assist with prescription orders, and manage support tickets.
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <Link
+              href="/support-tickets"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary-brand px-4 py-2 text-xs font-semibold text-surface-brand shadow-sm hover:bg-primary-dark transition-colors"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              Open Support Tickets
+            </Link>
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-3xl border border-slate-200/80 bg-surface-light p-6 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-ink-muted">Open Support Tickets</span>
+              <div className="size-10 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                <MessageSquare className="w-5 h-5" />
+              </div>
+            </div>
+            <p className="text-3xl font-extrabold text-ink-primary mt-3">
+              {stats?.openTickets ?? 0}
+            </p>
+            <p className="text-xs text-ink-muted mt-1">Pending agent reply</p>
+          </div>
+
+          <div className="rounded-3xl border border-slate-200/80 bg-surface-light p-6 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-ink-muted">Urgent Priority Tickets</span>
+              <div className="size-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+            </div>
+            <p className="text-3xl font-extrabold text-ink-primary mt-3">
+              {stats?.urgentTickets ?? 0}
+            </p>
+            <p className="text-xs text-ink-muted mt-1">Requires immediate attention</p>
+          </div>
+
+          <div className="rounded-3xl border border-slate-200/80 bg-surface-light p-6 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-ink-muted">Orders Today</span>
+              <div className="size-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                <ShoppingBag className="w-5 h-5" />
+              </div>
+            </div>
+            <p className="text-3xl font-extrabold text-ink-primary mt-3">
+              {stats?.ordersToday ?? 0}
+            </p>
+            <p className="text-xs text-ink-muted mt-1">Total orders placed today</p>
+          </div>
+
+          <div className="rounded-3xl border border-slate-200/80 bg-surface-light p-6 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-ink-muted">Clinical Inquiries</span>
+              <div className="size-10 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center">
+                <Clock className="w-5 h-5" />
+              </div>
+            </div>
+            <p className="text-3xl font-extrabold text-ink-primary mt-3">
+              {stats?.pendingConsultations ?? 0}
+            </p>
+            <p className="text-xs text-ink-muted mt-1">Consultations undergoing review</p>
+          </div>
+        </div>
+
+        <div className="rounded-3xl border border-slate-200/80 bg-surface-light p-6 sm:p-8 shadow-2xs">
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h3 className="text-lg font-bold text-ink-primary">
+                Open Patient Inquiries
+              </h3>
+              <p className="text-xs text-ink-muted mt-0.5">
+                Tickets awaiting response from customer care team
+              </p>
+            </div>
+            <Link
+              href="/support-tickets"
+              className="text-xs font-bold text-accent-brand hover:underline inline-flex items-center gap-1"
+            >
+              All Support Tickets <ChevronRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200/80 text-xs font-bold text-ink-muted uppercase tracking-wider">
+                  <th className="pb-3 pr-4">Patient</th>
+                  <th className="pb-3 px-4">Subject</th>
+                  <th className="pb-3 px-4 text-center">Priority</th>
+                  <th className="pb-3 px-4">Created At</th>
+                  <th className="pb-3 pl-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {tickets.length > 0 ? (
+                  tickets.map((t) => (
+                    <tr key={t.id} className="group hover:bg-slate-50/80 transition-colors">
+                      <td className="py-4 pr-4">
+                        <p className="font-semibold text-ink-primary">
+                          {t.userFirstName ? `${t.userFirstName} ${t.userLastName || ""}`.trim() : t.userEmail?.split("@")[0]}
+                        </p>
+                        <p className="text-xs text-ink-muted">{t.userEmail}</p>
+                      </td>
+                      <td className="py-4 px-4 font-medium text-xs text-ink-primary max-w-xs truncate">
+                        {t.subject}
+                      </td>
+                      <td className="py-4 px-4 text-center">
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${getPriorityBadge(t.priority)}`}>
+                          {t.priority}
+                        </span>
+                      </td>
+                      <td className="py-4 px-4 text-xs text-ink-muted">
+                        {formatDateTime(t.createdAt)}
+                      </td>
+                      <td className="py-4 pl-4 text-right">
+                        <Link
+                          href="/support-tickets"
+                          className="inline-flex items-center gap-1 rounded-lg bg-primary-brand px-3 py-1.5 text-xs font-semibold text-surface-brand shadow-xs hover:bg-primary-dark transition-colors"
+                        >
+                          <MessageSquare className="w-3 h-3" />
+                          Respond
+                        </Link>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-sm text-ink-muted">
+                      No open support tickets.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 4. SUPERADMIN & ADMIN EXECUTIVE DASHBOARD VIEW
+  const orders = stats?.recentOrders ?? [];
+
+  const filteredOrders = orders.filter((order) => {
+    const matchesFilter =
+      orderFilterTab === "all" || (order.status || "").toLowerCase() === orderFilterTab;
+    const matchesSearch =
+      (order.orderNumber || order.id || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (order.userEmail || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (order.userFirstName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (order.userLastName || "").toLowerCase().includes(searchTerm.toLowerCase());
+    return matchesFilter && matchesSearch;
+  });
+
   const kpiList = [
     {
       label: "Orders today",
-      value: stats ? String(stats.ordersToday) : "12",
-      percentage: "+25%",
-      trend: "up",
-      subtext: "vs. 9 yesterday",
+      value: String(stats?.ordersToday ?? 0),
+      subtext: `Pending payment: ${stats?.pendingOrders ?? 0}`,
       icon: ShoppingBag,
       accent: "bg-teal-50 text-teal-600 border-teal-100",
     },
     {
       label: "Revenue today",
-      value: stats ? `£${stats.revenueToday.toFixed(2)}` : "£1,248.50",
-      percentage: "+18.4%",
-      trend: "up",
-      subtext: "Target: £1,000",
+      value: `£${(stats?.revenueToday ?? 0).toFixed(2)}`,
+      subtext: `This month: £${(stats?.revenueThisMonth ?? 0).toFixed(2)}`,
       icon: TrendingUp,
       accent: "bg-emerald-50 text-emerald-600 border-emerald-100",
     },
     {
       label: "Pending consultations",
-      value: stats ? String(stats.pendingConsultations) : "8",
-      percentage: "-20%",
-      trend: "down",
-      subtext: "Avg. wait: 18 mins",
+      value: String(stats?.pendingConsultations ?? 0),
+      subtext: "Awaiting doctor review",
       icon: Clock,
       accent: "bg-amber-50 text-amber-600 border-amber-100",
     },
     {
-      label: "Active users",
-      value: stats ? String(stats.totalUsers) : "342",
-      percentage: "+3.6%",
-      trend: "up",
-      subtext: "84 online now",
+      label: "Registered Users",
+      value: String(stats?.totalUsers ?? 0),
+      subtext: `Open tickets: ${stats?.openTickets ?? 0}`,
       icon: Users,
       accent: "bg-blue-50 text-blue-600 border-blue-100",
     },
@@ -265,7 +693,6 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-8">
-      {/* ── Top Header Strip ────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200/80 pb-5">
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-ink-primary">
@@ -290,220 +717,50 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* ── KPI Cards Grid ──────────────────────────────────────── */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {kpiList.map((kpi) => {
           const Icon = kpi.icon;
-          const isPositive = kpi.trend === "up";
           return (
             <div
               key={kpi.label}
-              className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-surface-light p-5 shadow-xs transition-all hover:shadow-md hover:border-slate-300"
+              className="rounded-3xl border border-slate-200/80 bg-surface-light p-6 shadow-2xs transition-all hover:shadow-xs"
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold tracking-wide text-ink-muted uppercase">
+                <span className="text-xs font-semibold text-ink-muted">
                   {kpi.label}
                 </span>
-                <div className={`p-2 rounded-xl border ${kpi.accent}`}>
-                  <Icon className="w-4 h-4" />
+                <div
+                  className={`flex size-10 items-center justify-center rounded-2xl border ${kpi.accent}`}
+                >
+                  <Icon className="w-5 h-5" />
                 </div>
               </div>
 
-              <div className="mt-3 flex items-baseline gap-2">
-                <span className="text-3xl font-extrabold text-ink-primary tracking-tight">
+              <div className="mt-4 flex items-baseline gap-2">
+                <span className="text-3xl font-extrabold text-ink-primary">
                   {kpi.value}
-                </span>
-                <span
-                  className={`inline-flex items-center text-xs font-bold ${
-                    isPositive ? "text-emerald-600" : "text-amber-600"
-                  }`}
-                >
-                  {isPositive ? (
-                    <ArrowUpRight className="w-3.5 h-3.5 mr-0.5" />
-                  ) : (
-                    <ArrowDownRight className="w-3.5 h-3.5 mr-0.5" />
-                  )}
-                  {kpi.percentage}
                 </span>
               </div>
 
-              <p className="mt-1 text-xs text-ink-muted">{kpi.subtext}</p>
+              <p className="text-xs text-ink-muted mt-1">{kpi.subtext}</p>
             </div>
           );
         })}
       </div>
 
-      {/* ── Two Column: Chart & Action Queue ────────────────────── */}
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Left: Revenue & Order Trajectory */}
-        <div className="lg:col-span-2 rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 shadow-xs flex flex-col justify-between">
+      <RevenueChart data={stats?.chartData} />
+
+      <div className="rounded-3xl border border-slate-200/80 bg-surface-light p-6 sm:p-8 shadow-2xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-              <div>
-                <h3 className="text-lg font-bold text-ink-primary">
-                  Weekly Revenue & Order Trajectory
-                </h3>
-                <p className="text-xs text-ink-muted mt-0.5">
-                  Settled volume through Stripe and dispensary order fulfillment
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink-secondary">
-                  <span className="h-2 w-2 rounded-full bg-accent-brand" /> Revenue (£)
-                </span>
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink-secondary ml-2">
-                  <span className="h-2 w-2 rounded-full bg-teal-400" /> Orders
-                </span>
-              </div>
-            </div>
-
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart
-                  data={defaultRevenueChartData}
-                  margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
-                >
-                  <defs>
-                    <linearGradient id="revenueGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#28c2c2" stopOpacity={0.4} />
-                      <stop offset="95%" stopColor="#28c2c2" stopOpacity={0.0} />
-                    </linearGradient>
-                    <linearGradient id="orderGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#40d6a9" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="#40d6a9" stopOpacity={0.0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                  <XAxis
-                    dataKey="day"
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fontSize: 11, fill: "#6b7280" }}
-                  />
-                  <YAxis
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fontSize: 11, fill: "#6b7280" }}
-                  />
-                  <Tooltip
-                    content={({ active, payload, label }) => {
-                      if (active && payload && payload.length) {
-                        return (
-                          <div className="rounded-xl border border-slate-200 bg-surface-light p-3 shadow-xl text-xs">
-                            <p className="font-bold text-ink-primary mb-1">{label}</p>
-                            <p className="text-accent-brand font-semibold">
-                              Revenue: £{payload[0]?.value}
-                            </p>
-                            {payload[1] && (
-                              <p className="text-emerald-600 font-semibold">
-                                Orders: {payload[1]?.value}
-                              </p>
-                            )}
-                          </div>
-                        );
-                      }
-                      return null;
-                    }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="revenue"
-                    stroke="#28c2c2"
-                    strokeWidth={2.5}
-                    fillOpacity={1}
-                    fill="url(#revenueGradient)"
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="orders"
-                    stroke="#40d6a9"
-                    strokeWidth={2}
-                    fillOpacity={1}
-                    fill="url(#orderGradient)"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 mt-6 pt-4 border-t border-slate-100 text-xs">
-            <div>
-              <span className="text-ink-muted">7-Day Total Revenue</span>
-              <p className="text-base font-bold text-ink-primary mt-0.5">£7,978.50</p>
-            </div>
-            <div>
-              <span className="text-ink-muted">7-Day Total Orders</span>
-              <p className="text-base font-bold text-ink-primary mt-0.5">89 prescriptions</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Right: Prescriber Action Queue */}
-        <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 shadow-xs flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-4">
-              <div>
-                <h3 className="text-base font-bold text-ink-primary">Prescriber Action Queue</h3>
-                <p className="text-xs text-ink-muted">Pending clinical reviews</p>
-              </div>
-              <span className="text-xs font-bold text-accent-brand bg-accent-brand/10 px-2.5 py-1 rounded-full">
-                3 Urgent
-              </span>
-            </div>
-
-            <div className="space-y-3">
-              {pendingConsultations.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between p-3 rounded-2xl border border-slate-100 bg-slate-50/50 hover:bg-slate-50 transition-colors"
-                >
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-mono text-xs font-bold text-ink-primary">{item.id}</span>
-                      <span className="text-slate-300">•</span>
-                      <span className="text-xs font-semibold text-ink-primary">{item.patient}</span>
-                    </div>
-                    <p className="text-[11px] text-ink-muted mt-0.5">{item.service}</p>
-                  </div>
-                  <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      item.priority === "High"
-                        ? "bg-rose-50 text-rose-600 border border-rose-200"
-                        : "bg-amber-50 text-amber-700 border border-amber-200"
-                    }`}
-                  >
-                    {item.wait}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="pt-4 mt-4 border-t border-slate-100">
-            <Link
-              href="/consultations"
-              className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-surface-light py-2 text-xs font-semibold text-ink-primary hover:bg-slate-50 transition-colors"
-            >
-              Open Prescriber Portal
-              <ExternalLink className="w-3 h-3 text-slate-400" />
-            </Link>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Recent Orders Table Section ─────────────────────────── */}
-      <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-          <div>
-            <h3 className="text-xl font-extrabold text-ink-primary tracking-tight">
-              Recent Orders
+            <h3 className="text-lg font-bold text-ink-primary">
+              Recent Pharmacy Orders
             </h3>
             <p className="text-xs text-ink-muted mt-1">
               Real-time patient orders processed by Excel Rx registered dispensary
             </p>
           </div>
 
-          {/* Filter Tabs & Search */}
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <div className="relative">
               <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -517,13 +774,13 @@ export default function AdminDashboard() {
             </div>
 
             <div className="flex items-center rounded-xl bg-slate-100 p-1">
-              {(["all", "paid", "processing", "shipped"] as const).map((tab) => (
+              {(["all", "paid", "processing", "dispensed", "shipped"] as const).map((tab) => (
                 <button
                   key={tab}
                   type="button"
-                  onClick={() => setFilterTab(tab)}
+                  onClick={() => setOrderFilterTab(tab)}
                   className={`rounded-lg px-2.5 py-1 text-xs font-semibold capitalize transition-all ${
-                    filterTab === tab
+                    orderFilterTab === tab
                       ? "bg-surface-light text-ink-primary shadow-xs"
                       : "text-ink-muted hover:text-ink-primary"
                   }`}
@@ -535,71 +792,68 @@ export default function AdminDashboard() {
           </div>
         </div>
 
-        {/* Orders List Table */}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200/80 text-xs font-bold text-ink-muted uppercase tracking-wider">
                 <th className="pb-3 pr-4">Order Ref</th>
                 <th className="pb-3 px-4">Customer</th>
-                <th className="pb-3 px-4">Treatment / Item</th>
-                <th className="pb-3 px-4">Payment</th>
-                <th className="pb-3 px-4 text-center">Status</th>
+                <th className="pb-3 px-4">Status</th>
+                <th className="pb-3 px-4">Date</th>
                 <th className="pb-3 pl-4 text-right">Total</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredOrders.length > 0 ? (
-                filteredOrders.map((order) => (
-                  <tr
-                    key={order.id}
-                    className="group hover:bg-slate-50/80 transition-colors"
-                  >
-                    <td className="py-4 pr-4">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-xs text-ink-primary group-hover:text-accent-brand transition-colors">
-                          {order.id}
+                filteredOrders.map((order) => {
+                  const customerName = order.userFirstName
+                    ? `${order.userFirstName} ${order.userLastName || ""}`.trim()
+                    : order.userEmail?.split("@")[0] || "Customer";
+
+                  return (
+                    <tr
+                      key={order.id}
+                      className="group hover:bg-slate-50/80 transition-colors"
+                    >
+                      <td className="py-4 pr-4">
+                        <Link
+                          href={`/orders/${order.id}`}
+                          className="font-mono font-bold text-xs text-ink-primary group-hover:text-accent-brand transition-colors hover:underline"
+                        >
+                          {order.orderNumber || order.id.slice(0, 8)}
+                        </Link>
+                      </td>
+
+                      <td className="py-4 px-4">
+                        <p className="font-semibold text-ink-primary">{customerName}</p>
+                        <p className="text-xs text-ink-muted">{order.userEmail}</p>
+                      </td>
+
+                      <td className="py-4 px-4">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold border ${getStatusBadge(
+                            order.status
+                          )}`}
+                        >
+                          {order.status}
                         </span>
-                      </div>
-                      <span className="text-[11px] text-slate-400">{order.time}</span>
-                    </td>
+                      </td>
 
-                    <td className="py-4 px-4">
-                      <p className="font-semibold text-ink-primary">{order.customer}</p>
-                      <p className="text-xs text-ink-muted">{order.email}</p>
-                    </td>
+                      <td className="py-4 px-4 text-xs text-ink-muted">
+                        {formatDateTime(order.createdAt)}
+                      </td>
 
-                    <td className="py-4 px-4">
-                      <p className="font-medium text-xs text-ink-primary">
-                        {order.treatment}
-                      </p>
-                      <span className="text-[11px] text-slate-400">{order.date}</span>
-                    </td>
-
-                    <td className="py-4 px-4 text-xs text-slate-500">
-                      {order.paymentMethod}
-                    </td>
-
-                    <td className="py-4 px-4 text-center">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold border ${getStatusBadge(
-                          order.status
-                        )}`}
-                      >
-                        {order.status}
-                      </span>
-                    </td>
-
-                    <td className="py-4 pl-4 text-right">
-                      <p className="font-extrabold text-ink-primary text-base">
-                        {order.total}
-                      </p>
-                    </td>
-                  </tr>
-                ))
+                      <td className="py-4 pl-4 text-right">
+                        <p className="font-extrabold text-ink-primary text-base">
+                          £{parseFloat(order.total || "0").toFixed(2)}
+                        </p>
+                      </td>
+                    </tr>
+                  );
+                })
               ) : (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-sm text-ink-muted">
+                  <td colSpan={5} className="py-8 text-center text-sm text-ink-muted">
                     No orders found matching &quot;{searchTerm}&quot;
                   </td>
                 </tr>
@@ -621,22 +875,6 @@ export default function AdminDashboard() {
             <ChevronRight className="w-3.5 h-3.5" />
           </Link>
         </div>
-      </div>
-
-      {/* ── System Status & Quick Links ─────────────────────────── */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {pharmacyAlerts.map((sys) => (
-          <div
-            key={sys.title}
-            className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-surface-light p-4 text-xs shadow-2xs"
-          >
-            <span className="font-medium text-ink-primary">{sys.title}</span>
-            <span className="flex items-center gap-1.5 font-semibold text-emerald-600">
-              <span className={`h-2 w-2 rounded-full ${sys.color}`} />
-              {sys.status}
-            </span>
-          </div>
-        ))}
       </div>
     </div>
   );

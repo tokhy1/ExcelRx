@@ -4,28 +4,25 @@ import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  ChartNoAxesCombined,
-  ChartSpline,
+  LayoutDashboard,
+  ShoppingBag,
   Users,
-  ChartPie,
-  Hash,
-  ArrowRightLeft,
+  Layers,
+  FileText,
   Clock,
   ClipboardList,
-  Crown,
-  SquareActivity,
-  CalendarClock,
-  Undo2,
+  MessageSquare,
+  Activity,
+  Sliders,
   Settings,
   Stethoscope,
   CheckSquare,
-  ShoppingBag,
-  FileText,
+  Package,
   Boxes,
   ClipboardCheck,
   LogOut,
   Shield,
-  Bell,
+  BookOpen,
 } from "lucide-react";
 import { useAuth, authActions } from "@/lib/auth-store";
 import { apiFetch } from "@/lib/api-client";
@@ -35,12 +32,13 @@ interface SidebarItem {
   to: string;
   icon: React.ElementType;
   badgeKey?: keyof BadgeData;
-  defaultBadge?: number;
   badgeTooltip?: string;
+  allowedRoles: string[];
 }
 
 interface SidebarSection {
   title?: string;
+  allowedRoles?: string[];
   items: SidebarItem[];
 }
 
@@ -55,147 +53,163 @@ interface BadgeData {
   categories?: number;
 }
 
+const ALL_STAFF_ROLES = ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support"];
+const ADMIN_ROLES = ["SuperAdmin", "Admin"];
+
 const sidebarSections: SidebarSection[] = [
   {
     items: [
       {
         label: "Dashboard",
         to: "/",
-        icon: ChartNoAxesCombined,
+        icon: LayoutDashboard,
         badgeKey: "dashboard",
-        defaultBadge: 5,
-        badgeTooltip: "Total operational tasks & queues requiring review",
+        badgeTooltip: "Pending tasks & clinical queues requiring attention",
+        allowedRoles: ALL_STAFF_ROLES,
       },
     ],
   },
   {
-    title: "Pages",
+    title: "Clinical Prescribing",
+    allowedRoles: ["SuperAdmin", "Admin", "Doctor"],
     items: [
       {
-        label: "Content Performance",
-        to: "/orders",
-        icon: ChartSpline,
-        badgeKey: "orders",
-        defaultBadge: undefined,
-        badgeTooltip: "Orders requiring processing or payment capture",
-      },
-      {
-        label: "Audience Insight",
-        to: "/users",
-        icon: Users,
-      },
-      {
-        label: "Engagement Metrics",
-        to: "/",
-        icon: ChartPie,
-      },
-      {
-        label: "Hashtag Performance",
-        to: "/categories",
-        icon: Hash,
-        badgeKey: "categories",
-        defaultBadge: 3,
-        badgeTooltip: "Active taxonomy & medical categories",
-      },
-      {
-        label: "Competitor Analysis",
-        to: "/treatments",
-        icon: ArrowRightLeft,
-      },
-      {
-        label: "Campaign Tracking",
-        to: "/waitlist",
-        icon: Clock,
-        badgeKey: "waitlist",
-        defaultBadge: undefined,
-        badgeTooltip: "Pending early access waitlist submissions",
-      },
-      {
-        label: "Sentiment Tracking",
-        to: "/audit-logs",
-        icon: ClipboardList,
-      },
-      {
-        label: "Influencer",
-        to: "/support-tickets",
-        icon: Crown,
-        badgeKey: "supportTickets",
-        defaultBadge: undefined,
-        badgeTooltip: "Open patient support tickets requiring agent reply",
-      },
-    ],
-  },
-  {
-    title: "Clinical & Operations",
-    items: [
-      {
-        label: "Prescriptions Review",
+        label: "Consultations Review",
         to: "/consultations",
         icon: Stethoscope,
         badgeKey: "consultations",
-        defaultBadge: 8,
-        badgeTooltip: "Prescriptions waiting for prescriber doctor review",
+        badgeTooltip: "Patient consultations waiting for doctor assessment",
+        allowedRoles: ["SuperAdmin", "Admin", "Doctor"],
       },
+      {
+        label: "Treatments",
+        to: "/treatments",
+        icon: FileText,
+        allowedRoles: ["SuperAdmin", "Admin", "Doctor"],
+      },
+      {
+        label: "Medical Assessments",
+        to: "/questionnaires",
+        icon: ClipboardCheck,
+        allowedRoles: ["SuperAdmin", "Admin", "Doctor"],
+      },
+    ],
+  },
+  {
+    title: "Pharmacy & Dispensary",
+    allowedRoles: ["SuperAdmin", "Admin", "Pharmacist"],
+    items: [
       {
         label: "Pharmacy Dispense",
         to: "/pharmacy",
         icon: CheckSquare,
         badgeKey: "dispensing",
-        defaultBadge: 6,
-        badgeTooltip: "Approved prescriptions queued for dispensary fulfillment",
-      },
-      {
-        label: "Products Catalog",
-        to: "/products",
-        icon: ShoppingBag,
+        badgeTooltip: "Prescriptions ready for physical dispensing",
+        allowedRoles: ["SuperAdmin", "Admin", "Pharmacist"],
       },
       {
         label: "Inventory & Stock",
         to: "/inventory",
         icon: Boxes,
         badgeKey: "lowStock",
-        defaultBadge: undefined,
-        badgeTooltip: "SKU variants at or below low-stock threshold",
+        badgeTooltip: "Medications at or below low stock threshold",
+        allowedRoles: ["SuperAdmin", "Admin", "Pharmacist"],
       },
       {
-        label: "Medical Assessments",
-        to: "/questionnaires",
-        icon: ClipboardCheck,
+        label: "Products Catalog",
+        to: "/products",
+        icon: Package,
+        allowedRoles: ["SuperAdmin", "Admin", "Pharmacist"],
       },
       {
-        label: "Clinical Treatments",
-        to: "/treatments",
-        icon: FileText,
+        label: "Categories",
+        to: "/categories",
+        icon: Layers,
+        allowedRoles: ADMIN_ROLES,
       },
     ],
   },
   {
-    title: "Supporting Features",
+    title: "Commerce & Fulfillment",
+    allowedRoles: ["SuperAdmin", "Admin", "Support"],
     items: [
       {
-        label: "Real Time Monitoring",
-        to: "/health",
-        icon: SquareActivity,
+        label: "Orders Management",
+        to: "/orders",
+        icon: ShoppingBag,
+        badgeKey: "orders",
+        badgeTooltip: "Orders requiring processing or fulfillment",
+        allowedRoles: ["SuperAdmin", "Admin", "Support"],
       },
+    ],
+  },
+  {
+    title: "Customer Support",
+    allowedRoles: ["SuperAdmin", "Admin", "Support"],
+    items: [
       {
-        label: "Schedule Post & Calendar",
-        to: "/feature-flags",
-        icon: CalendarClock,
+        label: "Support Tickets",
+        to: "/support-tickets",
+        icon: MessageSquare,
+        badgeKey: "supportTickets",
+        badgeTooltip: "Open patient support tickets requiring agent reply",
+        allowedRoles: ["SuperAdmin", "Admin", "Support"],
       },
+    ],
+  },
+  {
+    title: "Content & Marketing",
+    allowedRoles: ADMIN_ROLES,
+    items: [
       {
-        label: "Report & Export",
+        label: "Blog Articles",
         to: "/blog/posts",
-        icon: Undo2,
+        icon: BookOpen,
+        allowedRoles: ADMIN_ROLES,
       },
       {
-        label: "Settings & Integrations",
-        to: "/settings",
-        icon: Settings,
+        label: "Early Access Waitlist",
+        to: "/waitlist",
+        icon: Clock,
+        badgeKey: "waitlist",
+        badgeTooltip: "Pending early access waitlist submissions",
+        allowedRoles: ADMIN_ROLES,
       },
+    ],
+  },
+  {
+    title: "System & Governance",
+    allowedRoles: ADMIN_ROLES,
+    items: [
       {
         label: "User Management",
         to: "/users",
         icon: Users,
+        allowedRoles: ADMIN_ROLES,
+      },
+      {
+        label: "Audit Logs",
+        to: "/audit-logs",
+        icon: ClipboardList,
+        allowedRoles: ADMIN_ROLES,
+      },
+      {
+        label: "Feature Flags",
+        to: "/feature-flags",
+        icon: Sliders,
+        allowedRoles: ["SuperAdmin"],
+      },
+      {
+        label: "System Settings",
+        to: "/settings",
+        icon: Settings,
+        allowedRoles: ["SuperAdmin"],
+      },
+      {
+        label: "System Health",
+        to: "/health",
+        icon: Activity,
+        allowedRoles: ADMIN_ROLES,
       },
     ],
   },
@@ -204,34 +218,23 @@ const sidebarSections: SidebarSection[] = [
 export function AdminNavContent({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const { user } = useAuth();
-  const [badges, setBadges] = useState<BadgeData>({
-    dashboard: 5,
-    categories: 3,
-    consultations: 8,
-    dispensing: 6,
-    orders: 0,
-    supportTickets: 0,
-    waitlist: 0,
-    lowStock: 0,
-  });
+  const [badges, setBadges] = useState<BadgeData>({});
+
+  const userRoles = user?.roles ?? [];
 
   const fetchBadgeCounts = useCallback(async () => {
     try {
       const data = await apiFetch<BadgeData>("/admin/badges");
       if (data) {
-        setBadges((prev) => ({
-          ...prev,
-          ...data,
-        }));
+        setBadges(data);
       }
     } catch {
-      // Gracefully maintain state with fallback default badges
+      // Gracefully maintain state without crashing
     }
   }, []);
 
   useEffect(() => {
     fetchBadgeCounts();
-    // Poll every 30s to keep notification counts live and updated in real-time
     const interval = setInterval(fetchBadgeCounts, 30000);
     return () => clearInterval(interval);
   }, [fetchBadgeCounts]);
@@ -247,37 +250,54 @@ export function AdminNavContent({ onNavigate }: { onNavigate?: () => void }) {
   }
 
   function getBadgeDisplay(item: SidebarItem): { count?: number; tooltip?: string; isUrgent?: boolean } {
-    if (!item.badgeKey) {
-      if (item.defaultBadge !== undefined) {
-        return { count: item.defaultBadge, tooltip: item.badgeTooltip };
-      }
-      return {};
-    }
+    if (!item.badgeKey) return {};
 
     const liveVal = badges[item.badgeKey];
-    const finalCount = liveVal !== undefined && liveVal > 0 ? liveVal : item.defaultBadge;
+    const count = typeof liveVal === "number" && liveVal > 0 ? liveVal : undefined;
 
     const isUrgent =
       (item.badgeKey === "consultations" ||
         item.badgeKey === "dispensing" ||
         item.badgeKey === "supportTickets" ||
         item.badgeKey === "lowStock") &&
-      (finalCount ?? 0) > 0;
+      (count ?? 0) > 0;
 
     return {
-      count: finalCount && finalCount > 0 ? finalCount : undefined,
+      count,
       tooltip: item.badgeTooltip,
       isUrgent,
     };
   }
 
+  // Filter sections and items strictly based on the logged-in user's roles
+  const visibleSections = sidebarSections
+    .map((section) => {
+      const sectionAllowed =
+        !section.allowedRoles ||
+        section.allowedRoles.some((role) => userRoles.includes(role));
+
+      if (!sectionAllowed) return null;
+
+      const visibleItems = section.items.filter((item) =>
+        item.allowedRoles.some((role) => userRoles.includes(role))
+      );
+
+      if (visibleItems.length === 0) return null;
+
+      return {
+        ...section,
+        items: visibleItems,
+      };
+    })
+    .filter((section): section is SidebarSection => section !== null);
+
   return (
     <div className="space-y-6">
       <nav className="space-y-6" aria-label="Admin Navigation">
-        {sidebarSections.map((section, idx) => (
+        {visibleSections.map((section, idx) => (
           <div key={idx} className="space-y-1">
             {section.title && (
-              <p className="px-3 pb-1 text-xs font-semibold text-ink-muted">
+              <p className="px-3 pb-1 text-xs font-semibold text-ink-muted uppercase tracking-wider text-[10px]">
                 {section.title}
               </p>
             )}
@@ -297,7 +317,7 @@ export function AdminNavContent({ onNavigate }: { onNavigate?: () => void }) {
                       href={item.to}
                       onClick={onNavigate}
                       title={tooltip}
-                      className={`group flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-all ${
+                      className={`group flex items-center justify-between rounded-xl px-3 py-2 text-sm font-medium transition-all ${
                         isActive
                           ? "bg-accent-brand/10 text-ink-primary font-semibold shadow-2xs"
                           : "text-ink-secondary hover:bg-slate-50 hover:text-ink-primary"
@@ -350,7 +370,7 @@ export function AdminNavContent({ onNavigate }: { onNavigate?: () => void }) {
                 <div className="flex items-center gap-1">
                   <Shield className="size-3 text-accent-brand" />
                   <span className="text-[10px] font-semibold text-ink-muted capitalize">
-                    {user.roles?.[0]?.replace("_", " ") ?? "Admin"}
+                    {user.roles?.[0]?.replace("_", " ") ?? "Staff"}
                   </span>
                 </div>
               </div>

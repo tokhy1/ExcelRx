@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { apiFetch } from "@/lib/api-client";
+import { AuthGuard } from "@/components/auth-guard";
 import { formatDateTime } from "@/lib/format";
 import {
   Activity,
@@ -52,7 +53,8 @@ export default function HealthPage() {
   }, [loadData]);
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    <AuthGuard requiredRoles={["SuperAdmin", "Admin"]}>
+      <div className="space-y-6 max-w-7xl mx-auto">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -207,5 +209,6 @@ export default function HealthPage() {
         </div>
       )}
     </div>
+    </AuthGuard>
   );
 }

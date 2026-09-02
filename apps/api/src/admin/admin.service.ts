@@ -38,6 +38,8 @@ import {
   sessions,
   refreshTokens,
   emailVerifications,
+  prescriptions,
+  pharmacists,
 } from "@excelrx/database";
 import { eq, and, desc, asc, sql, ilike, or, inArray, count, isNull, gte, lte, ne, type SQL } from "drizzle-orm";
 import * as argon2 from "argon2";
@@ -255,7 +257,7 @@ export class AdminService {
     const [ticketsCount] = await db.select({ count: count() }).from(supportTickets).where(eq(supportTickets.status, "open"));
     const [consultationsCount] = await db.select({ count: count() }).from(consultations).where(or(eq(consultations.status, "reviewing"), eq(consultations.status, "pending")));
     const [ordersPendingCount] = await db.select({ count: count() }).from(orders).where(or(eq(orders.status, "payment_pending"), eq(orders.status, "paid")));
-    const [dispensingCount] = await db.select({ count: count() }).from(orders).where(eq(orders.status, "processing"));
+    const [dispensingCount] = await db.select({ count: count() }).from(prescriptions).where(eq(prescriptions.status, "issued"));
     const [lowStockCount] = await db.select({ count: count() }).from(inventory).where(sql`${inventory.quantity} <= ${inventory.lowStockThreshold}`);
     const [categoriesCount] = await db.select({ count: count() }).from(categories);
 
@@ -269,16 +271,17 @@ export class AdminService {
     const totalActionItems = pendingCons + dispensing + tickets + lowStock;
 
     return {
-      dashboard: totalActionItems > 0 ? totalActionItems : 5,
+      dashboard: totalActionItems,
       orders: pendingOrders,
-      consultations: pendingCons > 0 ? pendingCons : 8,
-      dispensing: dispensing > 0 ? dispensing : 6,
+      consultations: pendingCons,
+      dispensing: dispensing,
       lowStock,
       supportTickets: tickets,
       waitlist,
-      categories: Number(categoriesCount?.count || 3),
+      categories: Number(categoriesCount?.count || 0),
     };
   }
+
   async getDashboardStats() {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -307,7 +310,7 @@ export class AdminService {
     const [pendingConsultations] = await db
       .select({ count: count() })
       .from(consultations)
-      .where(eq(consultations.status, "reviewing"));
+      .where(or(eq(consultations.status, "reviewing"), eq(consultations.status, "pending")));
 
     const [pendingOrders] = await db
       .select({ count: count() })
@@ -316,8 +319,13 @@ export class AdminService {
 
     const [dispensingOrders] = await db
       .select({ count: count() })
-      .from(orders)
-      .where(eq(orders.status, "processing"));
+      .from(prescriptions)
+      .where(eq(prescriptions.status, "issued"));
+
+    const [dispensedTodayCount] = await db
+      .select({ count: count() })
+      .from(prescriptions)
+      .where(and(eq(prescriptions.status, "dispensed"), gte(prescriptions.dispensedAt, today)));
 
     const recentOrders = await db
       .select({
@@ -327,6 +335,8 @@ export class AdminService {
         total: orders.total,
         createdAt: orders.createdAt,
         userEmail: users.email,
+        userFirstName: users.firstName,
+        userLastName: users.lastName,
       })
       .from(orders)
       .leftJoin(users, eq(orders.userId, users.id))
@@ -348,6 +358,109 @@ export class AdminService {
       .from(supportTickets)
       .where(and(eq(supportTickets.priority, "urgent"), ne(supportTickets.status, "closed")));
 
+    // 7-day daily trend (real database data)
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
+    sevenDaysAgo.setHours(0, 0, 0, 0);
+
+    const pastOrders = await db
+      .select({
+        total: orders.total,
+        status: orders.status,
+        createdAt: orders.createdAt,
+      })
+      .from(orders)
+      .where(gte(orders.createdAt, sevenDaysAgo));
+
+    const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const chartData = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const dayStr = dayNames[d.getDay()];
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const dd = String(d.getDate()).padStart(2, "0");
+      const dateKey = `${yyyy}-${mm}-${dd}`;
+
+      const dayOrders = pastOrders.filter((o) => {
+        const od = new Date(o.createdAt);
+        const oKey = `${od.getFullYear()}-${String(od.getMonth() + 1).padStart(2, "0")}-${String(od.getDate()).padStart(2, "0")}`;
+        return oKey === dateKey;
+      });
+
+      const dayRevenue = dayOrders
+        .filter((o) => o.status === "paid" || o.status === "dispensed" || o.status === "shipped" || o.status === "delivered" || o.status === "completed")
+        .reduce((sum, o) => sum + parseFloat(o.total || "0"), 0);
+
+      chartData.push({
+        day: dayStr,
+        date: dateKey,
+        revenue: Math.round(dayRevenue * 100) / 100,
+        orders: dayOrders.length,
+      });
+    }
+
+    // Recent pending consultations (for clinical review queue)
+    const recentConsultations = await db
+      .select({
+        id: consultations.id,
+        patientId: consultations.patientId,
+        treatmentId: consultations.treatmentId,
+        status: consultations.status,
+        startedAt: consultations.startedAt,
+        createdAt: consultations.createdAt,
+        patientEmail: users.email,
+        patientFirstName: users.firstName,
+        patientLastName: users.lastName,
+        treatmentName: treatments.name,
+      })
+      .from(consultations)
+      .leftJoin(users, eq(consultations.patientId, users.id))
+      .leftJoin(treatments, eq(consultations.treatmentId, treatments.id))
+      .where(or(eq(consultations.status, "reviewing"), eq(consultations.status, "pending")))
+      .orderBy(desc(consultations.createdAt))
+      .limit(10);
+
+    // Recent prescriptions awaiting dispensing (for pharmacist queue)
+    const recentPrescriptions = await db
+      .select({
+        id: prescriptions.id,
+        consultationId: prescriptions.consultationId,
+        doctorId: prescriptions.doctorId,
+        status: prescriptions.status,
+        issuedAt: prescriptions.issuedAt,
+        patientEmail: users.email,
+        patientFirstName: users.firstName,
+        patientLastName: users.lastName,
+        treatmentName: treatments.name,
+      })
+      .from(prescriptions)
+      .innerJoin(consultations, eq(prescriptions.consultationId, consultations.id))
+      .leftJoin(users, eq(consultations.patientId, users.id))
+      .leftJoin(treatments, eq(consultations.treatmentId, treatments.id))
+      .where(eq(prescriptions.status, "issued"))
+      .orderBy(desc(prescriptions.issuedAt))
+      .limit(10);
+
+    // Recent open support tickets (for support queue)
+    const recentTickets = await db
+      .select({
+        id: supportTickets.id,
+        subject: supportTickets.subject,
+        status: supportTickets.status,
+        priority: supportTickets.priority,
+        createdAt: supportTickets.createdAt,
+        userEmail: users.email,
+        userFirstName: users.firstName,
+        userLastName: users.lastName,
+      })
+      .from(supportTickets)
+      .leftJoin(users, eq(supportTickets.userId, users.id))
+      .where(eq(supportTickets.status, "open"))
+      .orderBy(desc(supportTickets.createdAt))
+      .limit(10);
+
     return {
       ordersToday: Number(ordersToday?.count ?? 0),
       revenueToday: Number(revenueToday?.total ?? 0),
@@ -356,10 +469,15 @@ export class AdminService {
       pendingConsultations: Number(pendingConsultations?.count ?? 0),
       pendingOrders: Number(pendingOrders?.count ?? 0),
       dispensingOrders: Number(dispensingOrders?.count ?? 0),
+      dispensedToday: Number(dispensedTodayCount?.count ?? 0),
       lowStockCount: Number(lowStock?.count ?? 0),
       openTickets: Number(openTickets?.count ?? 0),
       urgentTickets: Number(urgentTickets?.count ?? 0),
       recentOrders,
+      recentConsultations,
+      recentPrescriptions,
+      recentTickets,
+      chartData,
     };
   }
 

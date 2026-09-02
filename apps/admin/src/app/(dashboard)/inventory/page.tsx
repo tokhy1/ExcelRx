@@ -3,6 +3,7 @@
 import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { apiFetch } from "@/lib/api-client";
+import { AuthGuard } from "@/components/auth-guard";
 import { Pagination } from "@/components/pagination";
 import { useDebounce } from "@/hooks/use-debounce";
 import {
@@ -216,7 +217,8 @@ function InventoryContent() {
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    <AuthGuard requiredRoles={["SuperAdmin", "Admin", "Pharmacist"]}>
+      <div className="space-y-6 max-w-7xl mx-auto">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -601,5 +603,6 @@ function InventoryContent() {
         </div>
       )}
     </div>
+    </AuthGuard>
   );
 }

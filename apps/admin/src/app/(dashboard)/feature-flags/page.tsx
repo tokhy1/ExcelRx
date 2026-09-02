@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
+import { AuthGuard } from "@/components/auth-guard";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
   Flag,
@@ -123,7 +124,8 @@ export default function FeatureFlagsPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    <AuthGuard requiredRoles={["SuperAdmin"]}>
+      <div className="space-y-6 max-w-7xl mx-auto">
       <ConfirmDialog
         open={confirmDialog.open}
         title={confirmDialog.title}
@@ -320,5 +322,6 @@ export default function FeatureFlagsPage() {
         </div>
       </div>
     </div>
+    </AuthGuard>
   );
 }
