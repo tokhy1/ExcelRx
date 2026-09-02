@@ -98,7 +98,8 @@ export class OrdersController {
       throw new BadRequestException("Order not found");
     }
     
-    const pdfUrl = await this.invoiceService.generateInvoice(id);
+    const key = await this.invoiceService.generateInvoice(id);
+    const pdfUrl = await this.storageService.getSignedUrl(key);
     return { pdfUrl, orderId: id };
   }
 
@@ -119,11 +120,11 @@ export class OrdersController {
     // storage URL which the client cannot resolve.
     const existing = await this.invoiceService.getInvoiceByOrderId(id);
     if (existing?.pdfUrl) {
-      const pdfUrl = await this.storageService.getSignedUrlFromPublicUrl(existing.pdfUrl);
+      const pdfUrl = await this.storageService.getSignedUrl(existing.pdfUrl);
       return { pdfUrl, orderId: id };
     }
-    const generatedUrl = await this.invoiceService.generateInvoice(id);
-    const pdfUrl = await this.storageService.getSignedUrlFromPublicUrl(generatedUrl);
+    const generatedKey = await this.invoiceService.generateInvoice(id);
+    const pdfUrl = await this.storageService.getSignedUrl(generatedKey);
     return { pdfUrl, orderId: id };
   }
 

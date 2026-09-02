@@ -32,7 +32,7 @@ export class StorageService {
     // Mode A: Static Credentials (Local MinIO / Dev / Custom S3)
     if (accessKey && secretKey) {
       const endpoint = rawEndpoint || "http://localhost:9000";
-      const publicEndpoint = publicEndpointOverride || endpoint.replace(/minio(?=:)/, "localhost");
+      const publicEndpoint = (publicEndpointOverride || endpoint.replace(/minio(?=:)/, "localhost")).replace(/\/$/, "");
       this.endpoint = endpoint;
       this.publicEndpoint = publicEndpoint;
       this.isCustomEndpoint = true;
@@ -54,13 +54,13 @@ export class StorageService {
         endpoint: publicEndpoint,
       });
 
-      this.logger.log(`StorageService initialized with static credentials: ${endpoint}/${this.bucket} (public: ${publicEndpoint})`);
+      this.logger.log(`StorageService initialized with static credentials: ${endpoint}/${this.bucket} (publicEndpoint: ${publicEndpoint})`);
     } 
     // Mode B: AWS Production with EC2 IAM Role / Task Role (No static keys in env)
     else {
       this.isCustomEndpoint = Boolean(rawEndpoint && !rawEndpoint.includes("localhost") && !rawEndpoint.includes("minio"));
       this.endpoint = this.isCustomEndpoint ? rawEndpoint : undefined;
-      this.publicEndpoint = publicEndpointOverride || `https://${this.bucket}.s3.${region}.amazonaws.com`;
+      this.publicEndpoint = (publicEndpointOverride || `https://${this.bucket}.s3.${region}.amazonaws.com`).replace(/\/$/, "");
 
       const prodConfig: S3ClientConfig = {
         region,
@@ -73,7 +73,9 @@ export class StorageService {
 
       // AWS SDK v3 Default Credential Provider Chain resolves credentials via EC2 IMDSv2 / IAM Role
       this.s3 = new S3Client(prodConfig);
-      this.s3Public = this.s3;
+      this.s3Public = publicEndpointOverride
+        ? new S3Client({ ...prodConfig, endpoint: this.publicEndpoint })
+        : this.s3;
 
       this.logger.log(`StorageService initialized via AWS IAM Instance Role / Default Credential Chain: bucket=${this.bucket}, region=${region}, publicEndpoint=${this.publicEndpoint}`);
     }
@@ -83,14 +85,24 @@ export class StorageService {
     return this.bucket;
   }
 
-  async uploadFile(
+  getPublicEndpoint(): string {
+    return this.publicEndpoint;
+  }
+
+  /**
+   * Uploads an object to the public/ folder in S3.
+   * Public objects are accessible directly via S3_PUBLIC_ENDPOINT.
+   */
+  async uploadPublicFile(
     buffer: Buffer,
     originalname: string,
     mimeType: string,
     folder: string = "uploads",
   ): Promise<{ url: string; key: string }> {
+    const cleanFolder = folder.replace(/^\/+/, "").replace(/^public\/+/, "");
     const ext = path.extname(originalname);
-    const key = `${folder}/${crypto.randomUUID()}${ext}`;
+    const filename = `${crypto.randomUUID()}${ext}`;
+    const key = `public/${cleanFolder ? `${cleanFolder}/` : ""}${filename}`;
 
     await this.s3.send(
       new PutObjectCommand({
@@ -103,54 +115,130 @@ export class StorageService {
     );
 
     const url = this.buildPublicUrl(key);
-    this.logger.log(`Uploaded: ${key}`);
+    this.logger.log(`Uploaded public file: ${key}`);
     return { url, key };
   }
 
+  /**
+   * Uploads an object to the private/ folder in S3.
+   * Private objects are restricted from anonymous access and require presigned URLs.
+   */
+  async uploadPrivateFile(
+    buffer: Buffer,
+    originalname: string,
+    mimeType: string,
+    folder: string = "documents",
+  ): Promise<{ url: string; key: string }> {
+    const cleanFolder = folder.replace(/^\/+/, "").replace(/^private\/+/, "");
+    const ext = path.extname(originalname);
+    const filename = `${crypto.randomUUID()}${ext}`;
+    const key = `private/${cleanFolder ? `${cleanFolder}/` : ""}${filename}`;
+
+    await this.s3.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: buffer,
+        ContentType: mimeType,
+        CacheControl: "private, no-cache, no-store",
+      }),
+    );
+
+    this.logger.log(`Uploaded private file: ${key}`);
+    return { url: key, key };
+  }
+
+  /**
+   * Universal upload handler routing to public/ or private/ folder.
+   */
+  async uploadFile(
+    buffer: Buffer,
+    originalname: string,
+    mimeType: string,
+    folder: string = "uploads",
+    isPublic: boolean = true,
+  ): Promise<{ url: string; key: string }> {
+    const isPrivate = !isPublic || folder.startsWith("private/") || folder === "invoices";
+    if (isPrivate) {
+      return this.uploadPrivateFile(buffer, originalname, mimeType, folder);
+    }
+    return this.uploadPublicFile(buffer, originalname, mimeType, folder);
+  }
+
   async deleteFile(key: string): Promise<void> {
+    const cleanKey = this.getKeyFromUrl(key);
     await this.s3.send(
       new DeleteObjectCommand({
         Bucket: this.bucket,
-        Key: key,
+        Key: cleanKey,
       }),
     );
-    this.logger.log(`Deleted: ${key}`);
+    this.logger.log(`Deleted: ${cleanKey}`);
   }
 
-  async getSignedUrl(key: string, expiresIn: number = 3600): Promise<string> {
-    return getSignedUrl(this.s3Public, new GetObjectCommand({ Bucket: this.bucket, Key: key }), { expiresIn });
-  }
-
-  async getSignedUrlFromPublicUrl(publicUrl: string, expiresIn: number = 3600): Promise<string> {
-    const key = this.getKeyFromUrl(publicUrl);
+  async getSignedUrl(keyOrUrl: string, expiresIn: number = 3600): Promise<string> {
+    const cleanKey = this.getKeyFromUrl(keyOrUrl);
     return getSignedUrl(
       this.s3Public,
-      new GetObjectCommand({ Bucket: this.bucket, Key: key }),
+      new GetObjectCommand({ Bucket: this.bucket, Key: cleanKey }),
       { expiresIn },
     );
   }
 
-  async deleteByUrl(publicUrl: string): Promise<void> {
-    const key = this.getKeyFromUrl(publicUrl);
+  async getSignedUrlFromPublicUrl(publicUrlOrKey: string, expiresIn: number = 3600): Promise<string> {
+    return this.getSignedUrl(publicUrlOrKey, expiresIn);
+  }
+
+  async deleteByUrl(publicUrlOrKey: string): Promise<void> {
+    const key = this.getKeyFromUrl(publicUrlOrKey);
     await this.deleteFile(key);
   }
 
-  private getKeyFromUrl(publicUrl: string): string {
+  getKeyFromUrl(publicUrlOrKey: string): string {
+    if (!publicUrlOrKey) return "";
+    const trimmed = publicUrlOrKey.trim();
+
+    // If already a relative path/key
+    if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+      return trimmed.replace(/^\/+/, "");
+    }
+
     try {
-      const u = new URL(publicUrl);
-      if (this.isCustomEndpoint) {
-        return u.pathname.replace(/^\/[^/]+\//, "");
+      const u = new URL(trimmed);
+      let pathname = u.pathname.replace(/^\/+/, "");
+      // If path contains bucket name at the beginning, strip it
+      if (pathname.startsWith(`${this.bucket}/`)) {
+        pathname = pathname.substring(this.bucket.length + 1);
       }
-      return u.pathname.replace(/^\//, "");
+      return pathname;
     } catch (_e) {
-      return publicUrl.replace(/^.*\/([^/]+\/[^/]+)$/, "$1");
+      // Fallback regex retaining public/ or private/ if present
+      const match = trimmed.match(/(public|private)\/.+$/);
+      if (match) return match[0];
+      return trimmed.replace(/^.*\/([^/]+\/[^/]+)$/, "$1");
     }
   }
 
   buildPublicUrl(key: string): string {
-    if (this.isCustomEndpoint) {
-      return `${this.publicEndpoint}/${this.bucket}/${key}`;
+    const cleanKey = key.replace(/^\/+/, "");
+    const endpointClean = this.publicEndpoint.replace(/\/$/, "");
+
+    try {
+      const urlParsed = new URL(endpointClean);
+      // In path-style MinIO: if endpoint path already includes bucket name, don't duplicate
+      if (this.isCustomEndpoint) {
+        if (urlParsed.pathname.endsWith(`/${this.bucket}`)) {
+          return `${endpointClean}/${cleanKey}`;
+        }
+        return `${endpointClean}/${this.bucket}/${cleanKey}`;
+      }
+    } catch (_e) {
+      // If endpointClean is not a valid full URL string, fall back to simple join
     }
-    return `${this.publicEndpoint.replace(/\/$/, "")}/${key}`;
+
+    if (this.isCustomEndpoint) {
+      return `${endpointClean}/${this.bucket}/${cleanKey}`;
+    }
+    return `${endpointClean}/${cleanKey}`;
   }
 }

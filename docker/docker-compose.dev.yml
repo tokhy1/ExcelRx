@@ -155,6 +155,7 @@ services:
       S3_SECRET_KEY: "minioadmin"
       S3_REGION: "us-east-1"
       S3_FORCE_PATH_STYLE: "true"
+      S3_PUBLIC_ENDPOINT: "http://localhost:9000"
       API_URL: "http://api:4000/api/v1"                     # server→api (Docker DNS)
       # ─── Browser-facing URLs ───────────────────────────────
       # The browser should route ALL traffic through the nginx
@@ -291,6 +292,7 @@ services:
       DATABASE_URL: "postgresql://postgres:postgres@postgres:5432/excelrx"
       API_URL: "http://api:4000/api/v1"
       NEXT_PUBLIC_API_URL: "http://localhost:8080/api"
+      S3_PUBLIC_ENDPOINT: "http://localhost:9000"
     volumes:
       - ..:/app
       - /app/node_modules

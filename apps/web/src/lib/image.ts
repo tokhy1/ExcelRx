@@ -11,15 +11,54 @@
 const INTERNAL_MINIO =
   process.env.NEXT_PUBLIC_MINIO_INTERNAL_URL || "http://minio:9000";
 
+/**
+ * Resolves a public media key or path to a browser-accessible URL using S3_PUBLIC_ENDPOINT.
+ * If src is already an absolute URL (starts with http:// or https://), it is returned directly.
+ * If src is a relative path or key (e.g. "public/products/item.jpg" or "/products/item.jpg"),
+ * it prepends S3_PUBLIC_ENDPOINT and ensures the public/ prefix.
+ */
+export function getPublicMediaUrl(src?: string | null): string | undefined {
+  if (!src) return undefined;
+  const trimmed = src.trim();
+  if (!trimmed) return undefined;
+
+  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+    return trimmed;
+  }
+
+  const publicEndpoint = (process.env.S3_PUBLIC_ENDPOINT || "http://localhost:9000").replace(/\/$/, "");
+  const cleanPath = trimmed.replace(/^\/+/, "");
+  const key = cleanPath.startsWith("public/") ? cleanPath : `public/${cleanPath}`;
+
+  try {
+    const u = new URL(publicEndpoint);
+    if (
+      (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "minio") &&
+      !u.pathname.includes("excelrx-media")
+    ) {
+      return `${publicEndpoint}/excelrx-media/${key}`;
+    }
+  } catch (_e) {
+    // fallback to direct join
+  }
+
+  return `${publicEndpoint}/${key}`;
+}
+
 export function optimizeImageUrl(src?: string | null): string | undefined {
   if (!src) return undefined;
+  const resolved = getPublicMediaUrl(src);
+  if (!resolved) return undefined;
+
   try {
-    const u = new URL(src);
+    const u = new URL(resolved);
     if (u.hostname === "localhost" && u.port === "9000") {
       return `${INTERNAL_MINIO}${u.pathname}${u.search}`;
     }
+    return resolved;
   } catch {
     // Not an absolute URL — leave as-is (the optimizer handles relative paths).
+    return resolved;
   }
-  return src;
 }
+

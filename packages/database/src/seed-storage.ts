@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { S3Client, PutObjectCommand, HeadBucketCommand, CreateBucketCommand, PutBucketPolicyCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, HeadBucketCommand, CreateBucketCommand } from "@aws-sdk/client-s3";
 import { db } from "./index";
 import { doctors, pharmacists, blogPosts, blogCategories, products, productImages } from "./schema";
 import { eq, and } from "drizzle-orm";
@@ -62,25 +62,6 @@ async function ensureBucket(client: S3Client, bucketName: string) {
     } catch (createErr) {
       console.warn(`Could not create bucket ${bucketName}: ${(createErr as Error).message}`);
     }
-  }
-
-  // Always (re-)apply the public-read policy.
-  // minio-init creates the bucket as private before the seed runs, so we must
-  // set the policy every time — not just on creation.
-  try {
-    const policy = JSON.stringify({
-      Version: "2012-10-17",
-      Statement: [{
-        Effect: "Allow",
-        Principal: "*",
-        Action: "s3:GetObject",
-        Resource: `arn:aws:s3:::${bucketName}/*`,
-      }],
-    });
-    await client.send(new PutBucketPolicyCommand({ Bucket: bucketName, Policy: policy }));
-    console.log(`Applied public-read policy to bucket ${bucketName}.`);
-  } catch (policyErr) {
-    console.warn(`Could not set bucket policy on ${bucketName}: ${(policyErr as Error).message}`);
   }
 }
 
@@ -182,18 +163,31 @@ export async function seedStorage() {
   }
 
   console.log(`Scanning local uploads from: ${uploadsDir}`);
-  const uploaded = await syncDirectory(s3Client, s3Bucket, uploadsDir);
-  console.log(`Synced ${uploaded.length} objects to bucket ${s3Bucket}`);
+  const uploaded = await syncDirectory(s3Client, s3Bucket, uploadsDir, uploadsDir, "public");
+  console.log(`Synced ${uploaded.length} objects to bucket ${s3Bucket} under public/`);
 
   // Base URL calculation for public assets
-  const publicBaseUrl = s3PublicEndpoint
-    ? s3PublicEndpoint.replace(/\/$/, "")
-    : isCustomEndpoint
-      ? `${(s3Endpoint || "http://localhost:9000").replace(/\/$/, "")}/${s3Bucket}`
-      : `https://${s3Bucket}.s3.${s3Region}.amazonaws.com`;
+  let publicBaseUrl: string;
+  if (s3PublicEndpoint) {
+    const cleanEndpoint = s3PublicEndpoint.replace(/\/$/, "");
+    if (isCustomEndpoint) {
+      try {
+        const u = new URL(cleanEndpoint);
+        publicBaseUrl = u.pathname.includes(s3Bucket) ? cleanEndpoint : `${cleanEndpoint}/${s3Bucket}`;
+      } catch {
+        publicBaseUrl = `${cleanEndpoint}/${s3Bucket}`;
+      }
+    } else {
+      publicBaseUrl = cleanEndpoint;
+    }
+  } else if (isCustomEndpoint) {
+    publicBaseUrl = `${(s3Endpoint || "http://localhost:9000").replace(/\/$/, "")}/${s3Bucket}`;
+  } else {
+    publicBaseUrl = `https://${s3Bucket}.s3.${s3Region}.amazonaws.com`;
+  }
 
   // 1. Link Team Portraits
-  const doctorImgUrl = `${publicBaseUrl}/team/dr-zubair-wani.jpg`;
+  const doctorImgUrl = `${publicBaseUrl}/public/team/dr-zubair-wani.jpg`;
 
   await db
     .update(pharmacists)
@@ -296,7 +290,7 @@ export async function seedStorage() {
         .limit(1);
 
       if (matchedProduct) {
-        const imgUrl = `${publicBaseUrl}/products/${file}`;
+        const imgUrl = `${publicBaseUrl}/public/products/${file}`;
         const [existingImg] = await db
           .select()
           .from(productImages)

@@ -29,6 +29,23 @@ if (runtimeNodeEnv) {
   delete process.env.NODE_ENV;
 }
 
+const s3PublicEndpoint = process.env.S3_PUBLIC_ENDPOINT || "";
+let s3PublicHostPattern: { protocol?: "http" | "https"; hostname: string; port?: string } | null = null;
+let s3PublicOrigin = "";
+if (s3PublicEndpoint) {
+  try {
+    const u = new URL(s3PublicEndpoint);
+    s3PublicOrigin = u.origin;
+    s3PublicHostPattern = {
+      protocol: u.protocol.replace(":", "") as "http" | "https",
+      hostname: u.hostname,
+      port: u.port || undefined,
+    };
+  } catch (_e) {
+    void _e;
+  }
+}
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   output: process.platform === "win32" && process.env.CI !== "true" ? undefined : "standalone",
@@ -44,6 +61,8 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "localhost", port: "9000" },
       { protocol: "http", hostname: "minio", port: "9000" },
       { protocol: "https", hostname: "minio", port: "9000" },
+      { protocol: "https", hostname: "**.amazonaws.com" },
+      ...(s3PublicHostPattern ? [s3PublicHostPattern] : []),
     ],
   },
 
@@ -53,16 +72,41 @@ const nextConfig: NextConfig = {
   // CSP allows Next.js inline scripts/styles plus Stripe for checkout.
   async headers() {
     const isDev = process.env.NODE_ENV !== "production";
+    const cspImgSources = [
+      "'self'",
+      "data:",
+      "blob:",
+      "https://*.stripe.com",
+      "https://excelrx.co.uk",
+      "https://*.excelrx.co.uk",
+      "https://*.amazonaws.com",
+      "http://localhost:9000",
+      "https://localhost:9000",
+      "http://minio:9000",
+      "https://minio:9000",
+      ...(s3PublicOrigin ? [s3PublicOrigin] : []),
+    ].join(" ");
+
+    const cspConnectSources = [
+      "'self'",
+      "http://localhost:8080",
+      "https://excelrx.co.uk",
+      "https://*.excelrx.co.uk",
+      "https://js.stripe.com",
+      "https://api.stripe.com",
+      ...(s3PublicOrigin ? [s3PublicOrigin] : []),
+    ].join(" ");
+
     const csp = [
       "default-src 'self'",
       // Next.js requires inline scripts/styles; Stripe for checkout.
       `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://js.stripe.com`,
       "style-src 'self' 'unsafe-inline'",
       // Product/minio images + Stripe assets + S3/CDN.
-      "img-src 'self' data: blob: https://*.stripe.com https://excelrx.co.uk https://*.excelrx.co.uk https://*.amazonaws.com http://localhost:9000 https://localhost:9000 http://minio:9000 https://minio:9000",
+      `img-src ${cspImgSources}`,
       "font-src 'self' data: https://fonts.gstatic.com",
-      // API (nginx) + Stripe + subdomains.
-      "connect-src 'self' http://localhost:8080 https://excelrx.co.uk https://*.excelrx.co.uk https://js.stripe.com https://api.stripe.com",
+      // API (nginx) + Stripe + subdomains + S3.
+      `connect-src ${cspConnectSources}`,
       "frame-src https://js.stripe.com https://hooks.stripe.com",
       "base-uri 'self'",
       "form-action 'self'",
@@ -95,13 +139,11 @@ const nextConfig: NextConfig = {
   },
 
   // Pass server-side env vars loaded from the monorepo root into Next.js.
-  // NEXT_PUBLIC_* vars are automatically available on the client.
-  // We also forward the Stripe publishable key explicitly so the client always
-  // receives it regardless of Next.js' own .env discovery.
+  // We forward S3_PUBLIC_ENDPOINT so client and server code can read it directly.
   env: {
     FEATURE_PUBLIC_LAUNCH: process.env.FEATURE_PUBLIC_LAUNCH ?? "false",
-    STRIPE_PUBLISHABLE_KEY:
-      process.env.STRIPE_PUBLISHABLE_KEY ?? "",
+    STRIPE_PUBLISHABLE_KEY: process.env.STRIPE_PUBLISHABLE_KEY ?? "",
+    S3_PUBLIC_ENDPOINT: process.env.S3_PUBLIC_ENDPOINT ?? "",
   },
 };
 

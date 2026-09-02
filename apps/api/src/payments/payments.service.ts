@@ -998,14 +998,14 @@ export class PaymentsService {
 
       const pdfBuffer = await pdfPromise;
       const filename = `invoice-${order.orderNumber}.pdf`;
-      const { url } = await this.storageService.uploadFile(pdfBuffer, filename, "application/pdf", "invoices");
+      const { key } = await this.storageService.uploadPrivateFile(pdfBuffer, filename, "application/pdf", "invoices");
 
       const invoiceNumber = `INV-${Date.now().toString(36).toUpperCase()}`;
 
       await db.insert(invoices).values({
         orderId,
         invoiceNumber,
-        pdfUrl: url,
+        pdfUrl: key,
         issuedAt: new Date(),
       });
 

@@ -13,6 +13,21 @@ if (runtimeNodeEnv) {
   delete process.env.NODE_ENV;
 }
 
+const s3PublicEndpoint = process.env.S3_PUBLIC_ENDPOINT || "";
+let s3PublicHostPattern: { protocol?: "http" | "https"; hostname: string; port?: string } | null = null;
+if (s3PublicEndpoint) {
+  try {
+    const u = new URL(s3PublicEndpoint);
+    s3PublicHostPattern = {
+      protocol: u.protocol.replace(":", "") as "http" | "https",
+      hostname: u.hostname,
+      port: u.port || undefined,
+    };
+  } catch (_e) {
+    void _e;
+  }
+}
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   basePath: process.env.ADMIN_BASE_PATH || "",
@@ -21,8 +36,20 @@ const nextConfig: NextConfig = {
     ignoreDuringBuilds: true,
   },
   transpilePackages: ["@excelrx/ui", "@excelrx/types", "@excelrx/utils"],
+  images: {
+    formats: ["image/avif", "image/webp"],
+    remotePatterns: [
+      { protocol: "http", hostname: "localhost", port: "9000" },
+      { protocol: "https", hostname: "localhost", port: "9000" },
+      { protocol: "http", hostname: "minio", port: "9000" },
+      { protocol: "https", hostname: "minio", port: "9000" },
+      { protocol: "https", hostname: "**.amazonaws.com" },
+      ...(s3PublicHostPattern ? [s3PublicHostPattern] : []),
+    ],
+  },
   env: {
     NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || "/api/v1",
+    S3_PUBLIC_ENDPOINT: process.env.S3_PUBLIC_ENDPOINT ?? "",
   },
 };
 

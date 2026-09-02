@@ -99,7 +99,7 @@ export class UploadController {
     const allowedFolders = ["products", "blogs", "team", "media", "videos", "uploads"];
     const targetFolder = allowedFolders.includes(body.folder || "") ? body.folder! : "media";
 
-    const { url, key } = await this.storageService.uploadFile(
+    const { url, key } = await this.storageService.uploadPublicFile(
       file.buffer,
       file.originalname,
       file.mimetype,
@@ -156,7 +156,7 @@ export class UploadController {
       throw new BadRequestException("File content does not match declared type");
     }
 
-    const { url, key } = await this.storageService.uploadFile(
+    const { url, key } = await this.storageService.uploadPublicFile(
       file.buffer,
       file.originalname,
       file.mimetype,
@@ -218,7 +218,7 @@ export class UploadController {
 
     if (!post) throw new NotFoundException("Blog post not found");
 
-    const { url, key } = await this.storageService.uploadFile(
+    const { url, key } = await this.storageService.uploadPublicFile(
       file.buffer,
       file.originalname,
       file.mimetype,
@@ -296,7 +296,7 @@ export class UploadController {
       throw new NotFoundException("Clinical team member not found");
     }
 
-    const { url, key } = await this.storageService.uploadFile(
+    const { url, key } = await this.storageService.uploadPublicFile(
       file.buffer,
       file.originalname,
       file.mimetype,

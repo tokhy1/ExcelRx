@@ -80,6 +80,7 @@ export default function OrderDetailPage() {
   const [trackingNumber, setTrackingNumber] = useState("");
   const [trackingUrl, setTrackingUrl] = useState("");
   const [savingMetadata, setSavingMetadata] = useState(false);
+  const [downloadingInvoice, setDownloadingInvoice] = useState(false);
 
   // Confirmation dialog state
   const [confirmDialog, setConfirmDialog] = useState<{
@@ -143,6 +144,22 @@ export default function OrderDetailPage() {
         return "bg-amber-50 text-amber-700 border-amber-200/60";
     }
   };
+
+  async function downloadInvoice() {
+    setDownloadingInvoice(true);
+    try {
+      const res = await apiFetch<{ pdfUrl: string }>(`/orders/${params.id}/invoice`);
+      if (res?.pdfUrl) {
+        window.open(res.pdfUrl, "_blank");
+      } else {
+        throw new Error("No invoice available");
+      }
+    } catch (err: unknown) {
+      setMessage({ text: (err as Error).message || "Failed to download invoice", type: "error" });
+    } finally {
+      setDownloadingInvoice(false);
+    }
+  }
 
   async function updateStatus(newStatus: string) {
     setUpdating(true);
@@ -306,14 +323,25 @@ export default function OrderDetailPage() {
           <p className="text-xs text-ink-muted mt-1">{formatDateTime(order.createdAt)}</p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="print:hidden inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-light border border-slate-200 text-xs font-bold text-ink-primary hover:bg-slate-50 transition-all shadow-xs"
-        >
-          <Printer className="size-4 text-ink-secondary" />
-          Print Packing Slip
-        </button>
+        <div className="flex items-center gap-2 print:hidden">
+          <button
+            type="button"
+            onClick={downloadInvoice}
+            disabled={downloadingInvoice}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-light border border-slate-200 text-xs font-bold text-ink-primary hover:bg-slate-50 transition-all shadow-xs disabled:opacity-50"
+          >
+            <FileText className="size-4 text-accent-brand" />
+            {downloadingInvoice ? "Loading..." : "Download Invoice"}
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-light border border-slate-200 text-xs font-bold text-ink-primary hover:bg-slate-50 transition-all shadow-xs"
+          >
+            <Printer className="size-4 text-ink-secondary" />
+            Print Packing Slip
+          </button>
+        </div>
       </div>
 
       {/* Notifications */}
