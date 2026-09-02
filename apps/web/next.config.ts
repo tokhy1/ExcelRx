@@ -58,11 +58,11 @@ const nextConfig: NextConfig = {
       // Next.js requires inline scripts/styles; Stripe for checkout.
       `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://js.stripe.com`,
       "style-src 'self' 'unsafe-inline'",
-      // Product/minio images + Stripe assets.
-      "img-src 'self' data: blob: https://*.stripe.com http://localhost:9000 https://localhost:9000 http://minio:9000 https://minio:9000",
-      "font-src 'self' data:",
-      // API (nginx) + Stripe.
-      "connect-src 'self' http://localhost:8080 https://js.stripe.com",
+      // Product/minio images + Stripe assets + S3/CDN.
+      "img-src 'self' data: blob: https://*.stripe.com https://excelrx.co.uk https://*.excelrx.co.uk https://*.amazonaws.com http://localhost:9000 https://localhost:9000 http://minio:9000 https://minio:9000",
+      "font-src 'self' data: https://fonts.gstatic.com",
+      // API (nginx) + Stripe + subdomains.
+      "connect-src 'self' http://localhost:8080 https://excelrx.co.uk https://*.excelrx.co.uk https://js.stripe.com https://api.stripe.com",
       "frame-src https://js.stripe.com https://hooks.stripe.com",
       "base-uri 'self'",
       "form-action 'self'",

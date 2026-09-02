@@ -477,21 +477,38 @@ function setRefreshCookie(
   persistent = false,
 ): void {
   const isProd = process.env.NODE_ENV === "production";
+  const sameSite = (process.env.COOKIE_SAME_SITE as "strict" | "lax" | "none") || "lax";
+  const domain = process.env.COOKIE_DOMAIN || undefined;
   const FIFTEEN_DAYS_MS = 15 * 24 * 60 * 60 * 1000;
   res.cookie(cookieName, rawToken, {
     httpOnly: true,
     secure: isProd,
-    sameSite: "strict",
+    sameSite,
     path: "/",
+    ...(domain ? { domain } : {}),
     // persistent=true → 15-day Max-Age (survives browser restart)
     // persistent=false → session cookie (no maxAge, cleared on browser close)
     ...(persistent ? { maxAge: FIFTEEN_DAYS_MS } : {}),
   });
 }
 
+function getCookieClearOptions() {
+  const isProd = process.env.NODE_ENV === "production";
+  const sameSite = (process.env.COOKIE_SAME_SITE as "strict" | "lax" | "none") || "lax";
+  const domain = process.env.COOKIE_DOMAIN || undefined;
+  return {
+    httpOnly: true,
+    secure: isProd,
+    sameSite,
+    path: "/",
+    ...(domain ? { domain } : {}),
+  };
+}
+
 const COOKIE_CLEAR_OPTIONS = {
-  httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
-  sameSite: "strict" as const,
+  get httpOnly() { return true; },
+  get secure() { return process.env.NODE_ENV === "production"; },
+  get sameSite() { return (process.env.COOKIE_SAME_SITE as "strict" | "lax" | "none") || "lax"; },
+  get domain() { return process.env.COOKIE_DOMAIN || undefined; },
   path: "/",
 };

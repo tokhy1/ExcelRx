@@ -73,11 +73,14 @@ export class CsrfService {
     const signed = sign(value, this.csrfSecret);
 
     const isProd = process.env.NODE_ENV === "production";
+    const sameSite = (process.env.COOKIE_SAME_SITE as "strict" | "lax" | "none") || "lax";
+    const domain = process.env.COOKIE_DOMAIN || undefined;
     res.cookie(CSRF_COOKIE_NAME, signed, {
       httpOnly: false, // --- SPA needs to read it for the double-submit header ---
       secure: isProd,
-      sameSite: "strict",
-      path: "/api",
+      sameSite,
+      path: "/",
+      ...(domain ? { domain } : {}),
       maxAge: CSRF_TOKEN_TTL_SECONDS * 1000,
     });
     return { token: signed };

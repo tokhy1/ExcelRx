@@ -69,11 +69,15 @@ export class AdminController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.adminService.impersonateUser(id, currentUser);
+    const isProd = process.env.NODE_ENV === "production";
+    const sameSite = (process.env.COOKIE_SAME_SITE as "strict" | "lax" | "none") || "lax";
+    const domain = process.env.COOKIE_DOMAIN || undefined;
     res.cookie("refresh_token", result.refreshToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
+      secure: isProd,
+      sameSite,
       path: "/",
+      ...(domain ? { domain } : {}),
     });
     return { accessToken: result.accessToken };
   }
@@ -87,11 +91,15 @@ export class AdminController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.adminService.stopImpersonation(id, currentUser);
+    const isProd = process.env.NODE_ENV === "production";
+    const sameSite = (process.env.COOKIE_SAME_SITE as "strict" | "lax" | "none") || "lax";
+    const domain = process.env.COOKIE_DOMAIN || undefined;
     res.cookie("refresh_token", result.refreshToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
+      secure: isProd,
+      sameSite,
       path: "/",
+      ...(domain ? { domain } : {}),
     });
     return { accessToken: result.accessToken };
   }

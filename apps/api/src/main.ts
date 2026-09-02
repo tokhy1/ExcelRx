@@ -89,8 +89,37 @@ async function bootstrap() {
   // Enable multipart/form-data for file uploads (max 10MB per file)
   app.useBodyParser("urlencoded", { limit: "10mb", extended: true });
 
+  const configuredOrigins = [
+    env.FRONTEND_URL,
+    env.ADMIN_URL,
+    "https://excelrx.co.uk",
+    "https://www.excelrx.co.uk",
+    "https://admin.excelrx.co.uk",
+    ...(process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(",").map((s) => s.trim()) : []),
+  ].filter(Boolean);
+
+  const allowedOriginsSet = new Set(configuredOrigins);
+
   app.enableCors({
-    origin: [env.FRONTEND_URL, env.ADMIN_URL].filter(Boolean),
+    origin: (origin, callback) => {
+      // Allow requests with no origin (e.g. mobile apps, curl, server-to-server)
+      if (!origin) return callback(null, true);
+
+      // Check explicit allowlist
+      if (allowedOriginsSet.has(origin)) return callback(null, true);
+
+      // Allow any subdomain of excelrx.co.uk in production
+      if (/^https:\/\/([a-z0-9-]+\.)*excelrx\.co\.uk$/i.test(origin)) {
+        return callback(null, true);
+      }
+
+      // Allow localhost with any port in non-production
+      if (process.env.NODE_ENV !== "production" && /^https?:\/\/localhost(:\d+)?$/.test(origin)) {
+        return callback(null, true);
+      }
+
+      return callback(new Error(`CORS origin not allowed: ${origin}`), false);
+    },
     credentials: true,
   });
 

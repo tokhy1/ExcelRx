@@ -35,13 +35,13 @@ else
         -keyout "${PRIVKEY}" \
         -out "${FULLCHAIN}" \
         -subj "/CN=${DOMAIN}" \
-        -addext "subjectAltName=DNS:${DOMAIN},DNS:www.${DOMAIN}" 2>/dev/null
+        -addext "subjectAltName=DNS:${DOMAIN},DNS:www.${DOMAIN},DNS:admin.${DOMAIN}" 2>/dev/null
 
     ln -sf "${FULLCHAIN}" "${CERT_DIR}/chain.pem"
 
     echo "[nginx] self-signed cert created (valid 30 days)."
     echo "[nginx] Run certbot on the host to obtain real certificates:"
-    echo "[nginx]   sudo certbot certonly --standalone -d ${DOMAIN} -d www.${DOMAIN}"
+    echo "[nginx]   sudo certbot certonly --standalone -d ${DOMAIN} -d www.${DOMAIN} -d admin.${DOMAIN}"
     echo "[nginx] Then restart this container."
 fi
 

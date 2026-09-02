@@ -30,7 +30,7 @@ services:
       - "80:80"
       - "443:443"
     environment:
-      DOMAIN: "excelrx.co.uk"
+      DOMAIN: "${DOMAIN:-excelrx.co.uk}"
     volumes:
       # SSL certificates — managed by Certbot on the host.
       # Read-write so the entrypoint can bootstrap a self-signed
@@ -43,6 +43,8 @@ services:
       - excelrx-internal
     depends_on:
       web:
+        condition: service_healthy
+      admin:
         condition: service_healthy
       api:
         condition: service_healthy
@@ -114,7 +116,8 @@ services:
         required: false
     environment:
       API_HOST: "0.0.0.0"
-      FRONTEND_URL: "https://excelrx.co.uk"
+      FRONTEND_URL: "${FRONTEND_URL:-https://excelrx.co.uk}"
+      ADMIN_URL: "${ADMIN_URL:-https://admin.excelrx.co.uk}"
     networks:
       - excelrx-internal
     depends_on:
@@ -128,11 +131,9 @@ services:
       start_period: 15s
 
   # ==========================================================
-  # Future Production Services
-  # Uncomment and configure when ready to deploy.
-  # ==========================================================
-
   # Admin Panel (apps/admin) — Next.js on port 3001
+  # Dedicated console for doctors, pharmacists, and admins
+  # ==========================================================
   admin:
     build:
       context: ..
@@ -150,7 +151,7 @@ services:
     networks:
       - excelrx-internal
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/admin').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
       retries: 5

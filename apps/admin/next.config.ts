@@ -15,7 +15,7 @@ if (runtimeNodeEnv) {
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  basePath: "/admin",
+  basePath: process.env.ADMIN_BASE_PATH || "",
   output: process.platform === "win32" && process.env.CI !== "true" ? undefined : "standalone",
   eslint: {
     ignoreDuringBuilds: true,
