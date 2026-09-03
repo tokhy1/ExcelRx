@@ -157,6 +157,16 @@ export default function HomePage() {
               </Link>
             ))}
           </div>
+
+          <div className="mt-12 text-center">
+            <Link
+              href="/treatments"
+              className="inline-flex items-center gap-2 rounded-full bg-primary-brand px-8 py-4 text-base font-bold text-surface-brand shadow-md transition-all hover:bg-accent-brand hover:text-ink-primary"
+            >
+              <span>See more treatments</span>
+              <span aria-hidden="true">→</span>
+            </Link>
+          </div>
         </div>
       </section>
 

@@ -1,7 +1,6 @@
 "use client";
 
 import { useSyncExternalStore, useCallback } from "react";
-import { useCartStore } from "./cart-store";
 
 export interface AuthUser {
   id: string;
@@ -69,14 +68,6 @@ export const authActions = {
   },
 
   clearAuth() {
-    // Always empty the persisted cart on logout so the next user/session never
-    // sees the previous user's items (BUG-22). Cart data is local only and never
-    // leaks to the server, but clearing here guarantees isolation on shared devices.
-    try {
-      useCartStore.getState().clear();
-    } catch {
-      // cart-store not yet initialised — nothing to clear
-    }
     setState({ user: null, accessToken: null, csrfToken: null, mfaToken: null, status: "guest" });
   },
 

@@ -4,8 +4,7 @@ import { useState, useEffect, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth-store";
 import { apiFetch, getApiUrl } from "@/lib/api-client";
-import { getCheckoutIdempotencyKey, getCheckoutIdempotencyKeyForCart, clearCheckoutIdempotencyKeys } from "@/lib/checkout";
-import { useCartStore, useCartHydrated } from "@/lib/cart-store";
+import { getCheckoutIdempotencyKey, clearCheckoutIdempotencyKeys } from "@/lib/checkout";
 import { AuthGuard } from "@/components/auth-guard";
 import { StripeProvider } from "@/components/stripe-provider";
 import {
@@ -26,9 +25,7 @@ import {
   AddressElement,
 } from "@stripe/react-stripe-js";
 import Link from "next/link";
-import { ShieldCheck, Truck, Lock, AlertCircle, ArrowRight } from "lucide-react";
-
-const API_URL = getApiUrl();
+import { ShieldCheck, Truck, Lock, AlertCircle } from "lucide-react";
 
 interface IntentResponse {
   clientSecret: string;
@@ -73,13 +70,8 @@ function Loading() {
 }
 
 function CheckoutContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAuth();
-  const cartMode = searchParams?.get("cart") === "1";
-  const cartItems = useCartStore((s) => s.items);
-  const clearCart = useCartStore((s) => s.clear);
-  const cartHydrated = useCartHydrated();
 
   const variantId = searchParams?.get("variantId") || "";
   const quantity = parseInt(searchParams?.get("quantity") || "1");
@@ -93,40 +85,27 @@ function CheckoutContent() {
   const intentRef = useRef<IntentResponse | null>(null);
 
   useEffect(() => {
-    if (cartMode && !cartHydrated) return;
-    if (!cartMode && !variantId && !consultationId) {
+    if (!variantId && !consultationId) {
       setError("No medication or consultation selected. Please return to treatments.");
       setLoading(false);
       return;
     }
-    if (cartMode && cartItems.length === 0) {
-      setError("Your basket is empty. Please add a medicine before checking out.");
-      setLoading(false);
-      return;
-    }
     createIntent();
-  }, [cartMode, cartHydrated, variantId, consultationId, quantity, cartItems.length]);
+  }, [variantId, consultationId, quantity]);
 
   const createIntent = async () => {
     const reqId = ++latestReqRef.current;
     try {
       const body: Record<string, unknown> = {};
 
-      if (cartMode) {
-        body.items = cartItems.map((i) => ({ variantId: i.variantId, quantity: i.quantity }));
-      } else if (variantId) {
+      if (variantId) {
         body.items = [{ variantId, quantity }];
       }
       if (consultationId) {
         body.consultationId = consultationId;
       }
 
-      const idempotencyKey = cartMode
-        ? getCheckoutIdempotencyKeyForCart(
-            cartItems.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
-            user?.id || ""
-          )
-        : getCheckoutIdempotencyKey(consultationId, variantId, quantity);
+      const idempotencyKey = getCheckoutIdempotencyKey(consultationId, variantId, quantity);
 
       const data = await apiFetch<IntentResponse>("/payments/intent", {
         method: "POST",
@@ -201,10 +180,6 @@ function CheckoutContent() {
         total={total}
         firstItem={firstItem}
         quantity={quantity}
-        cartMode={cartMode}
-        onPaid={() => {
-          if (cartMode) clearCart();
-        }}
       />
     </StripeProvider>
   );
@@ -219,8 +194,6 @@ function CheckoutForm({
   total,
   firstItem,
   quantity,
-  cartMode,
-  onPaid,
 }: {
   intent: IntentResponse;
   subtotal: number;
@@ -230,8 +203,6 @@ function CheckoutForm({
   total: number;
   firstItem?: IntentResponse["items"][0];
   quantity: number;
-  cartMode: boolean;
-  onPaid?: () => void;
 }) {
   const router = useRouter();
   const stripe = useStripe();
@@ -298,7 +269,6 @@ function CheckoutForm({
           // Webhook fallback
         }
         clearCheckoutIdempotencyKeys();
-        onPaid?.();
         router.push(
           `/checkout/success?orderId=${intent.orderId}&orderNumber=${intent.orderNumber}`
         );
@@ -320,7 +290,7 @@ function CheckoutForm({
               </BreadcrumbItem>
               <BreadcrumbSeparator />
               <BreadcrumbItem>
-                <BreadcrumbLink href="/cart">Basket</BreadcrumbLink>
+                <BreadcrumbLink href="/treatments">Treatments</BreadcrumbLink>
               </BreadcrumbItem>
               <BreadcrumbSeparator />
               <BreadcrumbItem>

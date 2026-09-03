@@ -98,11 +98,11 @@ function AccountOverviewContent() {
               <span>New Consultation</span>
             </Link>
             <Link
-              href="/products"
+              href="/treatments"
               className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-surface-brand px-6 py-3 text-xs font-bold text-ink-primary hover:border-accent-brand hover:text-accent-brand transition-all"
             >
               <ShoppingBag className="size-4" />
-              <span>Browse Pharmacy</span>
+              <span>Browse Treatments</span>
             </Link>
           </div>
         </div>
@@ -258,10 +258,10 @@ function AccountOverviewContent() {
             <ShoppingBag className="size-10 text-ink-muted mx-auto opacity-40" />
             <p className="text-sm text-ink-secondary">No pharmacy orders placed yet.</p>
             <Link
-              href="/products"
+              href="/treatments"
               className="inline-flex items-center gap-2 rounded-full border border-slate-200 px-6 py-2.5 text-xs font-bold text-ink-primary hover:border-accent-brand hover:text-accent-brand transition-all"
             >
-              Browse Medicines Catalog
+              Browse Treatments
             </Link>
           </div>
         )}

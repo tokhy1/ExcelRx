@@ -75,11 +75,11 @@ export default function AccountOrdersPage() {
             </p>
           </div>
           <Link
-            href="/products"
+            href="/treatments"
             className="inline-flex items-center gap-2 rounded-full bg-primary-brand px-6 py-2.5 text-xs font-bold text-surface-brand hover:bg-accent-brand hover:text-ink-primary transition-all self-start sm:self-auto"
           >
             <ShoppingBag className="size-4" />
-            <span>Order Medicines</span>
+            <span>Browse Treatments</span>
           </Link>
         </div>
       </div>
@@ -99,10 +99,10 @@ export default function AccountOrdersPage() {
             Browse our pharmacy medicines or start a consultation to place your first prescription order.
           </p>
           <Link
-            href="/products"
+            href="/treatments"
             className="inline-flex items-center gap-2 rounded-full bg-primary-brand px-7 py-3 text-xs font-bold text-surface-brand hover:bg-accent-brand hover:text-ink-primary transition-all"
           >
-            <span>Browse Products</span>
+            <span>Browse Treatments</span>
             <ArrowRight className="size-4" />
           </Link>
         </div>

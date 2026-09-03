@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useAuth, authActions } from "@/lib/auth-store";
 import { apiFetch, fetchCsrfToken } from "@/lib/api-client";
 import { FeatureFlag } from "./feature-flag";
-import { CartBadge } from "./cart-badge";
 
 export function AuthButtons() {
   const { user, status } = useAuth();
@@ -191,10 +190,6 @@ export function MobileMenuToggle() {
               )}
               <hr className="my-4 border-gray-100" />
               <nav className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <Link href="/products" onClick={() => setOpen(false)} className="block p-3 rounded-lg hover:bg-surface-warm text-text-secondary transition-colors">Products</Link>
-                  <CartBadge className="px-3" />
-                </div>
                 <Link href="/treatments" onClick={() => setOpen(false)} className="block p-3 rounded-lg hover:bg-surface-warm text-text-secondary transition-colors">Treatments</Link>
                 <FeatureFlag name="blog"><Link href="/blog" onClick={() => setOpen(false)} className="block p-3 rounded-lg hover:bg-surface-warm text-text-secondary transition-colors">Blog</Link></FeatureFlag>
                 <Link href="/about" onClick={() => setOpen(false)} className="block p-3 rounded-lg hover:bg-surface-warm text-text-secondary transition-colors">About</Link>

@@ -67,8 +67,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   const staticRoutes = [
     "",
-    "/products",
     "/treatments",
+    "/how-it-works",
     ...(blogEnabled ? ["/blog"] : []),
     "/about",
     "/faq",

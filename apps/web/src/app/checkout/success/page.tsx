@@ -113,10 +113,10 @@ function SuccessContent() {
                 <span>Track in Patient Portal</span>
               </Link>
               <Link
-                href="/products"
+                href="/treatments"
                 className="w-full inline-flex items-center justify-center gap-2 rounded-full border-2 border-primary-brand/20 py-3 px-6 text-sm font-bold text-ink-primary hover:border-accent-brand hover:text-accent-brand transition-all"
               >
-                <span>Continue Shopping</span>
+                <span>Explore Treatments</span>
               </Link>
             </div>
           </div>

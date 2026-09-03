@@ -6,7 +6,6 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { companyData, externalLinks } from "@excelrx/utils/client";
 import { useAuth, authActions } from "@/lib/auth-store";
-import { useCartCount } from "@/lib/cart-store";
 import { apiFetch } from "@/lib/api-client";
 
 import {
@@ -17,11 +16,10 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from "@excelrx/ui";
-import { User, ClipboardList, ShoppingBag, LogOut, Menu, X, ShoppingCart } from "lucide-react";
+import { User, ClipboardList, ShoppingBag, LogOut, Menu, X } from "lucide-react";
 
 const navLinks = [
   { label: "Treatments", href: "/treatments" },
-  { label: "Products", href: "/products" },
   { label: "How it works", href: "/how-it-works" },
   { label: "Blog", href: "/blog" },
   { label: "About us", href: "/about" },
@@ -34,9 +32,6 @@ export function Header() {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const { user, status } = useAuth();
-  const cartCount = useCartCount();
-
-
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -121,20 +116,6 @@ export function Header() {
           </nav>
 
           <div className="hidden items-center gap-4 lg:flex">
-            {/* Cart link badge */}
-            <Link
-              href="/cart"
-              aria-label={`Shopping cart with ${cartCount} items`}
-              className="relative p-2 text-ink-primary hover:text-accent-brand transition-colors"
-            >
-              <ShoppingCart className="size-5" />
-              {cartCount > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-brand px-1 text-[10px] font-bold text-ink-primary">
-                  {cartCount > 99 ? "99+" : cartCount}
-                </span>
-              )}
-            </Link>
-
             {status === "loading" ? (
               <div className="h-9 w-20 bg-slate-200 animate-pulse rounded-full" />
             ) : status === "authenticated" && user ? (
@@ -194,21 +175,8 @@ export function Header() {
             )}
           </div>
 
-          {/* Mobile menu and cart */}
+          {/* Mobile menu toggle */}
           <div className="flex items-center gap-2 lg:hidden">
-            <Link
-              href="/cart"
-              aria-label={`Shopping cart with ${cartCount} items`}
-              className="relative p-2 text-ink-primary hover:text-accent-brand transition-colors"
-            >
-              <ShoppingCart className="size-5" />
-              {cartCount > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent-brand px-1 text-[10px] font-bold text-ink-primary">
-                  {cartCount > 99 ? "99+" : cartCount}
-                </span>
-              )}
-            </Link>
-
             <button
               type="button"
               onClick={() => setOpen((v) => !v)}

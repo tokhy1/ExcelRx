@@ -111,10 +111,8 @@ export default async function ProductDetailPage({
       {
         "@type": "ListItem",
         position: 2,
-        name: product.category?.name ?? "Products",
-        item: product.category?.slug
-          ? `${SITE_URL}/products?category=${product.category.slug}`
-          : `${SITE_URL}/products`,
+        name: "Treatments",
+        item: `${SITE_URL}/treatments`,
       },
       {
         "@type": "ListItem",
@@ -139,18 +137,8 @@ export default async function ProductDetailPage({
               </BreadcrumbItem>
               <BreadcrumbSeparator />
               <BreadcrumbItem>
-                <BreadcrumbLink href="/products">Products</BreadcrumbLink>
+                <BreadcrumbLink href="/treatments">Treatments</BreadcrumbLink>
               </BreadcrumbItem>
-              {product.category && (
-                <>
-                  <BreadcrumbSeparator />
-                  <BreadcrumbItem>
-                    <BreadcrumbLink href={`/products?category=${product.category.slug}`}>
-                      {product.category.name}
-                    </BreadcrumbLink>
-                  </BreadcrumbItem>
-                </>
-              )}
               <BreadcrumbSeparator />
               <BreadcrumbItem>
                 <BreadcrumbPage>{product.name}</BreadcrumbPage>
