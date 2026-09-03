@@ -5,7 +5,7 @@ import { authActions } from "./auth-store";
 type RequestInit = globalThis.RequestInit;
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
-const ADMIN_BASE = "/admin";
+const ADMIN_BASE = process.env.NEXT_PUBLIC_ADMIN_BASE_PATH || "";
 
 export function getApiUrl(): string {
   return API_URL;

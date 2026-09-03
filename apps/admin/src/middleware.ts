@@ -67,8 +67,8 @@ export function middleware(request: NextRequest) {
 
   // If not authenticated, redirect to login
   if (!hasSession) {
-    // basePath must be included manually in middleware redirects
-    const loginUrl = new URL("/admin/login", request.url);
+    const basePath = process.env.ADMIN_BASE_PATH || "";
+    const loginUrl = new URL(`${basePath}/login`, request.url);
     loginUrl.searchParams.set("callbackUrl", pathname);
     return NextResponse.redirect(loginUrl);
   }
