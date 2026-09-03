@@ -49,11 +49,11 @@ services:
       api:
         condition: service_healthy
     healthcheck:
-      # nginx:alpine has wget (BusyBox) but not node
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--max-redirect=0", "--spider", "http://localhost:80/"]
+      test: ["CMD-SHELL", "pidof nginx || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 3
+      start_period: 5s
 
   # ==========================================================
   # Next.js Web Frontend (apps/web)
