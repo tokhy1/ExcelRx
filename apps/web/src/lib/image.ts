@@ -56,6 +56,9 @@ export function getPublicMediaUrl(src?: string | null): string | undefined {
   }
 
   // Graceful fallback for local dev / unconfigured S3:
+  if (cleanPath.startsWith("public/logos/")) {
+    return `/logos/${cleanPath.replace(/^public\/logos\//, "")}`;
+  }
   if (cleanPath.startsWith("public/team/")) {
     return `/images/team/${cleanPath.replace(/^public\/team\//, "")}`;
   }

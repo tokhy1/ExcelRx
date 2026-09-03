@@ -8,7 +8,7 @@ import { companyData, externalLinks } from "@excelrx/utils/client";
 import { useAuth, authActions } from "@/lib/auth-store";
 import { useCartCount } from "@/lib/cart-store";
 import { apiFetch } from "@/lib/api-client";
-import { getPublicMediaUrl } from "@/lib/image";
+
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -36,7 +36,7 @@ export function Header() {
   const { user, status } = useAuth();
   const cartCount = useCartCount();
 
-  const logoSrc = getPublicMediaUrl("public/logos/Logo 1.svg") || "/logos/Logo 1.svg";
+
 
   const isHowItWorks = pathname === "/how-it-works";
   const [hideInCinematic, setHideInCinematic] = useState(isHowItWorks);
@@ -136,7 +136,7 @@ export function Header() {
       >
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
           <Link href="/" className="flex shrink-0 items-center" aria-label="Excel Rx home">
-            <Image src={logoSrc} alt="Excel Rx" width={140} height={48} priority className="h-10 w-auto sm:h-12" />
+            <Image src="/logos/Logo 1.svg" alt="Excel Rx" width={140} height={48} priority className="h-10 w-auto sm:h-12" />
           </Link>
 
           <nav className="hidden items-center gap-6 lg:flex" aria-label="Primary">
