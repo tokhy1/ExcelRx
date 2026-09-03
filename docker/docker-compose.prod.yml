@@ -73,7 +73,7 @@ services:
     environment:
       NEXT_PUBLIC_API_URL: "/api"
       API_URL: "http://api:4000/api/v1"
-      FEATURE_PUBLIC_LAUNCH: "${FEATURE_PUBLIC_LAUNCH:-false}"
+      FEATURE_PUBLIC_LAUNCH: "${FEATURE_PUBLIC_LAUNCH:-true}"
     networks:
       - excelrx-internal
     healthcheck:

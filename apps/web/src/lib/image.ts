@@ -22,11 +22,22 @@ export function getPublicMediaUrl(src?: string | null): string | undefined {
   const trimmed = src.trim();
   if (!trimmed) return undefined;
 
+  // Local static paths (e.g. /images/..., /logos/..., /favicon...) should be returned as-is
+  if (trimmed.startsWith("/") && !trimmed.startsWith("/excelrx-media/")) {
+    return trimmed;
+  }
+
   if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
     return trimmed;
   }
 
-  const publicEndpoint = (process.env.S3_PUBLIC_ENDPOINT || "http://localhost:9000").replace(/\/$/, "");
+  const s3PublicEndpoint = process.env.S3_PUBLIC_ENDPOINT;
+  if (!s3PublicEndpoint) {
+    const cleanPath = trimmed.replace(/^\/+/, "");
+    return `/${cleanPath}`;
+  }
+
+  const publicEndpoint = s3PublicEndpoint.replace(/\/$/, "");
   const cleanPath = trimmed.replace(/^\/+/, "");
   const key = cleanPath.startsWith("public/") ? cleanPath : `public/${cleanPath}`;
 

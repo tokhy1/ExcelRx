@@ -17,7 +17,7 @@ export function isAllowedDuringComingSoon(pathname: string) {
 
 // This function can be marked `async` if using `await` inside
 export function middleware(request: NextRequest) {
-  const isPublicLaunch = process.env.FEATURE_PUBLIC_LAUNCH === 'true';
+  const isPublicLaunch = process.env.FEATURE_PUBLIC_LAUNCH !== 'false';
 
   // If public launch is false, redirect everything to the coming soon page (which is currently the home page "/")
   if (!isPublicLaunch && !isAllowedDuringComingSoon(request.nextUrl.pathname)) {

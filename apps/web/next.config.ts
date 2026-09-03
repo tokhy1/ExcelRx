@@ -141,7 +141,7 @@ const nextConfig: NextConfig = {
   // Pass server-side env vars loaded from the monorepo root into Next.js.
   // We forward S3_PUBLIC_ENDPOINT so client and server code can read it directly.
   env: {
-    FEATURE_PUBLIC_LAUNCH: process.env.FEATURE_PUBLIC_LAUNCH ?? "false",
+    FEATURE_PUBLIC_LAUNCH: process.env.FEATURE_PUBLIC_LAUNCH ?? "true",
     STRIPE_PUBLISHABLE_KEY: process.env.STRIPE_PUBLISHABLE_KEY ?? "",
     S3_PUBLIC_ENDPOINT: process.env.S3_PUBLIC_ENDPOINT ?? "",
   },

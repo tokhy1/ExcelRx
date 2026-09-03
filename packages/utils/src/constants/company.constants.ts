@@ -30,9 +30,8 @@ export const companyData = {
     registrationNumber: "2231157",
     registrationBody: "General Pharmaceutical Council",
     bio: "Majd Aljeroudi is our Superintendent Pharmacist, which means he is professionally accountable for this pharmacy and for everything we supply. He is a community pharmacist with nearly a decade of experience, and an independent prescriber who treats a wide range of conditions.",
-    // Primary: served from S3 public folder. Falls back to static below.
-    image: "http://localhost:9000/excelrx-media/public/team/majd-aljeroudi.jpg",
-    // Fallback: Next.js static asset — always available even when MinIO is down.
+    // Primary: served from Next.js static assets in public/images/team/
+    image: "/images/team/majd-aljeroudi.jpg",
     localFallbackImage: "/images/team/majd-aljeroudi.jpg",
   },
   prescriber: {
@@ -42,9 +41,8 @@ export const companyData = {
     registrationNumber: "7042110",
     registrationBody: "General Medical Council",
     bio: "Dr Wani is a doctor registered with the General Medical Council. He works in men's health, with a particular focus on adult and medical circumcision and related conditions. At Excel Rx, Dr Wani reviews online consultations and decides whether treatment is appropriate.",
-    // Primary: served from S3 public folder. Falls back to static below.
-    image: "http://localhost:9000/excelrx-media/public/team/dr-zubair-wani.jpg",
-    // Fallback: Next.js static asset — always available even when MinIO is down.
+    // Primary: served from Next.js static assets in public/images/team/
+    image: "/images/team/dr-zubair-wani.jpg",
     localFallbackImage: "/images/team/dr-zubair-wani.jpg",
   },
 } as const;
