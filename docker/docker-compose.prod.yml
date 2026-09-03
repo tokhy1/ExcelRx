@@ -74,6 +74,9 @@ services:
       NEXT_PUBLIC_API_URL: "/api"
       API_URL: "http://api:4000/api/v1"
       FEATURE_PUBLIC_LAUNCH: "${FEATURE_PUBLIC_LAUNCH:-true}"
+      S3_PUBLIC_ENDPOINT: "${S3_PUBLIC_ENDPOINT:-}"
+      S3_BUCKET: "${S3_BUCKET:-excelrx-media}"
+      S3_REGION: "${S3_REGION:-eu-west-2}"
     networks:
       - excelrx-internal
     healthcheck:
@@ -118,6 +121,9 @@ services:
       API_HOST: "0.0.0.0"
       FRONTEND_URL: "${FRONTEND_URL:-https://excelrx.co.uk}"
       ADMIN_URL: "${ADMIN_URL:-https://admin.excelrx.co.uk}"
+      S3_PUBLIC_ENDPOINT: "${S3_PUBLIC_ENDPOINT:-}"
+      S3_BUCKET: "${S3_BUCKET:-excelrx-media}"
+      S3_REGION: "${S3_REGION:-eu-west-2}"
     networks:
       - excelrx-internal
     depends_on:
@@ -148,6 +154,9 @@ services:
     environment:
       NEXT_PUBLIC_API_URL: "/api"
       API_URL: "http://api:4000/api/v1"
+      S3_PUBLIC_ENDPOINT: "${S3_PUBLIC_ENDPOINT:-}"
+      S3_BUCKET: "${S3_BUCKET:-excelrx-media}"
+      S3_REGION: "${S3_REGION:-eu-west-2}"
     networks:
       - excelrx-internal
     healthcheck:
