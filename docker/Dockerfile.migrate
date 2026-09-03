@@ -27,12 +27,15 @@ COPY apps/cms/package.json ./apps/cms/
 # Full packages dir — drizzle schema + config live here
 COPY packages/ ./packages/
 
+# Public assets (logos, team photos, media, blog uploads) for S3 storage seed
+COPY apps/web/public ./apps/web/public
+
 # ─── Install ALL deps (drizzle-kit is a devDep) ────────────
 RUN pnpm install --frozen-lockfile
 
-# ─── Run migration ─────────────────────────────────────────
+# ─── Run migration and automatic S3 storage seed ───────────
 # DATABASE_URL comes from the container environment (env_file).
 # drizzle.config.ts reads it via process.env.DATABASE_URL.
 # NODE_ENV=production enables SSL for AWS RDS connections.
 ENV NODE_ENV=production
-CMD ["sh", "-c", "pnpm --filter @excelrx/database exec tsx src/migrate.ts && pnpm --filter @excelrx/database run db:seed-prod"]
+CMD ["sh", "-c", "pnpm --filter @excelrx/database exec tsx src/migrate.ts && pnpm --filter @excelrx/database run db:seed-prod && pnpm --filter @excelrx/database run db:seed-storage"]

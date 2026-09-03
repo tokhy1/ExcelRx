@@ -31,29 +31,39 @@ export function getPublicMediaUrl(src?: string | null): string | undefined {
     return trimmed;
   }
 
-  const s3PublicEndpoint = process.env.S3_PUBLIC_ENDPOINT;
-  if (!s3PublicEndpoint) {
-    const cleanPath = trimmed.replace(/^\/+/, "");
-    return `/${cleanPath}`;
-  }
+  const s3PublicEndpoint =
+    process.env.NEXT_PUBLIC_S3_PUBLIC_ENDPOINT ||
+    process.env.S3_PUBLIC_ENDPOINT ||
+    (typeof window !== "undefined" ? (window as any).__NEXT_DATA__?.runtimeConfig?.S3_PUBLIC_ENDPOINT : undefined);
 
-  const publicEndpoint = s3PublicEndpoint.replace(/\/$/, "");
   const cleanPath = trimmed.replace(/^\/+/, "");
   const key = cleanPath.startsWith("public/") ? cleanPath : `public/${cleanPath}`;
 
-  try {
-    const u = new URL(publicEndpoint);
-    if (
-      (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "minio") &&
-      !u.pathname.includes("excelrx-media")
-    ) {
-      return `${publicEndpoint}/excelrx-media/${key}`;
+  if (s3PublicEndpoint) {
+    const publicEndpoint = s3PublicEndpoint.replace(/\/$/, "");
+    try {
+      const u = new URL(publicEndpoint);
+      if (
+        (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "minio") &&
+        !u.pathname.includes("excelrx-media")
+      ) {
+        return `${publicEndpoint}/excelrx-media/${key}`;
+      }
+    } catch (_e) {
+      // fallback to direct join
     }
-  } catch (_e) {
-    // fallback to direct join
+    return `${publicEndpoint}/${key}`;
   }
 
-  return `${publicEndpoint}/${key}`;
+  // Graceful fallback for local dev / unconfigured S3:
+  if (cleanPath.startsWith("public/team/")) {
+    return `/images/team/${cleanPath.replace(/^public\/team\//, "")}`;
+  }
+  if (cleanPath.startsWith("public/uploads/")) {
+    return `/${cleanPath.replace(/^public\//, "")}`;
+  }
+
+  return `/${cleanPath}`;
 }
 
 export function optimizeImageUrl(src?: string | null): string | undefined {

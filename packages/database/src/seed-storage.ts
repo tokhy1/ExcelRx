@@ -153,18 +153,66 @@ export async function seedStorage() {
 
   await ensureBucket(s3Client, s3Bucket);
 
-  // Path to local uploads staging directory
+  // Path to local public assets directory
   const rootDir = path.resolve(__dirname, "../../..");
-  const uploadsDir = path.join(rootDir, "apps/web/public/uploads");
+  const publicDir = path.join(rootDir, "apps/web/public");
+  const uploadsDir = path.join(publicDir, "uploads");
+  const logosDir = path.join(publicDir, "logos");
+  const imagesDir = path.join(publicDir, "images");
 
-  if (!fs.existsSync(uploadsDir)) {
-    console.log(`Uploads staging directory ${uploadsDir} not found.`);
-    return;
+  let totalUploaded = 0;
+
+  // 1. Sync Logos (e.g. Logo 1.svg, Logo 2.svg, png/svg subfolders)
+  if (fs.existsSync(logosDir)) {
+    console.log(`[storage-sync] Scanning logos from: ${logosDir}`);
+    const logos = await syncDirectory(s3Client, s3Bucket, logosDir, logosDir, "public/logos");
+    totalUploaded += logos.length;
   }
 
-  console.log(`Scanning local uploads from: ${uploadsDir}`);
-  const uploaded = await syncDirectory(s3Client, s3Bucket, uploadsDir, uploadsDir, "public");
-  console.log(`Synced ${uploaded.length} objects to bucket ${s3Bucket} under public/`);
+  // 2. Sync Images (e.g. team photos, banners)
+  if (fs.existsSync(imagesDir)) {
+    console.log(`[storage-sync] Scanning images from: ${imagesDir}`);
+    const images = await syncDirectory(s3Client, s3Bucket, imagesDir, imagesDir, "public/images");
+    totalUploaded += images.length;
+  }
+
+  // 3. Sync Uploads (products, blogs, team uploads)
+  if (fs.existsSync(uploadsDir)) {
+    console.log(`[storage-sync] Scanning uploads from: ${uploadsDir}`);
+    const uploads = await syncDirectory(s3Client, s3Bucket, uploadsDir, uploadsDir, "public/uploads");
+    totalUploaded += uploads.length;
+
+    // Also mirror uploads/team to public/team for direct key access
+    const teamUploadsDir = path.join(uploadsDir, "team");
+    if (fs.existsSync(teamUploadsDir)) {
+      const teamFiles = await syncDirectory(s3Client, s3Bucket, teamUploadsDir, teamUploadsDir, "public/team");
+      totalUploaded += teamFiles.length;
+    }
+  }
+
+  // 4. Sync root public icons/favicons
+  if (fs.existsSync(publicDir)) {
+    const rootFiles = fs.readdirSync(publicDir, { withFileTypes: true });
+    for (const file of rootFiles) {
+      if (file.isFile() && (file.name.endsWith(".svg") || file.name.endsWith(".ico") || file.name.endsWith(".png"))) {
+        const fullPath = path.join(publicDir, file.name);
+        const fileBuffer = fs.readFileSync(fullPath);
+        const mimeType = getMimeType(file.name);
+        await s3Client.send(
+          new PutObjectCommand({
+            Bucket: s3Bucket,
+            Key: `public/${file.name}`,
+            Body: fileBuffer,
+            ContentType: mimeType,
+            CacheControl: "public, max-age=31536000, immutable",
+          }),
+        );
+        totalUploaded++;
+      }
+    }
+  }
+
+  console.log(`[storage-sync] Successfully synced ${totalUploaded} total objects to bucket ${s3Bucket} under public/`);
 
   // Base URL calculation for public assets
   let publicBaseUrl: string;
