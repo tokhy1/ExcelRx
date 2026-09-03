@@ -38,9 +38,6 @@ export function Header() {
 
 
 
-  const isHowItWorks = pathname === "/how-it-works";
-  const [hideInCinematic, setHideInCinematic] = useState(isHowItWorks);
-
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
     onScroll();
@@ -51,33 +48,6 @@ export function Header() {
   useEffect(() => {
     setOpen(false);
   }, [pathname]);
-
-  // Section-aware visibility for How It Works cinematic section
-  useEffect(() => {
-    if (!isHowItWorks) {
-      setHideInCinematic(false);
-      return;
-    }
-
-    setHideInCinematic(true);
-
-    const checkVisibility = () => {
-      const section = document.getElementById("how-it-works-cinematic-section");
-      if (!section) return;
-      const rect = section.getBoundingClientRect();
-      const isPastSection = rect.bottom <= 0;
-      setHideInCinematic(!isPastSection);
-    };
-
-    checkVisibility();
-    window.addEventListener("scroll", checkVisibility, { passive: true });
-    window.addEventListener("resize", checkVisibility, { passive: true });
-
-    return () => {
-      window.removeEventListener("scroll", checkVisibility);
-      window.removeEventListener("resize", checkVisibility);
-    };
-  }, [isHowItWorks]);
 
   const handleLogout = useCallback(async () => {
     try {
@@ -94,13 +64,7 @@ export function Header() {
     : "";
 
   return (
-    <header
-      className={`fixed inset-x-0 top-0 z-50 transition-transform duration-500 ease-out ${
-        hideInCinematic
-          ? "-translate-y-full pointer-events-none opacity-0"
-          : "translate-y-0 pointer-events-auto opacity-100"
-      }`}
-    >
+    <header className="fixed inset-x-0 top-0 z-50 transition-all duration-300">
       {/* Top marquee announcement bar */}
       <div className="overflow-hidden bg-primary-brand text-surface-brand text-xs sm:text-sm">
         <div className="flex w-full">
