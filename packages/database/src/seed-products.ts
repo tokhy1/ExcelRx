@@ -507,6 +507,8 @@ async function main() {
       categoryCount++;
     }
 
+    if (!cat) continue;
+
     const [treatment] = await db
       .insert(treatments)
       .values({
@@ -557,6 +559,7 @@ async function main() {
         },
       })
       .returning();
+    if (!prod) continue;
     productCount++;
 
     if (treatment && prod) {
@@ -599,6 +602,7 @@ async function main() {
           },
         })
         .returning();
+      if (!variant) continue;
       variantCount++;
 
       if (CREATE_INVENTORY) {

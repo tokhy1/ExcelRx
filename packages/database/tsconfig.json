@@ -12,6 +12,7 @@
     "src/seed-prod.ts",
     "src/seed-admin.ts",
     "src/seed-storage.ts",
+    "src/seed-products.ts",
     "src/set-minio-public.ts"
   ]
 }
