@@ -476,9 +476,9 @@ async function main() {
     process.exit(0);
   }
 
-  const { db } = await import("@excelrx/database");
+  const { db } = await import("../packages/database/src/client");
   const { products, productVariants, categories, treatments, treatmentProducts, inventory } =
-    await import("@excelrx/database/schema");
+    await import("../packages/database/src/schema");
 
   const seenCategories = new Set<string>();
   const seenTreatments = new Set<string>();

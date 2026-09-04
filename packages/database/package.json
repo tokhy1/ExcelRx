@@ -27,6 +27,8 @@
     "db:seed-dev": "tsx src/seed-dev.ts",
     "db:seed-prod": "tsx src/seed-prod.ts",
     "db:seed-storage": "tsx src/seed-storage.ts",
+    "db:seed-admin": "tsx src/seed-admin.ts",
+    "db:seed-products": "tsx src/seed-products.ts",
     "db:create-admin": "tsx src/seed-admin.ts",
     "clean": "rm -rf .turbo dist"
   },
