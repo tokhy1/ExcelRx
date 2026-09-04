@@ -471,20 +471,24 @@ async function main() {
       cats.add(slugify(g.condition) || "uncategorized");
     }
     console.log(
-      `DRY RUN - no database writes performed. Would upsert products=${pc} variants=${vc} categories=${cats.size}`,
+      `DRY RUN - no database writes performed. Would upsert products=${pc} variants=${vc} categories/treatments=${cats.size}`,
     );
     process.exit(0);
   }
 
   const { db } = await import("@excelrx/database");
-  const { products, productVariants, categories, inventory } = await import("@excelrx/database/schema");
+  const { products, productVariants, categories, treatments, treatmentProducts, inventory } =
+    await import("@excelrx/database/schema");
 
   const seenCategories = new Set<string>();
+  const seenTreatments = new Set<string>();
   const usedSkus = new Set<string>();
   const usedSlugs = new Set<string>();
   let productCount = 0;
   let variantCount = 0;
   let categoryCount = 0;
+  let treatmentCount = 0;
+  let treatmentProductLinkCount = 0;
   let inventoryCount = 0;
 
   for (const g of groups.values()) {
@@ -501,6 +505,30 @@ async function main() {
     if (!seenCategories.has(catSlug)) {
       seenCategories.add(catSlug);
       categoryCount++;
+    }
+
+    const [treatment] = await db
+      .insert(treatments)
+      .values({
+        name: g.condition || "General Treatment",
+        slug: catSlug,
+        description: `Confidential clinical consultation and doctor-reviewed treatment for ${g.condition || "general health"}.`,
+        categoryId: cat.id,
+        status: "active",
+      })
+      .onConflictDoUpdate({
+        target: treatments.slug,
+        set: {
+          name: g.condition || "General Treatment",
+          categoryId: cat.id,
+          status: "active",
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    if (!seenTreatments.has(catSlug)) {
+      seenTreatments.add(catSlug);
+      treatmentCount++;
     }
 
     const prodSlugBase = slugify(g.name);
@@ -530,6 +558,17 @@ async function main() {
       })
       .returning();
     productCount++;
+
+    if (treatment && prod) {
+      await db
+        .insert(treatmentProducts)
+        .values({
+          treatmentId: treatment.id,
+          productId: prod.id,
+        })
+        .onConflictDoNothing();
+      treatmentProductLinkCount++;
+    }
 
     for (const v of g.variants) {
       let sku = slugify(`${g.name}-${v.packSize || v.dose || "default"}`);
@@ -573,7 +612,7 @@ async function main() {
   }
 
   console.log(
-    `Import complete (dryRun=${DRY_RUN}). products=${productCount} variants=${variantCount} categories=${categoryCount} inventory=${inventoryCount}`,
+    `Import complete (dryRun=${DRY_RUN}). products=${productCount} variants=${variantCount} categories=${categoryCount} treatments=${treatmentCount} links=${treatmentProductLinkCount} inventory=${inventoryCount}`,
   );
 
   const client = (db as unknown as { $client?: { end?: () => Promise<void> } }).$client;
