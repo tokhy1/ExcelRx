@@ -26,6 +26,7 @@ COPY apps/cms/package.json ./apps/cms/
 
 # Full packages dir — drizzle schema + config live here
 COPY packages/ ./packages/
+COPY scripts/ ./scripts/
 
 # Public assets (logos, team photos, media, blog uploads) for S3 storage seed
 COPY apps/web/public ./apps/web/public
