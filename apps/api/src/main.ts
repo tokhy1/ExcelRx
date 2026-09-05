@@ -113,8 +113,9 @@ async function bootstrap() {
         return callback(null, true);
       }
 
-      // Allow localhost with any port in non-production
-      if (process.env.NODE_ENV !== "production" && /^https?:\/\/localhost(:\d+)?$/.test(origin)) {
+      // Allow localhost and any subdomain of localhost (e.g. admin.localhost)
+      // with any port in non-production — supports the admin.localhost dev host.
+      if (process.env.NODE_ENV !== "production" && /^https?:\/\/([a-z0-9-]+\.)*localhost(:\d+)?$/.test(origin)) {
         return callback(null, true);
       }
 

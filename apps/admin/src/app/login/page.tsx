@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, FormEvent } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getApiUrl, fetchCsrfToken } from "@/lib/api-client";
@@ -13,7 +14,6 @@ import {
   ArrowRight,
   ShieldCheck,
   AlertCircle,
-  Stethoscope,
 } from "lucide-react";
 
 export default function LoginPage() {
@@ -90,8 +90,15 @@ export default function LoginPage() {
         <div className="rounded-3xl border border-slate-200 bg-surface-light p-8 sm:p-10 shadow-xl space-y-8">
           {/* Logo & Header */}
           <div className="text-center space-y-2">
-            <div className="inline-flex size-14 items-center justify-center rounded-2xl bg-primary-brand text-surface-brand shadow-md">
-              <Stethoscope className="size-7 text-accent-brand" />
+            <div className="inline-flex items-center justify-center">
+              <Image
+                src="/logos/logo-mark.svg"
+                alt="ExcelRx"
+                width={56}
+                height={56}
+                className="size-14 object-contain"
+                priority
+              />
             </div>
             <h1 className="text-2xl font-extrabold text-ink-primary tracking-tight">
               ExcelRx Clinical Admin

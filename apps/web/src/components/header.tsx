@@ -139,7 +139,7 @@ export function Header() {
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
-                    <Link href="/account/consultations" className="w-full flex items-center gap-2">
+                    <Link href="/consultations" className="w-full flex items-center gap-2">
                       <ClipboardList className="size-4" />
                       <span>My Consultations</span>
                     </Link>
@@ -211,6 +211,20 @@ export function Header() {
                   className="block py-2.5 text-base font-semibold text-ink-primary"
                 >
                   My Account ({user.firstName})
+                </Link>
+                <Link
+                  href="/consultations"
+                  onClick={() => setOpen(false)}
+                  className="block py-2.5 text-base font-semibold text-ink-primary"
+                >
+                  My Consultations
+                </Link>
+                <Link
+                  href="/account/orders"
+                  onClick={() => setOpen(false)}
+                  className="block py-2.5 text-base font-semibold text-ink-primary"
+                >
+                  My Orders
                 </Link>
                 <button
                   type="button"

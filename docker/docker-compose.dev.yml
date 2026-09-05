@@ -161,7 +161,7 @@ services:
       # The browser should route ALL traffic through the nginx
       # reverse proxy (port 8080). /api calls are forwarded to
       # the API container via Docker DNS.
-      NEXT_PUBLIC_API_URL: "http://localhost:8080/api"       # browser→nginx→api
+      NEXT_PUBLIC_API_URL: "/api"
       # ─── File watching (Windows Docker volumes) ───────────
       # Docker on Windows doesn't trigger inotify events for
       # host-mounted files. Polling makes Next.js detect changes.
@@ -291,7 +291,7 @@ services:
     environment:
       DATABASE_URL: "postgresql://postgres:postgres@postgres:5432/excelrx"
       API_URL: "http://api:4000/api/v1"
-      NEXT_PUBLIC_API_URL: "http://localhost:8080/api"
+      NEXT_PUBLIC_API_URL: "/api"
       S3_PUBLIC_ENDPOINT: "http://localhost:9000"
     volumes:
       - ..:/app

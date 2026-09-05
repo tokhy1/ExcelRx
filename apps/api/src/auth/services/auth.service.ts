@@ -28,7 +28,8 @@ import {
   generateOpaqueToken,
   computeDeviceId,
   getDummyHash,
-  lockoutDurationSeconds
+  lockoutDurationSeconds,
+  validateLondonPostcode,
 } from "@excelrx/utils";
 import { loadRoleNames } from "./auth.utils";
 
@@ -338,13 +339,16 @@ export class AuthService {
     },
   ) {
     const ALLOWED_COUNTRIES = ["GB", "UK", "United Kingdom"];
-    const UK_POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
     const country = data.country ?? "UK";
     if (!ALLOWED_COUNTRIES.includes(country)) {
       throw new BadRequestException("Address country must be United Kingdom.");
     }
-    if (!UK_POSTCODE.test(data.postcode.trim())) {
-      throw new BadRequestException("Please provide a valid UK postcode.");
+    const validation = validateLondonPostcode(data.postcode);
+    if (!validation.valid) {
+      throw new BadRequestException(validation.error || "Please provide a valid UK postcode.");
+    }
+    if (data.type === "shipping" && !validation.isLondon) {
+      throw new BadRequestException(validation.error || "Delivery is currently restricted to London addresses.");
     }
 
     if (data.isDefault) {
@@ -363,7 +367,7 @@ export class AuthService {
         addressLine2: data.addressLine2 ?? null,
         city: data.city,
         county: data.county ?? null,
-        postcode: data.postcode,
+        postcode: validation.formatted || data.postcode,
         country,
         isDefault: data.isDefault ?? false,
       })
@@ -397,12 +401,20 @@ export class AuthService {
     }
 
     const ALLOWED_COUNTRIES = ["GB", "UK", "United Kingdom"];
-    const UK_POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
-    if (data.country !== undefined && !ALLOWED_COUNTRIES.includes(data.country)) {
+    if (data.country && !ALLOWED_COUNTRIES.includes(data.country)) {
       throw new BadRequestException("Address country must be United Kingdom.");
     }
-    if (data.postcode !== undefined && !UK_POSTCODE.test(data.postcode.trim())) {
-      throw new BadRequestException("Please provide a valid UK postcode.");
+    let formattedPostcode = data.postcode;
+    if (data.postcode) {
+      const validation = validateLondonPostcode(data.postcode);
+      if (!validation.valid) {
+        throw new BadRequestException(validation.error || "Please provide a valid UK postcode.");
+      }
+      const targetType = data.type ?? existing.type;
+      if (targetType === "shipping" && !validation.isLondon) {
+        throw new BadRequestException(validation.error || "Delivery is currently restricted to London addresses.");
+      }
+      formattedPostcode = validation.formatted;
     }
 
     const updateData: Record<string, unknown> = { updatedAt: new Date() };

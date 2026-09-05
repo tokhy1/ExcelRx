@@ -21,6 +21,14 @@ import {
   CheckCircle2,
   AlertCircle,
   Pill,
+  ExternalLink,
+  Calendar,
+  CheckSquare,
+  Square,
+  PackageCheck,
+  AlertTriangle,
+  RefreshCw,
+  Undo2,
 } from "lucide-react";
 
 interface OrderDetail {
@@ -57,8 +65,49 @@ interface OrderDetail {
   payment: { id: string; stripePaymentIntentId: string; amount: string; status: string } | null;
   invoice: { id: string; invoiceNumber: string; pdfUrl: string } | null;
   refund: { id: string; stripeRefundId: string; amount: string; reason: string } | null;
+  refunds: Array<{ id: string; stripeRefundId: string; amount: string; reason: string; createdAt: string }> | null;
   user: { id: string; email: string; firstName: string; lastName: string } | null;
 }
+
+const COURIER_OPTIONS = [
+  {
+    id: "royal_mail_24",
+    name: "Royal Mail Tracked 24",
+    buildUrl: (tn: string) => (tn ? `https://www.royalmail.com/track-your-item#/tracking-results/${tn.trim()}` : ""),
+  },
+  {
+    id: "royal_mail_48",
+    name: "Royal Mail Tracked 48",
+    buildUrl: (tn: string) => (tn ? `https://www.royalmail.com/track-your-item#/tracking-results/${tn.trim()}` : ""),
+  },
+  {
+    id: "dpd",
+    name: "DPD Next Day",
+    buildUrl: (tn: string) => (tn ? `https://track.dpd.co.uk/parcels/${tn.trim()}` : ""),
+  },
+  {
+    id: "dhl",
+    name: "DHL Express",
+    buildUrl: (tn: string) => (tn ? `https://www.dhl.com/en/express/tracking.html?AWB=${tn.trim()}` : ""),
+  },
+  {
+    id: "citysprint",
+    name: "CitySprint Local London (Same-Day)",
+    buildUrl: (tn: string) => (tn ? `https://www.citysprint.co.uk/tracking/${tn.trim()}` : ""),
+  },
+  {
+    id: "custom",
+    name: "Other / Custom Courier",
+    buildUrl: () => "",
+  },
+];
+
+const DELIVERY_TIME_SLOTS = [
+  "Standard (Anytime)",
+  "Morning (08:00 - 12:00)",
+  "Afternoon (12:00 - 17:00)",
+  "Evening (17:00 - 21:00)",
+];
 
 export default function OrderDetailPage() {
   const params = useParams<{ id: string }>();
@@ -74,13 +123,27 @@ export default function OrderDetailPage() {
     type: "success",
   });
 
-  // Editable fields state
+  // Editable logistics fields state
   const [shippingAddress, setShippingAddress] = useState("");
   const [adminNotes, setAdminNotes] = useState("");
+  const [courier, setCourier] = useState("royal_mail_24");
   const [trackingNumber, setTrackingNumber] = useState("");
   const [trackingUrl, setTrackingUrl] = useState("");
+  const [deliveryDate, setDeliveryDate] = useState("");
+  const [deliverySlot, setDeliverySlot] = useState("Standard (Anytime)");
+  const [checklist, setChecklist] = useState({
+    dispensed: false,
+    safetyChecked: false,
+    packagingVerified: false,
+    courierLabelAffixed: false,
+  });
+
   const [savingMetadata, setSavingMetadata] = useState(false);
   const [downloadingInvoice, setDownloadingInvoice] = useState(false);
+
+  // Exception handling modal state
+  const [exceptionModalOpen, setExceptionModalOpen] = useState(false);
+  const [exceptionReason, setExceptionReason] = useState("Customer not home / unavailable");
 
   // Confirmation dialog state
   const [confirmDialog, setConfirmDialog] = useState<{
@@ -110,6 +173,17 @@ export default function OrderDetailPage() {
             setAdminNotes(meta.adminNotes || "");
             setTrackingNumber(meta.trackingNumber || "");
             setTrackingUrl(meta.trackingUrl || "");
+            if (meta.courier) setCourier(meta.courier);
+            if (meta.deliveryDate) setDeliveryDate(meta.deliveryDate);
+            if (meta.deliverySlot) setDeliverySlot(meta.deliverySlot);
+            if (meta.checklist) {
+              setChecklist({
+                dispensed: !!meta.checklist.dispensed,
+                safetyChecked: !!meta.checklist.safetyChecked,
+                packagingVerified: !!meta.checklist.packagingVerified,
+                courierLabelAffixed: !!meta.checklist.courierLabelAffixed,
+              });
+            }
           } catch (_e) {
             void _e;
           }
@@ -119,6 +193,26 @@ export default function OrderDetailPage() {
         setMessage({ text: (err as Error).message || "Failed to load order", type: "error" })
       )
       .finally(() => setLoading(false));
+  };
+
+  const handleCourierChange = (newCourier: string) => {
+    setCourier(newCourier);
+    const courierObj = COURIER_OPTIONS.find((c) => c.id === newCourier);
+    if (courierObj && trackingNumber && courierObj.id !== "custom") {
+      setTrackingUrl(courierObj.buildUrl(trackingNumber));
+    }
+  };
+
+  const handleTrackingNumberChange = (num: string) => {
+    setTrackingNumber(num);
+    const courierObj = COURIER_OPTIONS.find((c) => c.id === courier);
+    if (courierObj && courierObj.id !== "custom") {
+      setTrackingUrl(courierObj.buildUrl(num));
+    }
+  };
+
+  const toggleChecklistItem = (key: keyof typeof checklist) => {
+    setChecklist((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
   useEffect(() => {
@@ -203,9 +297,15 @@ export default function OrderDetailPage() {
       return;
     }
     const maxRefund = parseFloat(order.payment.amount);
-    if (isNaN(maxRefund) || amt > maxRefund) {
+    // Calculate already-refunded total
+    const alreadyRefunded = (order.refunds || []).reduce(
+      (sum, r) => sum + parseFloat(r.amount),
+      0
+    );
+    const remaining = maxRefund - alreadyRefunded;
+    if (isNaN(maxRefund) || amt > remaining) {
       setMessage({
-        text: `Refund amount cannot exceed ${formatCurrency(order.payment.amount, order.currency)}`,
+        text: `Maximum refundable remaining: ${formatCurrency(remaining.toFixed(2), order.currency)}`,
         type: "error",
       });
       return;
@@ -250,15 +350,81 @@ export default function OrderDetailPage() {
         method: "PATCH",
         body: JSON.stringify({
           shippingAddress,
-          metadata: { adminNotes, trackingNumber, trackingUrl },
+          metadata: {
+            adminNotes,
+            trackingNumber,
+            trackingUrl,
+            courier,
+            deliveryDate,
+            deliverySlot,
+            checklist,
+          },
         }),
       });
-      setMessage({ text: "Order details updated successfully", type: "success" });
+      setMessage({ text: "Delivery & logistics details saved successfully", type: "success" });
       loadOrder();
     } catch (err: unknown) {
       setMessage({ text: (err as Error).message || "Failed to update order details", type: "error" });
     } finally {
       setSavingMetadata(false);
+    }
+  }
+
+  async function handleRecordDeliveryFailure() {
+    setUpdating(true);
+    try {
+      await apiFetch(`/orders/${params.id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          status: "failed_delivery",
+          note: `Delivery attempt failed: ${exceptionReason}`,
+        }),
+      });
+      setExceptionModalOpen(false);
+      setMessage({ text: `Delivery failure recorded (${exceptionReason})`, type: "success" });
+      loadOrder();
+    } catch (err: unknown) {
+      setMessage({ text: (err as Error).message || "Failed to record delivery failure", type: "error" });
+    } finally {
+      setUpdating(false);
+    }
+  }
+
+  async function handleReattemptDelivery() {
+    setUpdating(true);
+    try {
+      await apiFetch(`/orders/${params.id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          status: "shipped",
+          note: "Delivery re-attempt scheduled with courier",
+        }),
+      });
+      setMessage({ text: "Delivery reattempt scheduled (status reset to shipped)", type: "success" });
+      loadOrder();
+    } catch (err: unknown) {
+      setMessage({ text: (err as Error).message || "Failed to update status", type: "error" });
+    } finally {
+      setUpdating(false);
+    }
+  }
+
+  async function handleReturnToPharmacy() {
+    setUpdating(true);
+    try {
+      await apiFetch(`/orders/${params.id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          status: "returned",
+          note: "Parcel returned to pharmacy by courier",
+        }),
+      });
+      setMessage({ text: "Order marked as returned to pharmacy", type: "success" });
+      loadOrder();
+    } catch (err: unknown) {
+      setMessage({ text: (err as Error).message || "Failed to update status", type: "error" });
+    } finally {
+      setUpdating(false);
     }
   }
 
@@ -434,13 +600,155 @@ export default function OrderDetailPage() {
           </div>
 
           {/* Fulfillment & Delivery Details */}
-          <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 shadow-xs space-y-4">
-            <h3 className="text-base font-extrabold text-ink-primary">Delivery & Logistics</h3>
+          <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 shadow-xs space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex size-9 items-center justify-center rounded-xl bg-accent-brand/10 text-accent-brand">
+                  <Truck className="size-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold text-ink-primary">Delivery & Logistics Console</h3>
+                  <p className="text-xs text-ink-muted">London delivery carrier dispatch, tracking & fulfillment control</p>
+                </div>
+              </div>
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                <MapPin className="size-3" /> Greater London Territory
+              </span>
+            </div>
 
+            {/* Delivery Exception Alert Banner */}
+            {order.status === "failed_delivery" && (
+              <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-4 space-y-3">
+                <div className="flex items-start gap-3">
+                  <AlertTriangle className="size-5 text-rose-600 shrink-0 mt-0.5" />
+                  <div>
+                    <h4 className="text-xs font-bold text-rose-900 uppercase tracking-wider">
+                      Active Delivery Exception
+                    </h4>
+                    <p className="text-xs text-rose-700 mt-0.5">
+                      The courier reported a delivery failure for this parcel. Review options below:
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleReattemptDelivery}
+                    disabled={updating}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-all disabled:opacity-50"
+                  >
+                    <RefreshCw className="size-3.5" /> Schedule Reattempt
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleReturnToPharmacy}
+                    disabled={updating}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-700 text-white text-xs font-bold hover:bg-slate-800 transition-all disabled:opacity-50"
+                  >
+                    <Undo2 className="size-3.5" /> Return to Pharmacy
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Courier & Tracking Section */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-[11px] font-bold text-ink-muted uppercase tracking-wider mb-1.5">
+                  Courier Carrier
+                </label>
+                <select
+                  value={courier}
+                  onChange={(e) => handleCourierChange(e.target.value)}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                >
+                  {COURIER_OPTIONS.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-ink-muted uppercase tracking-wider mb-1.5">
+                  Courier Tracking Number
+                </label>
+                <input
+                  type="text"
+                  value={trackingNumber}
+                  onChange={(e) => handleTrackingNumberChange(e.target.value)}
+                  placeholder="e.g. RM123456789GB / 1550..."
+                  className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-ink-muted uppercase tracking-wider mb-1.5">
+                  Tracking URL
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    value={trackingUrl}
+                    onChange={(e) => setTrackingUrl(e.target.value)}
+                    placeholder="https://..."
+                    className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                  />
+                  {trackingUrl && (
+                    <a
+                      href={trackingUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-accent-brand hover:text-ink-primary text-ink-secondary text-xs font-bold transition-all flex items-center justify-center shrink-0"
+                      title="Open tracking page"
+                    >
+                      <ExternalLink className="size-4" />
+                    </a>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Delivery Schedule Section */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
-                  Shipping Address
+                <label className="block text-[11px] font-bold text-ink-muted uppercase tracking-wider mb-1.5">
+                  Target Delivery / Dispatch Date
+                </label>
+                <div className="relative">
+                  <input
+                    type="date"
+                    value={deliveryDate}
+                    onChange={(e) => setDeliveryDate(e.target.value)}
+                    className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-ink-muted uppercase tracking-wider mb-1.5">
+                  Delivery Window Time Slot
+                </label>
+                <select
+                  value={deliverySlot}
+                  onChange={(e) => setDeliverySlot(e.target.value)}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                >
+                  {DELIVERY_TIME_SLOTS.map((slot) => (
+                    <option key={slot} value={slot}>
+                      {slot}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Address & Notes */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-[11px] font-bold text-ink-muted uppercase tracking-wider mb-1.5">
+                  Shipping Destination Address (London Only)
                 </label>
                 <textarea
                   rows={3}
@@ -450,56 +758,172 @@ export default function OrderDetailPage() {
                 />
               </div>
 
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
-                    Courier Tracking #
-                  </label>
-                  <input
-                    type="text"
-                    value={trackingNumber}
-                    onChange={(e) => setTrackingNumber(e.target.value)}
-                    placeholder="e.g. RM123456789GB"
-                    className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
-                    Tracking URL
-                  </label>
-                  <input
-                    type="url"
-                    value={trackingUrl}
-                    onChange={(e) => setTrackingUrl(e.target.value)}
-                    placeholder="https://royalmail.com/track/..."
-                    className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
-                  />
-                </div>
+              <div>
+                <label className="block text-[11px] font-bold text-ink-muted uppercase tracking-wider mb-1.5">
+                  Internal Pharmacy & Courier Notes
+                </label>
+                <textarea
+                  rows={3}
+                  value={adminNotes}
+                  onChange={(e) => setAdminNotes(e.target.value)}
+                  placeholder="e.g. Leave in safe place, cold chain pack included, customer gate code..."
+                  className="w-full p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                />
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
-                Internal Pharmacy Notes
-              </label>
-              <textarea
-                rows={2}
-                value={adminNotes}
-                onChange={(e) => setAdminNotes(e.target.value)}
-                placeholder="Dispensary notes or special courier instructions..."
-                className="w-full p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
-              />
+            {/* Pharmacy Fulfillment Checklist */}
+            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <PackageCheck className="size-4 text-primary-brand" />
+                <h4 className="text-xs font-extrabold text-ink-primary uppercase tracking-wider">
+                  Pharmacy Fulfillment & Quality Checklist
+                </h4>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => toggleChecklistItem("dispensed")}
+                  className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-all ${
+                    checklist.dispensed
+                      ? "bg-emerald-50/80 border-emerald-200 text-emerald-800 font-bold"
+                      : "bg-white border-slate-200 text-ink-secondary"
+                  }`}
+                >
+                  {checklist.dispensed ? (
+                    <CheckSquare className="size-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <Square className="size-4 text-slate-300 shrink-0" />
+                  )}
+                  <span>Dispensed by Registered Pharmacist</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => toggleChecklistItem("safetyChecked")}
+                  className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-all ${
+                    checklist.safetyChecked
+                      ? "bg-emerald-50/80 border-emerald-200 text-emerald-800 font-bold"
+                      : "bg-white border-slate-200 text-ink-secondary"
+                  }`}
+                >
+                  {checklist.safetyChecked ? (
+                    <CheckSquare className="size-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <Square className="size-4 text-slate-300 shrink-0" />
+                  )}
+                  <span>Clinical Safety & Dosage Verified</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => toggleChecklistItem("packagingVerified")}
+                  className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-all ${
+                    checklist.packagingVerified
+                      ? "bg-emerald-50/80 border-emerald-200 text-emerald-800 font-bold"
+                      : "bg-white border-slate-200 text-ink-secondary"
+                  }`}
+                >
+                  {checklist.packagingVerified ? (
+                    <CheckSquare className="size-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <Square className="size-4 text-slate-300 shrink-0" />
+                  )}
+                  <span>Tamper-Evident / Child-Resistant Packaging</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => toggleChecklistItem("courierLabelAffixed")}
+                  className={`flex items-center gap-2.5 p-2.5 rounded-xl border text-left transition-all ${
+                    checklist.courierLabelAffixed
+                      ? "bg-emerald-50/80 border-emerald-200 text-emerald-800 font-bold"
+                      : "bg-white border-slate-200 text-ink-secondary"
+                  }`}
+                >
+                  {checklist.courierLabelAffixed ? (
+                    <CheckSquare className="size-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <Square className="size-4 text-slate-300 shrink-0" />
+                  )}
+                  <span>London Courier Shipping Label Affixed</span>
+                </button>
+              </div>
             </div>
 
-            <button
-              type="button"
-              onClick={saveOrderMetadata}
-              disabled={savingMetadata}
-              className="px-5 py-2.5 rounded-xl bg-primary-brand text-surface-brand text-xs font-bold hover:bg-accent-brand hover:text-ink-primary transition-all disabled:opacity-50"
-            >
-              {savingMetadata ? "Saving..." : "Save Delivery & Notes"}
-            </button>
+            {/* Action Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <button
+                type="button"
+                onClick={saveOrderMetadata}
+                disabled={savingMetadata}
+                className="px-6 py-2.5 rounded-xl bg-primary-brand text-surface-brand text-xs font-bold hover:bg-accent-brand hover:text-ink-primary transition-all disabled:opacity-50 shadow-xs"
+              >
+                {savingMetadata ? "Saving Details..." : "Save Delivery & Logistics"}
+              </button>
+
+              {["shipped", "dispensed"].includes(order.status) && (
+                <button
+                  type="button"
+                  onClick={() => setExceptionModalOpen(true)}
+                  className="px-4 py-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100 transition-all flex items-center gap-1.5"
+                >
+                  <AlertTriangle className="size-3.5" /> Log Delivery Exception
+                </button>
+              )}
+            </div>
           </div>
+
+          {/* Exception Modal */}
+          {exceptionModalOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 animate-in fade-in">
+              <div className="w-full max-w-md rounded-3xl bg-surface-light p-6 shadow-xl space-y-4">
+                <div className="flex items-center gap-3 border-b border-slate-100 pb-3">
+                  <div className="flex size-9 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
+                    <AlertTriangle className="size-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-extrabold text-ink-primary">Log Delivery Exception</h3>
+                    <p className="text-xs text-ink-muted">Order #{order.orderNumber}</p>
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  <label className="block text-xs font-bold text-ink-primary">Reason for Delivery Failure:</label>
+                  <select
+                    value={exceptionReason}
+                    onChange={(e) => setExceptionReason(e.target.value)}
+                    className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                  >
+                    <option value="Customer not home / unavailable">Customer not home / unavailable</option>
+                    <option value="Incomplete or incorrect London address">Incomplete or incorrect London address</option>
+                    <option value="Building access code required">Building access code required</option>
+                    <option value="Delivery refused by recipient">Delivery refused by recipient</option>
+                    <option value="Courier transit delay / weather">Courier transit delay / weather</option>
+                    <option value="Parcel damaged in transit">Parcel damaged in transit</option>
+                  </select>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setExceptionModalOpen(false)}
+                    className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-ink-secondary hover:bg-slate-100 transition-all"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRecordDeliveryFailure}
+                    disabled={updating}
+                    className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 transition-all disabled:opacity-50"
+                  >
+                    {updating ? "Saving..." : "Record Failure"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Status Timeline History */}
           <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 shadow-xs">
@@ -569,40 +993,114 @@ export default function OrderDetailPage() {
           )}
 
           {/* Refund Management */}
-          {order.payment && (
-            <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 shadow-xs space-y-3">
-              <h4 className="text-xs font-extrabold text-ink-primary uppercase tracking-wider flex items-center gap-1.5">
-                <RotateCcw className="size-4 text-rose-600" />
-                Issue Refund
-              </h4>
-              <p className="text-xs text-ink-muted">
-                Original Charge: {formatCurrency(order.payment.amount, order.currency)} via Stripe
-              </p>
-              <input
-                type="number"
-                step="0.01"
-                placeholder="Amount (£)"
-                value={refundAmount}
-                onChange={(e) => setRefundAmount(e.target.value)}
-                className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
-              />
-              <input
-                type="text"
-                placeholder="Reason for refund..."
-                value={refundReason}
-                onChange={(e) => setRefundReason(e.target.value)}
-                className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={issueRefund}
-                disabled={refunding}
-                className="w-full py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold hover:bg-rose-100 transition-all disabled:opacity-50"
-              >
-                {refunding ? "Processing Refund..." : "Issue Refund via Stripe"}
-              </button>
-            </div>
-          )}
+          {order.payment && (() => {
+            const charged = parseFloat(order.payment.amount);
+            const alreadyRefunded = (order.refunds || []).reduce(
+              (sum, r) => sum + parseFloat(r.amount), 0
+            );
+            const remaining = Math.max(0, charged - alreadyRefunded);
+            const isFullyRefunded = remaining <= 0;
+
+            return (
+              <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 shadow-xs space-y-4">
+                <h4 className="text-xs font-extrabold text-ink-primary uppercase tracking-wider flex items-center gap-1.5">
+                  <RotateCcw className="size-4 text-rose-600" />
+                  Refund Management
+                </h4>
+
+                {/* Balance breakdown */}
+                <div className="rounded-2xl bg-slate-50 border border-slate-100 p-4 space-y-2 text-xs">
+                  <div className="flex justify-between">
+                    <span className="text-ink-secondary">Original charge</span>
+                    <span className="font-extrabold text-ink-primary">{formatCurrency(order.payment.amount, order.currency)}</span>
+                  </div>
+                  {alreadyRefunded > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-ink-secondary">Total refunded</span>
+                      <span className="font-bold text-rose-600">−{formatCurrency(alreadyRefunded.toFixed(2), order.currency)}</span>
+                    </div>
+                  )}
+                  <div className="pt-2 border-t border-slate-200 flex justify-between">
+                    <span className="font-extrabold text-ink-primary">Remaining refundable</span>
+                    <span className={`font-extrabold ${isFullyRefunded ? "text-ink-muted" : "text-emerald-600"}`}>
+                      {isFullyRefunded ? "Fully refunded" : formatCurrency(remaining.toFixed(2), order.currency)}
+                    </span>
+                  </div>
+                </div>
+
+                {!isFullyRefunded && (
+                  <>
+                    <div className="space-y-2">
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        max={remaining.toFixed(2)}
+                        placeholder={`Amount £ (max £${remaining.toFixed(2)})`}
+                        value={refundAmount}
+                        onChange={(e) => setRefundAmount(e.target.value)}
+                        className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Reason for refund..."
+                        value={refundReason}
+                        onChange={(e) => setRefundReason(e.target.value)}
+                        className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                      />
+                    </div>
+
+                    {/* Quick-fill buttons */}
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setRefundAmount(remaining.toFixed(2))}
+                        className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-bold hover:bg-rose-100 transition-all"
+                      >
+                        Full refund £{remaining.toFixed(2)}
+                      </button>
+                      {order.items?.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setRefundAmount(parseFloat(item.totalPrice).toFixed(2))}
+                          className="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-ink-secondary text-[10px] font-bold hover:bg-slate-200 transition-all"
+                        >
+                          {item.productName} £{parseFloat(item.totalPrice).toFixed(2)}
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={issueRefund}
+                      disabled={refunding}
+                      className="w-full py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 transition-all disabled:opacity-50"
+                    >
+                      {refunding ? "Processing Refund..." : "Issue Refund via Stripe"}
+                    </button>
+                  </>
+                )}
+
+                {/* Refund history log */}
+                {(order.refunds || []).length > 0 && (
+                  <div className="pt-3 border-t border-slate-100 space-y-2">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-ink-muted">Refund History</p>
+                    {(order.refunds || []).map((r) => (
+                      <div key={r.id} className="flex items-start justify-between text-xs py-2 border-b border-slate-50 last:border-0">
+                        <div>
+                          <p className="font-bold text-ink-primary">−{formatCurrency(r.amount, order.currency)}</p>
+                          <p className="text-ink-muted mt-0.5">{r.reason}</p>
+                          <p className="text-[10px] text-ink-muted">{formatDateTime(r.createdAt)}</p>
+                        </div>
+                        <span className="text-[10px] font-mono text-ink-muted truncate max-w-[80px]">{r.stripeRefundId?.slice(-8)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </div>
     </div>

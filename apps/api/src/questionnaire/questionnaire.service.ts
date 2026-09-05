@@ -234,11 +234,19 @@ export class QuestionnaireService {
       let responseMessage = "Answers submitted. Waiting for doctor review.";
 
       if (hasReject) {
+        // Hard rejection: a questionnaire answer matched a disqualifying rule.
+        // The consultation is closed immediately without doctor review.
         newStatus = "rejected";
         responseMessage = "Consultation automatically rejected due to flagged answers.";
       } else if (hasRefer) {
-        newStatus = "info_required";
-        responseMessage = "Additional information requested. Please review your answers.";
+        // Refer to doctor: one or more answers need clinical assessment.
+        // The consultation stays in `reviewing` so a doctor sees it in the queue.
+        // isFlagged=true on the individual responses is what signals the doctor
+        // which answers need attention.
+        // NOTE: `info_required` is ONLY set by a doctor via the review endpoint
+        // when they explicitly request more information from the patient.
+        newStatus = "reviewing";
+        responseMessage = "Answers submitted. A doctor will review your responses.";
       }
 
       await tx

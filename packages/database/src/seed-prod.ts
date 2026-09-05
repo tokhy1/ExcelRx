@@ -22,7 +22,23 @@ import { roles, permissions, rolePermissions, type Role } from "./schema";
 // ─── Types ────────────────────────────────────────────────────────────────
 
 type RoleName = "SuperAdmin" | "Admin" | "Doctor" | "Pharmacist" | "Support" | "User";
-type Resource = "system" | "users" | "orders" | "prescriptions" | "cms" | "audit" | "feature_flags" | "medical" | "settings";
+type Resource =
+  | "system"
+  | "users"
+  | "medical"
+  | "consultations"
+  | "prescriptions"
+  | "treatments"
+  | "products"
+  | "categories"
+  | "inventory"
+  | "orders"
+  | "support"
+  | "waitlist"
+  | "cms"
+  | "audit"
+  | "feature_flags"
+  | "settings";
 
 // ─── Role definitions ────────────────────────────────────────────────────
 
@@ -38,18 +54,24 @@ const roleSeed: { name: RoleName; description: string }[] = [
 // ─── Permission matrix (from RBAC spec in tasks.md) ──────────────────────
 
 /**
- * RBAC Permission Matrix:
- * | Feature               | Super Admin | Admin | Doctor | Pharmacist | Support | User |
- * | Manage System Config  | ✅          | ❌    | ❌     | ❌        | ❌      | ❌   |
- * | Manage Users/Roles    | ✅          | ✅    | ❌     | ❌        | ❌      | ❌   |
- * | View Medical History  | ✅          | ❌    | ✅     | ✅ Limited| ❌      | Self |
- * | Approve Prescriptions | ❌          | ❌    | ✅     | ❌        | ❌      | ❌   |
- * | Mark as Dispensed     | ❌          | ❌    | ❌     | ✅        | ❌      | ❌   |
- * | View Orders           | ✅          | ✅    | ✅     | ✅        | ✅      | Self |
- * | Refund Orders         | ✅          | ✅    | ❌     | ❌        | ✅ Partial| ❌ |
- * | Edit CMS Content      | ✅          | ✅    | ❌     | ❌        | ❌      | ❌   |
- * | View Audit Logs       | ✅          | ✅    | ❌     | ❌        | ❌      | ❌   |
- * | Manage Feature Flags  | ✅          | ❌    | ❌     | ❌        | ❌      | ❌   |
+ * Full RBAC Permission Matrix:
+ * | Resource              | SuperAdmin | Admin | Doctor | Pharmacist | Support | User  |
+ * | System Config         | ✅         | ❌    | ❌     | ❌        | ❌      | ❌    |
+ * | Manage Users/Roles    | ✅         | ✅    | ❌     | ❌        | ❌      | Self  |
+ * | Medical History       | ✅         | ❌    | ✅     | ✅ Ltd    | ❌      | Self  |
+ * | Consultations         | ✅         | ✅    | ✅     | ❌        | ❌      | Self  |
+ * | Prescriptions         | ✅         | ✅    | ✅     | ✅        | ✅      | ❌    |
+ * | Treatments (catalog)  | ✅         | ✅    | ✅     | ❌        | ❌      | ✅    |
+ * | Products (catalog)    | ✅         | ✅    | ✅     | ✅        | ❌      | ✅    |
+ * | Categories (catalog)  | ✅         | ✅    | ✅     | ✅        | ❌      | ✅    |
+ * | Inventory             | ✅         | ✅    | ❌     | ✅        | ❌      | ❌    |
+ * | Orders                | ✅         | ✅    | ✅     | ✅        | ✅      | Self  |
+ * | Support Tickets       | ✅         | ✅    | ❌     | ❌        | ✅      | ❌    |
+ * | Waitlist              | ✅         | ✅    | ❌     | ❌        | ❌      | ❌    |
+ * | CMS / Blog            | ✅         | ✅    | ❌     | ❌        | ❌      | ❌    |
+ * | Audit Logs            | ✅         | ✅    | ❌     | ❌        | ❌      | ❌    |
+ * | Feature Flags         | ✅         | ❌    | ❌     | ❌        | ❌      | ❌    |
+ * | Settings              | ✅         | ✅    | ❌     | ❌        | ❌      | ❌    |
  */
 const permissionMatrix: {
   resource: Resource;
@@ -57,40 +79,67 @@ const permissionMatrix: {
   description: string;
   roles: RoleName[];
 }[] = [
-  // System config
-  { resource: "system", action: "manage_config", description: "Manage system configuration",              roles: ["SuperAdmin"] },
-  { resource: "system", action: "read",         description: "Read system configuration",                 roles: ["SuperAdmin", "Admin"] },
-  // Users & roles management
-  { resource: "users", action: "read",          description: "View all users",                            roles: ["SuperAdmin", "Admin"] },
-  { resource: "users", action: "manage",        description: "Create/update/delete users",                roles: ["SuperAdmin", "Admin"] },
-  { resource: "users", action: "assign_roles",  description: "Assign roles to users",                     roles: ["SuperAdmin", "Admin"] },
-  { resource: "users", action: "read_self",     description: "View own profile",                           roles: ["User", "Doctor", "Pharmacist", "Support"] },
-  { resource: "users", action: "update_self",   description: "Update own profile",                        roles: ["User", "Doctor", "Pharmacist", "Support"] },
-  // Medical history
-  { resource: "medical", action: "read",        description: "View all patients' medical history",         roles: ["SuperAdmin", "Doctor"] },
-  { resource: "medical", action: "read_limited", description: "View limited medical history (active prescriptions only", roles: ["Pharmacist"] },
-  { resource: "medical", action: "read_self",   description: "View own medical history (read-only)",       roles: ["User"] },
-  // Prescriptions
-  { resource: "prescriptions", action: "read",     description: "View prescriptions",                     roles: ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support"] },
-  { resource: "prescriptions", action: "approve",  description: "Approve prescriptions",                   roles: ["Doctor"] },
-  { resource: "prescriptions", action: "dispense", description: "Mark prescription as dispensed",          roles: ["Pharmacist"] },
-  // Orders
-  { resource: "orders", action: "read",          description: "View all orders",                          roles: ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support"] },
-  { resource: "orders", action: "read_self",     description: "View own orders",                          roles: ["User"] },
-  { resource: "orders", action: "manage_status", description: "Update order status",                      roles: ["SuperAdmin", "Admin"] },
-  { resource: "orders", action: "refund",        description: "Issue full refunds",                       roles: ["SuperAdmin", "Admin"] },
-  { resource: "orders", action: "refund_partial", description: "Issue partial refunds",                  roles: ["SuperAdmin", "Admin", "Support"] },
-  // CMS
-  { resource: "cms", action: "read",   description: "View CMS content",                                  roles: ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support", "User"] },
-  { resource: "cms", action: "manage", description: "Create/edit/delete CMS content",                    roles: ["SuperAdmin", "Admin"] },
-  // Audit logs
-  { resource: "audit", action: "read", description: "View audit logs",                                    roles: ["SuperAdmin", "Admin"] },
-  // Feature flags
-  { resource: "feature_flags", action: "read",   description: "View feature flags",                      roles: ["SuperAdmin"] },
-  { resource: "feature_flags", action: "manage", description: "Create/update/delete feature flags",       roles: ["SuperAdmin"] },
-  // Settings
-  { resource: "settings", action: "read",        description: "View system settings",                     roles: ["SuperAdmin", "Admin"] },
-  { resource: "settings", action: "update",      description: "Update system settings",                   roles: ["SuperAdmin"] },
+  // ── System config ────────────────────────────────────────────────────────
+  { resource: "system", action: "manage_config", description: "Manage system configuration",                  roles: ["SuperAdmin"] },
+  { resource: "system", action: "read",          description: "Read system configuration",                    roles: ["SuperAdmin", "Admin"] },
+  // ── Users & roles management ─────────────────────────────────────────────
+  { resource: "users", action: "read",           description: "View all users",                               roles: ["SuperAdmin", "Admin"] },
+  { resource: "users", action: "manage",         description: "Create/update/delete users",                   roles: ["SuperAdmin", "Admin"] },
+  { resource: "users", action: "assign_roles",   description: "Assign roles to users",                        roles: ["SuperAdmin", "Admin"] },
+  { resource: "users", action: "read_self",      description: "View own profile",                              roles: ["User", "Doctor", "Pharmacist", "Support", "Admin", "SuperAdmin"] },
+  { resource: "users", action: "update_self",    description: "Update own profile",                           roles: ["User", "Doctor", "Pharmacist", "Support", "Admin", "SuperAdmin"] },
+  // ── Medical history ──────────────────────────────────────────────────────
+  { resource: "medical", action: "read",         description: "View all patients' medical history",            roles: ["SuperAdmin", "Doctor"] },
+  { resource: "medical", action: "read_limited", description: "View limited medical history (active prescriptions only)", roles: ["Pharmacist"] },
+  { resource: "medical", action: "read_self",    description: "View own medical history (read-only)",          roles: ["User"] },
+  // ── Consultations ────────────────────────────────────────────────────────
+  { resource: "consultations", action: "create",       description: "Create a consultation",                  roles: ["User"] },
+  { resource: "consultations", action: "read_self",    description: "View own consultations",                  roles: ["User"] },
+  { resource: "consultations", action: "read",         description: "View all consultations (clinical/admin queue)", roles: ["SuperAdmin", "Admin", "Doctor"] },
+  { resource: "consultations", action: "review",       description: "Review and decide on a consultation",    roles: ["Doctor"] },
+  { resource: "consultations", action: "approve",      description: "Approve a consultation and issue prescription", roles: ["Doctor"] },
+  { resource: "consultations", action: "reject",       description: "Reject a consultation with clinical reason", roles: ["Doctor"] },
+  { resource: "consultations", action: "request_info", description: "Request more information from patient",  roles: ["Doctor"] },
+  // ── Prescriptions ────────────────────────────────────────────────────────
+  { resource: "prescriptions", action: "read",     description: "View prescriptions",                         roles: ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support"] },
+  { resource: "prescriptions", action: "approve",  description: "Approve prescriptions",                      roles: ["Doctor"] },
+  { resource: "prescriptions", action: "dispense", description: "Mark prescription as dispensed",             roles: ["Pharmacist"] },
+  // ── Treatments catalog ───────────────────────────────────────────────────
+  { resource: "treatments", action: "read",        description: "View treatments catalog",                    roles: ["SuperAdmin", "Admin", "Doctor", "User"] },
+  { resource: "treatments", action: "manage",      description: "Create/update/delete treatments",            roles: ["SuperAdmin", "Admin"] },
+  // ── Products catalog ─────────────────────────────────────────────────────
+  { resource: "products", action: "read",          description: "View products catalog",                      roles: ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "User"] },
+  { resource: "products", action: "manage",        description: "Create/update/delete products",              roles: ["SuperAdmin", "Admin", "Pharmacist"] },
+  // ── Categories ───────────────────────────────────────────────────────────
+  { resource: "categories", action: "read",        description: "View categories",                            roles: ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "User"] },
+  { resource: "categories", action: "manage",      description: "Create/update/delete categories",            roles: ["SuperAdmin", "Admin"] },
+  // ── Inventory ────────────────────────────────────────────────────────────
+  { resource: "inventory", action: "read",         description: "View stock levels and low-stock alerts",     roles: ["SuperAdmin", "Admin", "Pharmacist"] },
+  { resource: "inventory", action: "manage",       description: "Adjust stock levels",                        roles: ["SuperAdmin", "Admin", "Pharmacist"] },
+  // ── Orders ───────────────────────────────────────────────────────────────
+  { resource: "orders", action: "read",            description: "View all orders",                            roles: ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support"] },
+  { resource: "orders", action: "read_self",       description: "View own orders",                            roles: ["User"] },
+  { resource: "orders", action: "manage_status",   description: "Update order status",                        roles: ["SuperAdmin", "Admin"] },
+  { resource: "orders", action: "export",          description: "Export orders to CSV",                       roles: ["SuperAdmin", "Admin"] },
+  { resource: "orders", action: "refund",          description: "Issue full refunds",                         roles: ["SuperAdmin", "Admin"] },
+  { resource: "orders", action: "refund_partial",  description: "Issue partial refunds",                      roles: ["SuperAdmin", "Admin", "Support"] },
+  // ── Support tickets ──────────────────────────────────────────────────────
+  { resource: "support", action: "read",           description: "View support ticket queue",                  roles: ["SuperAdmin", "Admin", "Support"] },
+  { resource: "support", action: "manage",         description: "Reply to and resolve support tickets",       roles: ["SuperAdmin", "Admin", "Support"] },
+  // ── Waitlist ─────────────────────────────────────────────────────────────
+  { resource: "waitlist", action: "read",          description: "View early-access waitlist",                 roles: ["SuperAdmin", "Admin"] },
+  { resource: "waitlist", action: "export",        description: "Export waitlist to CSV",                     roles: ["SuperAdmin", "Admin"] },
+  // ── CMS / Blog ───────────────────────────────────────────────────────────
+  { resource: "cms", action: "read",               description: "View CMS content",                           roles: ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support", "User"] },
+  { resource: "cms", action: "manage",             description: "Create/edit/delete CMS content",             roles: ["SuperAdmin", "Admin"] },
+  // ── Audit logs ───────────────────────────────────────────────────────────
+  { resource: "audit", action: "read",             description: "View audit logs",                            roles: ["SuperAdmin", "Admin"] },
+  // ── Feature flags ────────────────────────────────────────────────────────
+  { resource: "feature_flags", action: "read",     description: "View feature flags",                         roles: ["SuperAdmin"] },
+  { resource: "feature_flags", action: "manage",   description: "Create/update/delete feature flags",         roles: ["SuperAdmin"] },
+  // ── Settings ─────────────────────────────────────────────────────────────
+  { resource: "settings", action: "read",          description: "View system settings",                       roles: ["SuperAdmin", "Admin"] },
+  { resource: "settings", action: "update",        description: "Update system settings",                     roles: ["SuperAdmin"] },
 ];
 
 // ─── Seed functions ──────────────────────────────────────────────────────

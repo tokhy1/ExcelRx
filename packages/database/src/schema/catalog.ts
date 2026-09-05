@@ -35,6 +35,7 @@ export const products = pgTable(
     name: varchar("name", { length: 255 }).notNull(),
     slug: varchar("slug", { length: 255 }).notNull().unique(),
     description: text("description"),
+    classification: varchar("classification", { length: 100 }).default("POM").notNull(),
     isPrescriptionOnly: boolean("is_prescription_only").default(false).notNull(),
     categoryId: uuid("category_id").references(() => categories.id, { onDelete: "set null" }),
     status: varchar("status", { length: 50 }).default("draft").notNull(),

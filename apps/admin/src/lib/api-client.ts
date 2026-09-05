@@ -8,7 +8,15 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
 const ADMIN_BASE = process.env.NEXT_PUBLIC_ADMIN_BASE_PATH || "";
 
 export function getApiUrl(): string {
-  return API_URL;
+  if (typeof window !== "undefined") {
+    // In browser, relative "/api" ensures requests and cookies are always scoped to the active domain (admin.localhost or admin.excelrx.co.uk)
+    const envUrl = process.env.NEXT_PUBLIC_API_URL;
+    if (!envUrl || envUrl.startsWith("http://localhost:8080") || envUrl === "/api" || envUrl === "/api/v1") {
+      return "/api";
+    }
+    return envUrl;
+  }
+  return process.env.NEXT_PUBLIC_API_URL || "/api";
 }
 
 let refreshPromise: Promise<boolean> | null = null;
@@ -21,7 +29,8 @@ async function silentRefresh(): Promise<boolean> {
       return false;
     }
 
-    const refreshRes = await fetch(`${API_URL}/auth/refresh`, {
+    const apiUrl = getApiUrl();
+    const refreshRes = await fetch(`${apiUrl}/auth/refresh`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -36,7 +45,7 @@ async function silentRefresh(): Promise<boolean> {
     }
     const { accessToken } = await refreshRes.json();
 
-    const meRes = await fetch(`${API_URL}/auth/me`, {
+    const meRes = await fetch(`${apiUrl}/auth/me`, {
       headers: { Authorization: `Bearer ${accessToken}` },
       credentials: "include",
     });
@@ -55,7 +64,7 @@ async function silentRefresh(): Promise<boolean> {
 
 export async function fetchCsrfToken(): Promise<string | null> {
   try {
-    const res = await fetch(`${API_URL}/auth/csrf-token`, {
+    const res = await fetch(`${getApiUrl()}/auth/csrf-token`, {
       method: "GET",
       credentials: "include",
     });
@@ -74,7 +83,7 @@ export async function apiFetch<T = unknown>(
   options: RequestInit = {},
 ): Promise<T> {
   const store = authActions.getState();
-  const url = `${API_URL}${path}`;
+  const url = `${getApiUrl()}${path}`;
   const isMutating = ["POST", "PATCH", "PUT", "DELETE"].includes(options.method?.toUpperCase() ?? "GET");
 
   const headers: Record<string, string> = {

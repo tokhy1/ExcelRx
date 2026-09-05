@@ -37,6 +37,7 @@ export const CreateProductSchema = z.object({
   name: z.string().min(1, "Name is required"),
   slug: SlugSchema,
   description: z.string().optional(),
+  classification: z.string().min(1).max(100).default("POM"),
   isPrescriptionOnly: z.boolean().default(false),
   categoryId: z.string().uuid().optional(),
   status: StatusSchema.default("draft"),
@@ -48,15 +49,16 @@ export type CreateProductDto = z.infer<typeof CreateProductSchema>;
 export const UpdateProductSchema = NonEmptyUpdateSchema(
   CreateProductSchema.extend({
     categoryId: NullableUuidSchema.optional(),
-  }).omit({ isPrescriptionOnly: true }).extend({
+  }).omit({ isPrescriptionOnly: true, classification: true }).extend({
     isPrescriptionOnly: z.boolean().optional(),
+    classification: z.string().min(1).max(100).optional(),
   }),
 );
 
 export type UpdateProductDto = z.infer<typeof UpdateProductSchema>;
 
 export const CreateVariantSchema = z.object({
-  sku: z.string().min(1, "SKU is required"),
+  sku: z.string().optional(),
   strength: z.string().optional(),
   packSize: z.string().optional(),
   price: z.number().positive("Price must be greater than zero"),

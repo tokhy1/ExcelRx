@@ -14,6 +14,7 @@ export const ProductSchema = z.object({
   name: z.string().min(1).max(255),
   slug: z.string().min(1).max(255),
   description: z.string().nullable().optional(),
+  classification: z.string().min(1).max(100).default("POM"),
   isPrescriptionOnly: z.boolean().default(false),
   categoryId: z.string().uuid().nullable().optional(),
   status: ProductStatusSchema.default("draft"),
@@ -55,6 +56,7 @@ export const InventorySchema = z.object({
 export const CatalogSearchSchema = z.object({
   q: z.string().optional(),
   category: z.string().optional(),
+  classification: z.string().optional(),
   status: ProductStatusSchema.optional(),
   prescriptionOnly: z.boolean().optional(),
   page: z.coerce.number().int().min(1).default(1),

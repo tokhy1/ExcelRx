@@ -22,6 +22,8 @@ import type { JwtPayload } from "../common/decorators/current-user.decorator";
 import { Request } from "express";
 import { z } from "zod";
 
+import { validateLondonPostcode } from "@excelrx/utils";
+
 const paymentIntentSchema = z.object({
   items: z
     .array(
@@ -44,10 +46,13 @@ const paymentIntentSchema = z.object({
       postcode: z.string().min(1),
       country: z.string().default("GB"),
     })
-      .refine((a) => ["GB", "UK", "United Kingdom"].includes(a.country), {
-        message: "Address country must be United Kingdom",
-      })
-      .optional(),
+    .refine((a) => ["GB", "UK", "United Kingdom"].includes(a.country), {
+      message: "Address country must be United Kingdom",
+    })
+    .refine((a) => validateLondonPostcode(a.postcode).valid && validateLondonPostcode(a.postcode).isLondon, {
+      message: "Delivery is restricted to London and Greater London addresses",
+    })
+    .optional(),
   billingAddress: z
     .object({
       name: z.string().optional(),

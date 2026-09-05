@@ -305,6 +305,11 @@ export class PaymentsService {
           // previous user's saved card. We collect card details only — the app
           // never stores card data, and card-only avoids cross-account leakage.
           payment_method_types: ["card"],
+          payment_method_options: {
+            card: {
+              request_three_d_secure: "automatic",
+            },
+          },
           metadata: {
               orderId: claimed.id,
               orderNumber,
@@ -1102,8 +1107,10 @@ export class PaymentsService {
   }) {
     const [order] = await db.select({ id: orders.id, status: orders.status }).from(orders).where(eq(orders.id, dto.orderId)).limit(1);
     if (!order) throw new BadRequestException("Order not found");
-    if (order.status !== "paid" && order.status !== "processing" && order.status !== "partially_refunded") {
-      throw new BadRequestException(`Cannot refund order in "${order.status}" status. Only "paid", "processing" or "partially_refunded" orders can be refunded.`);
+
+    const NON_REFUNDABLE_STATUSES = ["payment_pending", "payment_failed", "cancelled", "refunded"];
+    if (NON_REFUNDABLE_STATUSES.includes(order.status)) {
+      throw new BadRequestException(`Cannot refund order in "${order.status}" status.`);
     }
 
     const [payment] = await db
@@ -1114,47 +1121,48 @@ export class PaymentsService {
 
     if (!payment) throw new BadRequestException("No payment found for this order");
 
-    // Issue #5: Validate refund amount against remaining balance
+    // Integer minor units (pence) to avoid floating point imprecision
     const existingRefunds = await db
       .select({ amount: refunds.amount })
       .from(refunds)
       .where(eq(refunds.paymentId, payment.id));
 
-    const totalRefunded = existingRefunds.reduce((sum, r) => sum + Number(r.amount), 0);
-    const paymentAmount = Number(payment.amount);
-    const remainingRefundable = paymentAmount - totalRefunded;
+    const totalRefundedPence = existingRefunds.reduce((sum, r) => sum + Math.round(Number(r.amount) * 100), 0);
+    const paymentAmountPence = Math.round(Number(payment.amount) * 100);
+    const remainingRefundablePence = paymentAmountPence - totalRefundedPence;
 
-    if (remainingRefundable <= 0) {
+    if (remainingRefundablePence <= 0) {
       throw new BadRequestException("This order has already been fully refunded");
     }
 
-    const refundAmount = dto.amount ?? remainingRefundable;
-    if (refundAmount > remainingRefundable) {
+    const refundAmountPence = dto.amount ? Math.round(dto.amount * 100) : remainingRefundablePence;
+    if (refundAmountPence > remainingRefundablePence) {
       throw new BadRequestException(
-        `Refund amount £${refundAmount.toFixed(2)} exceeds remaining refundable balance of £${remainingRefundable.toFixed(2)}`
+        `Refund amount £${(refundAmountPence / 100).toFixed(2)} exceeds remaining refundable balance of £${(remainingRefundablePence / 100).toFixed(2)}`
       );
     }
-    if (refundAmount <= 0) {
+    if (refundAmountPence <= 0) {
       throw new BadRequestException("Refund amount must be greater than 0");
     }
 
     const stripeRefund = await this.stripe.refunds.create({
       payment_intent: payment.stripePaymentIntentId,
-      amount: Math.round(refundAmount * 100),
+      amount: refundAmountPence,
       reason: "requested_by_customer",
     });
+
+    const refundAmountFormatted = (stripeRefund.amount / 100).toFixed(2);
 
     await db.insert(refunds).values({
       paymentId: payment.id,
       stripeRefundId: stripeRefund.id,
-      amount: (stripeRefund.amount / 100).toFixed(2),
+      amount: refundAmountFormatted,
       reason: dto.reason || null,
       status: stripeRefund.status ?? "succeeded",
     });
 
-    // Issue #4: Only mark as fully refunded if total refunds equal payment amount
-    const newTotalRefunded = totalRefunded + (stripeRefund.amount / 100);
-    const isFullRefund = newTotalRefunded >= paymentAmount;
+    const newTotalRefundedPence = totalRefundedPence + stripeRefund.amount;
+    const isFullRefund = newTotalRefundedPence >= paymentAmountPence;
     const newStatus = isFullRefund ? "refunded" : "partially_refunded";
 
     await db
@@ -1167,7 +1175,7 @@ export class PaymentsService {
       fromStatus: order.status,
       toStatus: newStatus,
       changedBy: dto.changedBy || null,
-      note: dto.reason || (isFullRefund ? "Full refund processed" : `Partial refund of £${(stripeRefund.amount / 100).toFixed(2)}`),
+      note: dto.reason || (isFullRefund ? "Full refund processed via Stripe" : `Partial refund of £${refundAmountFormatted} processed via Stripe`),
     });
 
     const [refundRecord] = await db
@@ -1189,9 +1197,10 @@ export class PaymentsService {
     return {
       refunded: true,
       refundId: stripeRefund.id,
-      amount: (stripeRefund.amount / 100).toFixed(2),
+      amount: refundAmountFormatted,
       isFullRefund,
-      remainingRefundable: (remainingRefundable - (stripeRefund.amount / 100)).toFixed(2),
+      totalRefunded: (newTotalRefundedPence / 100).toFixed(2),
+      remainingRefundable: ((paymentAmountPence - newTotalRefundedPence) / 100).toFixed(2),
     };
   }
 }

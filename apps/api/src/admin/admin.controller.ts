@@ -124,7 +124,7 @@ export class AdminController {
   }
 
   @Get("orders")
-  @Roles("SuperAdmin", "Admin", "Pharmacist", "Doctor")
+  @Roles("SuperAdmin", "Admin", "Pharmacist", "Doctor", "Support")
   listOrders(
     @Query("search") search?: string,
     @Query("status") status?: string,
@@ -163,7 +163,7 @@ export class AdminController {
   }
 
   @Get("orders/:id")
-  @Roles("SuperAdmin", "Admin", "Pharmacist", "Doctor")
+  @Roles("SuperAdmin", "Admin", "Pharmacist", "Doctor", "Support")
   getOrderDetail(@Param("id") id: string) {
     return this.adminService.getOrderDetail(id);
   }
@@ -191,7 +191,7 @@ export class AdminController {
   }
 
   @Get("products")
-  @Roles("SuperAdmin", "Admin")
+  @Roles("SuperAdmin", "Admin", "Pharmacist", "Doctor")
   listProducts(
     @Query("search") search?: string,
     @Query("status") status?: string,
@@ -207,7 +207,7 @@ export class AdminController {
   }
 
   @Get("products/:id")
-  @Roles("SuperAdmin", "Admin")
+  @Roles("SuperAdmin", "Admin", "Pharmacist", "Doctor")
   getProduct(@Param("id") id: string) {
     return this.adminService.getProductById(id);
   }
@@ -304,7 +304,7 @@ export class AdminController {
   }
 
   @Get("treatments")
-  @Roles("SuperAdmin", "Admin")
+  @Roles("SuperAdmin", "Admin", "Doctor")
   listTreatments() {
     return this.adminService.listTreatments();
   }

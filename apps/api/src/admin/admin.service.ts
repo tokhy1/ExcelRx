@@ -1032,14 +1032,13 @@ export class AdminService {
       .where(eq(invoices.orderId, orderId))
       .limit(1);
 
-    let refund = null;
+    let orderRefunds: any[] = [];
     if (payment) {
-      const [r] = await db
+      orderRefunds = await db
         .select()
         .from(refunds)
         .where(eq(refunds.paymentId, payment.id))
-        .limit(1);
-      refund = r || null;
+        .orderBy(desc(refunds.createdAt));
     }
 
     const [user] = await db
@@ -1053,7 +1052,16 @@ export class AdminService {
       .where(eq(users.id, order.userId))
       .limit(1);
 
-    return { ...order, items, history, payment: payment || null, invoice: invoice || null, refund, user: user || null };
+    return {
+      ...order,
+      items,
+      history,
+      payment: payment || null,
+      invoice: invoice || null,
+      refund: orderRefunds[0] || null,
+      refunds: orderRefunds,
+      user: user || null,
+    };
   }
 
   async listConsultations(params: {
@@ -1378,18 +1386,52 @@ export class AdminService {
   }
 
   async createVariant(productId: string, dto: adminDto.CreateVariantDto, currentUser: JwtPayload) {
-    const [existing] = await db
-      .select({ id: productVariants.id })
-      .from(productVariants)
-      .where(eq(productVariants.sku, dto.sku))
-      .limit(1);
-    if (existing) throw new BadRequestException("SKU already exists");
+    // Auto-generate SKU from product slug + strength + pack size when not provided.
+    // e.g. "sildenafil" + "50mg" + "4 tablets" → "sildenafil-50mg-4-tablets"
+    let sku = dto.sku?.trim();
+    if (!sku) {
+      const [product] = await db
+        .select({ slug: products.slug })
+        .from(products)
+        .where(eq(products.id, productId))
+        .limit(1);
+
+      const slugify = (s: string) =>
+        s
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "");
+
+      const parts = [product?.slug || productId];
+      if (dto.strength) parts.push(slugify(dto.strength));
+      if (dto.packSize) parts.push(slugify(dto.packSize));
+      const baseSku = parts.join("-");
+
+      // Ensure uniqueness by appending a short random suffix when needed.
+      sku = baseSku;
+      const [conflict] = await db
+        .select({ id: productVariants.id })
+        .from(productVariants)
+        .where(eq(productVariants.sku, sku))
+        .limit(1);
+      if (conflict) {
+        sku = `${baseSku}-${Math.random().toString(36).slice(2, 7)}`;
+      }
+    } else {
+      // Explicit SKU provided — still check uniqueness.
+      const [existing] = await db
+        .select({ id: productVariants.id })
+        .from(productVariants)
+        .where(eq(productVariants.sku, sku))
+        .limit(1);
+      if (existing) throw new BadRequestException("SKU already exists");
+    }
 
     const [variant] = await db
       .insert(productVariants)
       .values({
         productId,
-        sku: dto.sku,
+        sku,
         strength: dto.strength || null,
         packSize: dto.packSize || null,
         price: dto.price.toFixed(2),
