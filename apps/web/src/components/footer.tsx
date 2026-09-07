@@ -2,7 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { companyData, footerColumns } from "@excelrx/utils/client";
 import { getPublicMediaUrl } from "@excelrx/storage/client";
-import { FacebookIcon, InstagramIcon, LinkedinIcon, TwitterIcon } from "@excelrx/ui";
+import { FacebookIcon, InstagramIcon } from "@excelrx/ui";
 import { FooterNav } from "./footer-nav";
 
 export function Footer() {
@@ -31,31 +31,13 @@ export function Footer() {
               <FacebookIcon className="size-4" />
             </a>
             <a
-              href="https://instagram.com"
+              href="https://www.instagram.com/excelrxpharmacyuk?stkn=MXd3emEyNWUxaHJkMA%3D%3D"
               target="_blank"
               rel="noreferrer"
               aria-label="Instagram"
               className="p-2 rounded-full bg-surface-brand/10 hover:bg-accent-brand hover:text-ink-primary transition-colors"
             >
               <InstagramIcon className="size-4" />
-            </a>
-            <a
-              href="https://linkedin.com"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="LinkedIn"
-              className="p-2 rounded-full bg-surface-brand/10 hover:bg-accent-brand hover:text-ink-primary transition-colors"
-            >
-              <LinkedinIcon className="size-4" />
-            </a>
-            <a
-              href="https://twitter.com"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Twitter / X"
-              className="p-2 rounded-full bg-surface-brand/10 hover:bg-accent-brand hover:text-ink-primary transition-colors"
-            >
-              <TwitterIcon className="size-4" />
             </a>
           </div>
         </div>
