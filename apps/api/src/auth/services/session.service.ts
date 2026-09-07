@@ -99,6 +99,16 @@ export class SessionService {
         });
 
         const roleNames = await loadRoleNames(tx, user.id);
+
+        const [session] = await tx
+          .select({
+            isImpersonated: sessions.isImpersonated,
+            impersonatedBy: sessions.impersonatedBy,
+          })
+          .from(sessions)
+          .where(eq(sessions.id, matched.sessionId))
+          .limit(1);
+
         const accessToken = this.jwtService.sign(
           {
             sub: user.id,
@@ -106,6 +116,7 @@ export class SessionService {
             roles: roleNames,
             tokenVersion: user.tokenVersion,
             sessId: matched.sessionId,
+            ...(session?.isImpersonated ? { isImpersonated: true, impersonatedBy: session.impersonatedBy ?? undefined } : {}),
           },
           { expiresIn: ACCESS_TOKEN_EXPIRY_SECONDS },
         );

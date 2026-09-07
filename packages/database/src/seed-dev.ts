@@ -18,6 +18,7 @@ import * as crypto from "node:crypto";
 import { db } from "./client";
 import { seedStorage } from "./seed-storage";
 import { seedProducts } from "./seed-products";
+import { ROLE_SEED, PERMISSION_MATRIX, type RoleName } from "./rbac-matrix";
 import {
   roles, permissions, rolePermissions, type Role,
   users, userRoles,
@@ -33,105 +34,14 @@ import {
 } from "./schema";
 
 // ═══════════════════════════════════════════════════════════════
-// Part 1 — Roles + Permissions (identical to seed-prod.ts)
+// Part 1 — Roles + Permissions (from shared rbac-matrix.ts)
 // ═══════════════════════════════════════════════════════════════
-
-type RoleName = "SuperAdmin" | "Admin" | "Doctor" | "Pharmacist" | "Support" | "User";
-type Resource =
-  | "system"
-  | "users"
-  | "orders"
-  | "prescriptions"
-  | "consultations"
-  | "treatments"
-  | "products"
-  | "categories"
-  | "inventory"
-  | "support"
-  | "waitlist"
-  | "cms"
-  | "audit"
-  | "feature_flags"
-  | "medical"
-  | "settings";
-
-const roleSeed: { name: RoleName; description: string }[] = [
-  { name: "SuperAdmin", description: "Full system control including feature flags and system config" },
-  { name: "Admin", description: "Manage users/roles, orders, refunds, CMS, audit logs" },
-  { name: "Doctor", description: "View medical history, review & approve consultations, approve prescriptions, view orders" },
-  { name: "Pharmacist", description: "View limited medical history, mark prescriptions as dispensed, manage inventory & dispensary catalog" },
-  { name: "Support", description: "View orders, issue partial refunds, manage customer support tickets" },
-  { name: "User", description: "Self-service: own orders, own consultations, own medical history (read-only)" },
-];
-
-const permissionMatrix: { resource: Resource; action: string; description: string; roles: RoleName[] }[] = [
-  // System config
-  { resource: "system", action: "manage_config", description: "Manage system configuration", roles: ["SuperAdmin"] },
-  { resource: "system", action: "read", description: "Read system configuration", roles: ["SuperAdmin", "Admin"] },
-  // Users & roles management
-  { resource: "users", action: "read", description: "View all users", roles: ["SuperAdmin", "Admin"] },
-  { resource: "users", action: "manage", description: "Create/update/delete users", roles: ["SuperAdmin", "Admin"] },
-  { resource: "users", action: "assign_roles", description: "Assign roles to users", roles: ["SuperAdmin", "Admin"] },
-  { resource: "users", action: "read_self", description: "View own profile", roles: ["User", "Doctor", "Pharmacist", "Support", "Admin", "SuperAdmin"] },
-  { resource: "users", action: "update_self", description: "Update own profile", roles: ["User", "Doctor", "Pharmacist", "Support", "Admin", "SuperAdmin"] },
-  // Medical history
-  { resource: "medical", action: "read", description: "View all patients' medical history", roles: ["SuperAdmin", "Doctor"] },
-  { resource: "medical", action: "read_limited", description: "View limited medical history (active prescriptions only)", roles: ["Pharmacist"] },
-  { resource: "medical", action: "read_self", description: "View own medical history (read-only)", roles: ["User"] },
-  // Consultations
-  { resource: "consultations", action: "create", description: "Create consultation", roles: ["User"] },
-  { resource: "consultations", action: "read_self", description: "Read own consultations", roles: ["User"] },
-  { resource: "consultations", action: "read", description: "View clinical consultation queue", roles: ["SuperAdmin", "Admin", "Doctor"] },
-  { resource: "consultations", action: "review", description: "Review and assess clinical consultation", roles: ["Doctor"] },
-  { resource: "consultations", action: "approve", description: "Approve consultation & issue prescription", roles: ["Doctor"] },
-  { resource: "consultations", action: "reject", description: "Decline consultation with clinical reason", roles: ["Doctor"] },
-  { resource: "consultations", action: "request_info", description: "Request additional clinical details", roles: ["Doctor"] },
-  // Prescriptions
-  { resource: "prescriptions", action: "read", description: "View prescriptions", roles: ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support"] },
-  { resource: "prescriptions", action: "approve", description: "Approve prescriptions", roles: ["Doctor"] },
-  { resource: "prescriptions", action: "dispense", description: "Mark prescription as dispensed", roles: ["Pharmacist"] },
-  // Treatments
-  { resource: "treatments", action: "read", description: "View treatments catalog", roles: ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support", "User"] },
-  { resource: "treatments", action: "manage", description: "Create/edit/archive treatments", roles: ["SuperAdmin", "Admin"] },
-  // Products
-  { resource: "products", action: "read", description: "View product catalog", roles: ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support", "User"] },
-  { resource: "products", action: "manage", description: "Create/edit/archive products & variants", roles: ["SuperAdmin", "Admin", "Pharmacist"] },
-  // Categories
-  { resource: "categories", action: "read", description: "View categories", roles: ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support", "User"] },
-  { resource: "categories", action: "manage", description: "Create/edit/delete categories", roles: ["SuperAdmin", "Admin"] },
-  // Inventory
-  { resource: "inventory", action: "read", description: "View stock inventory & alerts", roles: ["SuperAdmin", "Admin", "Pharmacist"] },
-  { resource: "inventory", action: "manage", description: "Update stock levels & thresholds", roles: ["SuperAdmin", "Admin", "Pharmacist"] },
-  // Orders
-  { resource: "orders", action: "read", description: "View all orders", roles: ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support"] },
-  { resource: "orders", action: "read_self", description: "View own orders", roles: ["User"] },
-  { resource: "orders", action: "manage_status", description: "Update order status", roles: ["SuperAdmin", "Admin"] },
-  { resource: "orders", action: "refund", description: "Issue full refunds", roles: ["SuperAdmin", "Admin"] },
-  { resource: "orders", action: "refund_partial", description: "Issue partial refunds", roles: ["SuperAdmin", "Admin", "Support"] },
-  // Support
-  { resource: "support", action: "read", description: "View support tickets", roles: ["SuperAdmin", "Admin", "Support"] },
-  { resource: "support", action: "manage", description: "Reply and resolve support tickets", roles: ["SuperAdmin", "Admin", "Support"] },
-  // Waitlist
-  { resource: "waitlist", action: "read", description: "View early access waitlist", roles: ["SuperAdmin", "Admin"] },
-  { resource: "waitlist", action: "export", description: "Export waitlist CSV", roles: ["SuperAdmin", "Admin"] },
-  // CMS & Content
-  { resource: "cms", action: "read", description: "View CMS content", roles: ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support", "User"] },
-  { resource: "cms", action: "manage", description: "Create/edit/delete CMS content", roles: ["SuperAdmin", "Admin"] },
-  // Audit logs
-  { resource: "audit", action: "read", description: "View audit logs", roles: ["SuperAdmin", "Admin"] },
-  // Feature flags
-  { resource: "feature_flags", action: "read", description: "View feature flags", roles: ["SuperAdmin"] },
-  { resource: "feature_flags", action: "manage", description: "Create/update/delete feature flags", roles: ["SuperAdmin"] },
-  // Settings
-  { resource: "settings", action: "read", description: "View system settings", roles: ["SuperAdmin", "Admin"] },
-  { resource: "settings", action: "update", description: "Update system settings", roles: ["SuperAdmin"] },
-];
 
 async function seedRoles(): Promise<Map<RoleName, Role>> {
   console.info("→ Seeding roles...");
   const roleMap = new Map<RoleName, Role>();
   const inserted: Role[] = [];
-  for (const { name, description } of roleSeed) {
+  for (const { name, description } of ROLE_SEED) {
     const [row] = await db
       .insert(roles).values({ name, description, isSystem: true })
       .onConflictDoUpdate({ target: roles.name, set: { description, updatedAt: new Date() } })
@@ -145,7 +55,7 @@ async function seedRoles(): Promise<Map<RoleName, Role>> {
 async function seedPermissions(): Promise<Map<string, { id: string; resource: string; action: string }>> {
   console.info("→ Seeding permissions...");
   const permMap = new Map<string, { id: string; resource: string; action: string }>();
-  for (const { resource, action, description } of permissionMatrix) {
+  for (const { resource, action, description } of PERMISSION_MATRIX) {
     const key = `${resource}:${action}`;
     const [row] = await db
       .insert(permissions).values({ resource, action, description })
@@ -163,7 +73,7 @@ async function seedRolePermissions(
 ): Promise<void> {
   console.info("→ Linking role-permissions...");
   let linked = 0;
-  for (const { resource, action, roles: roleNames } of permissionMatrix) {
+  for (const { resource, action, roles: roleNames } of PERMISSION_MATRIX) {
     const perm = permMap.get(`${resource}:${action}`);
     if (!perm) continue;
     for (const roleName of roleNames) {

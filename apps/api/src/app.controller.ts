@@ -40,7 +40,6 @@ export class AppController {
       .select({
         key: featureFlags.key,
         enabled: featureFlags.enabled,
-        description: featureFlags.description,
       })
       .from(featureFlags)
       .orderBy(asc(featureFlags.key));

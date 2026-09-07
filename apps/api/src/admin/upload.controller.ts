@@ -12,7 +12,7 @@ import {
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { eq, or } from "drizzle-orm";
-import { Roles } from "../common/decorators/permissions.decorator";
+import { Permissions, PermissionsAny } from "../common/decorators/permissions.decorator";
 import { CurrentUser, JwtPayload } from "../common/decorators/current-user.decorator";
 import {
   StorageService,
@@ -24,7 +24,8 @@ import {
   MAX_MEDIA_SIZE,
 } from "@excelrx/storage";
 import { db } from "@excelrx/database";
-import { productImages, blogPosts, doctors, pharmacists } from "@excelrx/database";
+import { productImages, blogPosts, doctors, pharmacists, products, AUDIT_ACTIONS } from "@excelrx/database";
+import { AuditService } from "../audit/audit.module";
 
 interface MulterFile {
   buffer: Buffer;
@@ -35,11 +36,14 @@ interface MulterFile {
 
 @Controller("admin/upload")
 export class UploadController {
-  constructor(private readonly storageService: StorageService) {}
+  constructor(
+    private readonly storageService: StorageService,
+    private readonly auditService: AuditService,
+  ) {}
 
   @Post("media")
   @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_MEDIA_SIZE } }))
-  @Roles("SuperAdmin", "Admin")
+  @PermissionsAny("cms:manage", "products:manage")
   async uploadGenericMedia(
     @UploadedFile() file: MulterFile,
     @Body() body: { folder?: string; altText?: string },
@@ -78,21 +82,34 @@ export class UploadController {
   }
 
   @Delete("media")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("cms:manage")
   async deleteMediaByKey(
+    @CurrentUser() user: JwtPayload,
     @Query("key") queryKey?: string,
     @Body("key") bodyKey?: string,
   ) {
     const key = queryKey || bodyKey;
     if (!key) throw new BadRequestException("Object key is required");
 
+    if (!key.startsWith("public/")) {
+      throw new BadRequestException("Only public media files can be deleted via this endpoint");
+    }
+
     await this.storageService.deleteFile(key);
+
+    await this.auditService.log({
+      actorId: user.sub,
+      action: AUDIT_ACTIONS.ADMIN_MEDIA_DELETED,
+      entityType: "media",
+      newData: { key },
+    });
+
     return { success: true, key };
   }
 
   @Post("product/:productId/image")
   @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_IMAGE_SIZE } }))
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("products:manage")
   async uploadProductImage(
     @UploadedFile() file: MulterFile,
     @Param("productId") productId: string,
@@ -101,6 +118,14 @@ export class UploadController {
   ) {
     if (!file) throw new BadRequestException("No file provided");
     if (!productId) throw new BadRequestException("Product ID is required");
+
+    const [product] = await db
+      .select({ id: products.id })
+      .from(products)
+      .where(eq(products.id, productId))
+      .limit(1);
+
+    if (!product) throw new NotFoundException("Product not found");
 
     const validation = validateFile({
       buffer: file.buffer,
@@ -143,7 +168,7 @@ export class UploadController {
 
   @Post("blog/:postId/image")
   @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_IMAGE_SIZE } }))
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("cms:manage")
   async uploadBlogImage(
     @UploadedFile() file: MulterFile,
     @Param("postId") postId: string,
@@ -208,7 +233,7 @@ export class UploadController {
 
   @Post("team/:memberId/photo")
   @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_IMAGE_SIZE } }))
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("users:manage")
   async uploadTeamPhoto(
     @UploadedFile() file: MulterFile,
     @Param("memberId") memberId: string,
@@ -275,7 +300,7 @@ export class UploadController {
   }
 
   @Delete("product/image/:id")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("products:manage")
   async deleteProductImage(@Param("id") id: string) {
     const [image] = await db
       .select()

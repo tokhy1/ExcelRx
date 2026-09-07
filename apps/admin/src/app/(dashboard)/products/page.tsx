@@ -51,10 +51,16 @@ export default function ProductsPage() {
     name: "",
     slug: "",
     description: "",
-    isPrescriptionOnly: false,
-    status: "draft",
-    imageUrl: "",
+    classification: "POM",
+    status: "active",
+    // First variant fields
+    createFirstVariant: true,
+    strength: "",
+    packSize: "",
+    price: "",
+    initialStock: "100",
   });
+  const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<{ text: string; type: "success" | "error" }>({
     text: "",
     type: "success",
@@ -106,37 +112,93 @@ export default function ProductsPage() {
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "");
-    setForm({ ...form, name, slug });
+    setForm((prev) => ({ ...prev, name, slug }));
   }
 
   async function createProduct() {
     if (!form.name.trim()) {
-      setMessage({ text: "Name is required", type: "error" });
+      setMessage({ text: "Product Name is required", type: "error" });
       return;
     }
     if (!form.slug.trim()) {
-      setMessage({ text: "Slug is required", type: "error" });
+      setMessage({ text: "Product Slug is required", type: "error" });
       return;
     }
-    try {
-      const payload: any = { ...form };
-      if (form.imageUrl) {
-        payload.metadata = { imageUrl: form.imageUrl };
+
+    if (form.createFirstVariant && form.price) {
+      const priceNum = parseFloat(form.price);
+      if (isNaN(priceNum) || priceNum <= 0) {
+        setMessage({ text: "Variant price must be a valid positive number", type: "error" });
+        return;
       }
-      await apiFetch("/admin/products", { method: "POST", body: JSON.stringify(payload) });
+    }
+
+    setSubmitting(true);
+    try {
+      const isPrescriptionOnly = form.classification === "POM";
+      const productPayload = {
+        name: form.name.trim(),
+        slug: form.slug.trim(),
+        description: form.description.trim() || undefined,
+        classification: form.classification,
+        isPrescriptionOnly,
+        status: form.status,
+      };
+
+      const createdProduct = await apiFetch<{ id: string; name: string }>("/admin/products", {
+        method: "POST",
+        body: JSON.stringify(productPayload),
+      });
+
+      // Create first variant if requested and price is provided
+      if (form.createFirstVariant && form.price && createdProduct?.id) {
+        const variantPayload = {
+          strength: form.strength.trim() || undefined,
+          packSize: form.packSize.trim() || undefined,
+          price: parseFloat(form.price),
+          status: "active",
+        };
+
+        const createdVariant = await apiFetch<{ id: string }>(
+          `/admin/products/${createdProduct.id}/variants`,
+          {
+            method: "POST",
+            body: JSON.stringify(variantPayload),
+          }
+        );
+
+        // Adjust initial stock if specified and > 0
+        const stockNum = parseInt(form.initialStock);
+        if (!isNaN(stockNum) && stockNum > 0 && createdVariant?.id) {
+          await apiFetch(`/admin/inventory/${createdVariant.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              quantity: stockNum,
+              reason: "Initial stock on product creation",
+            }),
+          });
+        }
+      }
+
       setShowCreate(false);
       setForm({
         name: "",
         slug: "",
         description: "",
-        isPrescriptionOnly: false,
-        status: "draft",
-        imageUrl: "",
+        classification: "POM",
+        status: "active",
+        createFirstVariant: true,
+        strength: "",
+        packSize: "",
+        price: "",
+        initialStock: "100",
       });
       setMessage({ text: "Product created successfully", type: "success" });
       loadData();
     } catch (err: unknown) {
       setMessage({ text: (err as Error).message || "Failed to create product", type: "error" });
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -356,10 +418,13 @@ export default function ProductsPage() {
 
       {/* Create Product Modal */}
       {showCreate && (
-        <div className="fixed inset-0 bg-ink-primary/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
-          <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 max-w-lg w-full shadow-2xl space-y-4">
+        <div className="fixed inset-0 bg-ink-primary/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in overflow-y-auto">
+          <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 max-w-lg w-full shadow-2xl space-y-5 my-8">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-lg font-extrabold text-ink-primary">Add New Product</h3>
+              <div>
+                <h3 className="text-lg font-extrabold text-ink-primary">Add New Product</h3>
+                <p className="text-xs text-ink-muted mt-0.5">Register medicine and configure initial variant</p>
+              </div>
               <button
                 type="button"
                 onClick={() => setShowCreate(false)}
@@ -369,55 +434,152 @@ export default function ProductsPage() {
               </button>
             </div>
 
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
-                  Product Name *
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Finasteride 1mg Tablets"
-                  value={form.name}
-                  onChange={(e) => handleNameChange(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
-                />
+            <div className="space-y-4 text-xs">
+              {/* Product Basic Info */}
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                    Product Name *
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Finasteride Tablets"
+                    value={form.name}
+                    onChange={(e) => handleNameChange(e.target.value)}
+                    className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                    URL Slug *
+                  </label>
+                  <input
+                    type="text"
+                    value={form.slug}
+                    onChange={(e) => setForm((prev) => ({ ...prev, slug: e.target.value }))}
+                    className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                      Classification *
+                    </label>
+                    <select
+                      value={form.classification}
+                      onChange={(e) => setForm((prev) => ({ ...prev, classification: e.target.value }))}
+                      className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                    >
+                      <option value="POM">POM — Prescription Only</option>
+                      <option value="P">P — Pharmacy Medicine (OTC)</option>
+                      <option value="GSL">GSL — General Sale List</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                      Status
+                    </label>
+                    <select
+                      value={form.status}
+                      onChange={(e) => setForm((prev) => ({ ...prev, status: e.target.value }))}
+                      className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                    >
+                      <option value="active">Active</option>
+                      <option value="draft">Draft</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                    Description
+                  </label>
+                  <textarea
+                    rows={2}
+                    placeholder="Short clinical and marketing summary..."
+                    value={form.description}
+                    onChange={(e) => setForm((prev) => ({ ...prev, description: e.target.value }))}
+                    className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
-                  URL Slug *
-                </label>
-                <input
-                  type="text"
-                  value={form.slug}
-                  onChange={(e) => setForm({ ...form, slug: e.target.value })}
-                  className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
-                />
-              </div>
+              {/* Initial Variant Section */}
+              <div className="pt-3 border-t border-slate-100 space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="flex items-center gap-2 font-bold text-ink-primary cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={form.createFirstVariant}
+                      onChange={(e) => setForm((prev) => ({ ...prev, createFirstVariant: e.target.checked }))}
+                      className="rounded border-slate-300 text-accent-brand focus:ring-accent-brand"
+                    />
+                    <span>Add First Variant & Inventory</span>
+                  </label>
+                  <span className="text-[11px] text-ink-muted font-medium">Auto-creates dispensary SKU</span>
+                </div>
 
-              <div>
-                <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
-                  Description
-                </label>
-                <textarea
-                  rows={3}
-                  value={form.description}
-                  onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
-                />
-              </div>
+                {form.createFirstVariant && (
+                  <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/80 space-y-3">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-bold text-ink-muted uppercase mb-1">
+                          Strength / Dose
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. 1mg or 50mg"
+                          value={form.strength}
+                          onChange={(e) => setForm((prev) => ({ ...prev, strength: e.target.value }))}
+                          className="w-full p-2 rounded-xl bg-surface-light border border-slate-200 text-xs font-medium text-ink-primary focus:border-accent-brand focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-ink-muted uppercase mb-1">
+                          Pack Size
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. 28 tablets"
+                          value={form.packSize}
+                          onChange={(e) => setForm((prev) => ({ ...prev, packSize: e.target.value }))}
+                          className="w-full p-2 rounded-xl bg-surface-light border border-slate-200 text-xs font-medium text-ink-primary focus:border-accent-brand focus:outline-none"
+                        />
+                      </div>
+                    </div>
 
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="pom"
-                  checked={form.isPrescriptionOnly}
-                  onChange={(e) => setForm({ ...form, isPrescriptionOnly: e.target.checked })}
-                  className="rounded border-slate-300 text-accent-brand focus:ring-accent-brand"
-                />
-                <label htmlFor="pom" className="text-xs font-semibold text-ink-primary cursor-pointer">
-                  Prescription Only Medicine (POM - requires doctor consultation)
-                </label>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-bold text-ink-muted uppercase mb-1">
+                          Price (£) *
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          placeholder="19.99"
+                          value={form.price}
+                          onChange={(e) => setForm((prev) => ({ ...prev, price: e.target.value }))}
+                          className="w-full p-2 rounded-xl bg-surface-light border border-slate-200 text-xs font-bold text-ink-primary focus:border-accent-brand focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-ink-muted uppercase mb-1">
+                          Initial Stock (units)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          placeholder="100"
+                          value={form.initialStock}
+                          onChange={(e) => setForm((prev) => ({ ...prev, initialStock: e.target.value }))}
+                          className="w-full p-2 rounded-xl bg-surface-light border border-slate-200 text-xs font-bold text-ink-primary focus:border-accent-brand focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -425,16 +587,25 @@ export default function ProductsPage() {
               <button
                 type="button"
                 onClick={() => setShowCreate(false)}
-                className="px-4 py-2 rounded-xl bg-slate-100 text-ink-secondary text-xs font-bold hover:bg-slate-200 transition-all"
+                disabled={submitting}
+                className="px-4 py-2 rounded-xl bg-slate-100 text-ink-secondary text-xs font-bold hover:bg-slate-200 transition-all disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={createProduct}
-                className="px-4 py-2 rounded-xl bg-primary-brand text-surface-brand text-xs font-bold hover:bg-accent-brand hover:text-ink-primary transition-all"
+                disabled={submitting}
+                className="px-4 py-2 rounded-xl bg-primary-brand text-surface-brand text-xs font-bold hover:bg-accent-brand hover:text-ink-primary transition-all disabled:opacity-50 flex items-center gap-2"
               >
-                Create Product
+                {submitting ? (
+                  <>
+                    <div className="size-3.5 rounded-full border-2 border-surface-brand border-t-transparent animate-spin" />
+                    <span>Creating...</span>
+                  </>
+                ) : (
+                  <span>Create Product</span>
+                )}
               </button>
             </div>
           </div>

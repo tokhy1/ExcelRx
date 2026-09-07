@@ -1,8 +1,24 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, ChangeEvent } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { apiFetch } from "@/lib/api-client";
+import {
+  Bold,
+  Italic,
+  Heading2,
+  List,
+  ListOrdered,
+  Link as LinkIcon,
+  Image as ImageIcon,
+  Code,
+  Quote,
+  Minus,
+  Upload,
+  Loader2,
+  AlertCircle,
+} from "lucide-react";
 
 interface MarkdownEditorProps {
   value: string;
@@ -10,11 +26,24 @@ interface MarkdownEditorProps {
   placeholder?: string;
   label?: string;
   rows?: number;
+  uploadEndpoint?: string;
+  uploadFolder?: string;
 }
 
-export function MarkdownEditor({ value, onChange, placeholder, label, rows = 12 }: MarkdownEditorProps) {
+export function MarkdownEditor({
+  value,
+  onChange,
+  placeholder,
+  label,
+  rows = 12,
+  uploadEndpoint = "/admin/upload/media",
+  uploadFolder = "blogs",
+}: MarkdownEditorProps) {
   const [preview, setPreview] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const insertFormatting = (before: string, after: string, defaultText: string) => {
     const textarea = textareaRef.current;
@@ -32,55 +61,131 @@ export function MarkdownEditor({ value, onChange, placeholder, label, rows = 12 
     }, 0);
   };
 
+  const handleImageUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    const file = files[0]!;
+    setUploadError(null);
+    setUploading(true);
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("folder", uploadFolder);
+
+      const res = await apiFetch<{ url: string; key?: string }>(uploadEndpoint, {
+        method: "POST",
+        body: formData,
+      });
+
+      if (res?.url) {
+        const alt = file.name.replace(/\.[^/.]+$/, "").replace(/[-_]/g, " ");
+        insertFormatting(`\n![${alt}](`, `${res.url})\n`, "");
+      }
+    } catch (err: unknown) {
+      setUploadError((err as Error).message || "Failed to upload image.");
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    }
+  };
+
   const toolbarButtons = [
-    { label: "B", title: "Bold", action: () => insertFormatting("**", "**", "bold text") },
-    { label: "I", title: "Italic", action: () => insertFormatting("*", "*", "italic text") },
-    { label: "H", title: "Heading", action: () => insertFormatting("\n## ", "\n", "Heading") },
-    { label: "•", title: "Bullet List", action: () => insertFormatting("\n- ", "\n", "list item") },
-    { label: "1.", title: "Numbered List", action: () => insertFormatting("\n1. ", "\n", "list item") },
-    { label: "🔗", title: "Link", action: () => insertFormatting("[", "](https://example.com)", "link text") },
-    { label: "🖼", title: "Image", action: () => insertFormatting("![", "](https://example.com/image.jpg)", "alt text") },
-    { label: "`", title: "Code", action: () => insertFormatting("`", "`", "code") },
-    { label: "```", title: "Code Block", action: () => insertFormatting("\n```\n", "\n```\n", "code block") },
-    { label: ">", title: "Quote", action: () => insertFormatting("\n> ", "\n", "quote") },
-    { label: "---", title: "Horizontal Rule", action: () => insertFormatting("\n---\n", "", "") },
+    { label: <Bold className="size-3.5" />, title: "Bold", action: () => insertFormatting("**", "**", "bold text") },
+    { label: <Italic className="size-3.5" />, title: "Italic", action: () => insertFormatting("*", "*", "italic text") },
+    { label: <Heading2 className="size-3.5" />, title: "Heading", action: () => insertFormatting("\n## ", "\n", "Heading") },
+    { label: <List className="size-3.5" />, title: "Bullet List", action: () => insertFormatting("\n- ", "\n", "list item") },
+    { label: <ListOrdered className="size-3.5" />, title: "Numbered List", action: () => insertFormatting("\n1. ", "\n", "list item") },
+    { label: <LinkIcon className="size-3.5" />, title: "Link", action: () => insertFormatting("[", "](https://example.com)", "link text") },
+    { label: <ImageIcon className="size-3.5" />, title: "Image URL", action: () => insertFormatting("![", "](https://example.com/image.jpg)", "alt text") },
+    { label: <Code className="size-3.5" />, title: "Code", action: () => insertFormatting("`", "`", "code") },
+    { label: <Quote className="size-3.5" />, title: "Quote", action: () => insertFormatting("\n> ", "\n", "quote") },
+    { label: <Minus className="size-3.5" />, title: "Divider", action: () => insertFormatting("\n---\n", "", "") },
   ];
 
   return (
-    <div className="border border-gray-200 rounded-lg overflow-hidden">
+    <div className="border border-slate-200 rounded-2xl overflow-hidden bg-surface-light shadow-xs">
       {label && (
-        <div className="px-4 py-2 bg-gray-50 border-b border-gray-200">
-          <label className="text-xs text-ink-muted uppercase font-semibold">{label}</label>
+        <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200">
+          <label className="text-xs text-ink-muted uppercase font-bold tracking-wider">{label}</label>
         </div>
       )}
 
-      <div className="flex items-center gap-1 px-3 py-2 bg-gray-50 border-b border-gray-200 flex-wrap">
-        {toolbarButtons.map((btn) => (
+      {/* Hidden file input for uploading */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
+        onChange={handleImageUpload}
+        className="hidden"
+      />
+
+      <div className="flex items-center gap-1 p-2 bg-slate-50 border-b border-slate-200 flex-wrap">
+        {toolbarButtons.map((btn, idx) => (
           <button
-            key={btn.label}
+            key={idx}
             type="button"
             onClick={btn.action}
             title={btn.title}
             aria-label={btn.title}
-            className="px-2 py-1 text-xs border border-gray-300 rounded hover:bg-gray-100 transition-colors min-w-[28px]"
+            className="p-1.5 text-xs text-ink-muted hover:text-ink-primary hover:bg-slate-200/60 rounded-lg transition-colors"
           >
             {btn.label}
           </button>
         ))}
+
+        <div className="h-4 w-px bg-slate-200 mx-1" />
+
+        {/* Media Upload Button */}
+        <button
+          type="button"
+          onClick={() => !uploading && fileInputRef.current?.click()}
+          disabled={uploading}
+          title="Upload image into article"
+          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-accent-brand hover:bg-accent-brand/10 rounded-lg transition-colors disabled:opacity-50"
+        >
+          {uploading ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : (
+            <Upload className="size-3.5" />
+          )}
+          <span>{uploading ? "Uploading..." : "Upload Image"}</span>
+        </button>
+
         <div className="flex-1" />
+
         <button
           type="button"
           onClick={() => setPreview(!preview)}
-          className={`px-3 py-1 text-xs rounded transition-colors ${
-            preview ? "bg-primary-brand text-surface-brand font-semibold" : "border border-gray-300 hover:bg-gray-100"
+          className={`px-3 py-1 text-xs font-bold rounded-xl transition-all ${
+            preview
+              ? "bg-primary-brand text-surface-brand shadow-xs"
+              : "border border-slate-200 bg-surface-light text-ink-primary hover:bg-slate-100"
           }`}
         >
-          {preview ? "Edit" : "Preview"}
+          {preview ? "Edit Mode" : "Preview Markdown"}
         </button>
       </div>
 
+      {uploadError && (
+        <div className="px-4 py-2 bg-rose-50 border-b border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+          <AlertCircle className="size-3.5 shrink-0" />
+          <span>{uploadError}</span>
+          <button
+            type="button"
+            onClick={() => setUploadError(null)}
+            className="ml-auto text-rose-500 hover:text-rose-800 text-xs font-bold"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {preview ? (
-        <div className="p-4 min-h-[200px] prose prose-sm max-w-none bg-white">
+        <div className="p-5 min-h-[220px] prose prose-sm max-w-none bg-surface-light text-ink-primary">
           {value ? (
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{value}</ReactMarkdown>
           ) : (
@@ -92,15 +197,17 @@ export function MarkdownEditor({ value, onChange, placeholder, label, rows = 12 
           ref={textareaRef}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder || "Write your content in Markdown format..."}
+          placeholder={placeholder || "Write your clinical content in Markdown format..."}
           rows={rows}
-          className="w-full px-4 py-3 text-sm font-mono border-0 focus:outline-none focus:ring-2 focus:ring-accent-brand/20 resize-y bg-white"
+          className="w-full px-4 py-3 text-xs sm:text-sm font-mono border-0 focus:outline-none focus:ring-2 focus:ring-accent-brand/20 resize-y bg-surface-light text-ink-primary"
         />
       )}
 
-      <div className="px-4 py-2 bg-gray-50 border-t border-gray-200 text-xs text-ink-muted">
-        Supports Markdown: **bold**, *italic*, ## headings, - lists, [links](url), ![images](url), `code`, &gt; quotes
+      <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 text-[11px] text-ink-muted flex items-center justify-between">
+        <span>Supports Markdown: **bold**, *italic*, ## headings, - lists, `code`, &gt; quotes</span>
+        <span className="font-mono">{value ? `${value.length} chars` : "0 chars"}</span>
       </div>
     </div>
   );
 }
+

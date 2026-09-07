@@ -22,7 +22,62 @@ export const metadata: Metadata = {
     "Learn about Excel Rx, our Superintendent Pharmacist Majd Aljeroudi, Prescriber Dr Zubair Gani Wani, and our registered Cardiff pharmacy premises.",
 };
 
-export default function AboutPage() {
+interface TeamMember {
+  id: string;
+  name: string;
+  role: string;
+  registrationBody: string;
+  registrationNumber: string;
+  bio?: string | null;
+  specialties?: string[] | null;
+  portraitImageUrl?: string | null;
+  verificationStatus: string;
+}
+
+interface TeamData {
+  doctors: TeamMember[];
+  pharmacists: TeamMember[];
+}
+
+async function getTeamData(): Promise<TeamData | null> {
+  try {
+    const apiUrl =
+      process.env.INTERNAL_API_URL ||
+      process.env.NEXT_PUBLIC_API_URL ||
+      "http://localhost:8080/api/v1";
+    const res = await fetch(`${apiUrl}/catalog/team`, { next: { revalidate: 60 } });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+export default async function AboutPage() {
+  const teamData = await getTeamData();
+
+  const pharmacist = teamData?.pharmacists?.[0] || {
+    id: "default-supt",
+    name: companyData.superintendent.name,
+    role: "Superintendent Pharmacist",
+    registrationBody: companyData.superintendent.registrationBody,
+    registrationNumber: companyData.superintendent.registrationNumber,
+    bio: companyData.superintendent.bio,
+    portraitImageUrl: companyData.superintendent.image,
+    verificationStatus: "verified",
+  };
+
+  const prescriber = teamData?.doctors?.[0] || {
+    id: "default-doc",
+    name: companyData.prescriber.name,
+    role: "Clinical Prescriber",
+    registrationBody: companyData.prescriber.registrationBody,
+    registrationNumber: companyData.prescriber.registrationNumber,
+    bio: companyData.prescriber.bio,
+    portraitImageUrl: companyData.prescriber.image,
+    verificationStatus: "verified",
+  };
+
   return (
     <>
       {/* ── Page Header ────────────────────────────────────────── */}
@@ -69,12 +124,12 @@ export default function AboutPage() {
           {/* Card 1: Superintendent Pharmacist */}
           <div className="overflow-hidden rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 md:p-10 shadow-xs hover:shadow-md transition-shadow">
             <div className="flex flex-col md:flex-row gap-8 items-start">
-              {/* Doctor Portrait Photo */}
+              {/* Pharmacist Portrait Photo */}
               <div className="w-full md:w-80 shrink-0">
                 <div className="relative aspect-[4/5] sm:aspect-[3/4] md:h-80 w-full overflow-hidden rounded-2xl border border-slate-200/90 bg-surface-brand shadow-xs">
                   <ImageWithFallback
-                    src={optimizeImageUrl(companyData.superintendent.image)}
-                    alt={companyData.superintendent.name}
+                    src={optimizeImageUrl(pharmacist.portraitImageUrl || companyData.superintendent.image)}
+                    alt={pharmacist.name}
                     fill
                     sizes="(max-width: 768px) 100vw, 320px"
                     className="object-cover object-center"
@@ -91,7 +146,7 @@ export default function AboutPage() {
                       GPhC Registered
                     </span>
                     <span className="font-mono font-bold text-slate-200">
-                      #{companyData.superintendent.registrationNumber}
+                      #{pharmacist.registrationNumber}
                     </span>
                   </div>
                 </div>
@@ -110,7 +165,7 @@ export default function AboutPage() {
                 </div>
 
                 <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-ink-primary sm:text-3xl">
-                  {companyData.superintendent.name}
+                  {pharmacist.name}
                 </h2>
 
                 <p className="mt-1 text-sm font-bold text-ink-secondary">
@@ -118,21 +173,21 @@ export default function AboutPage() {
                 </p>
 
                 <p className="mt-0.5 text-xs font-semibold text-ink-muted">
-                  {companyData.superintendent.role}
+                  {pharmacist.role || companyData.superintendent.role}
                 </p>
 
                 <div className="mt-4 rounded-2xl bg-surface-brand border border-slate-200/80 p-4">
                   <div className="flex items-center gap-2 text-xs font-bold text-ink-primary">
                     <Award className="size-4 text-accent-brand shrink-0" />
                     <span>
-                      {companyData.superintendent.registrationBody} &bull; Pin:{" "}
+                      {pharmacist.registrationBody} &bull; Pin:{" "}
                       <span className="font-mono text-accent-brand font-extrabold">
-                        {companyData.superintendent.registrationNumber}
+                        {pharmacist.registrationNumber}
                       </span>
                     </span>
                   </div>
                   <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
-                    {companyData.superintendent.bio}
+                    {pharmacist.bio || companyData.superintendent.bio}
                   </p>
                 </div>
 
@@ -161,8 +216,8 @@ export default function AboutPage() {
               <div className="w-full md:w-80 shrink-0">
                 <div className="relative aspect-[4/5] sm:aspect-[3/4] md:h-80 w-full overflow-hidden rounded-2xl border border-slate-200/90 bg-surface-brand shadow-xs">
                   <ImageWithFallback
-                    src={optimizeImageUrl(companyData.prescriber.image)}
-                    alt={companyData.prescriber.name}
+                    src={optimizeImageUrl(prescriber.portraitImageUrl || companyData.prescriber.image)}
+                    alt={prescriber.name}
                     fill
                     sizes="(max-width: 768px) 100vw, 320px"
                     className="object-cover object-center"
@@ -179,7 +234,7 @@ export default function AboutPage() {
                       GMC Registered Doctor
                     </span>
                     <span className="font-mono font-bold text-slate-200">
-                      #{companyData.prescriber.registrationNumber}
+                      #{prescriber.registrationNumber}
                     </span>
                   </div>
                 </div>
@@ -198,7 +253,7 @@ export default function AboutPage() {
                 </div>
 
                 <h2 className="mt-3 text-2xl font-extrabold tracking-tight text-ink-primary sm:text-3xl">
-                  {companyData.prescriber.name}
+                  {prescriber.name}
                 </h2>
 
                 <p className="mt-1 text-sm font-bold text-ink-secondary">
@@ -206,21 +261,21 @@ export default function AboutPage() {
                 </p>
 
                 <p className="mt-0.5 text-xs font-semibold text-ink-muted">
-                  {companyData.prescriber.role}
+                  {prescriber.role || companyData.prescriber.role}
                 </p>
 
                 <div className="mt-4 rounded-2xl bg-surface-brand border border-slate-200/80 p-4">
                   <div className="flex items-center gap-2 text-xs font-bold text-ink-primary">
                     <Award className="size-4 text-emerald-600 shrink-0" />
                     <span>
-                      {companyData.prescriber.registrationBody} &bull; GMC Ref:{" "}
+                      {prescriber.registrationBody} &bull; GMC Ref:{" "}
                       <span className="font-mono text-emerald-700 font-extrabold">
-                        {companyData.prescriber.registrationNumber}
+                        {prescriber.registrationNumber}
                       </span>
                     </span>
                   </div>
                   <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
-                    {companyData.prescriber.bio}
+                    {prescriber.bio || companyData.prescriber.bio}
                   </p>
                 </div>
 

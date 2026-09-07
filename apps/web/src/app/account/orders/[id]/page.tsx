@@ -17,17 +17,22 @@ interface OrderItem {
 }
 
 interface Address {
-  id: string;
-  firstName: string;
-  lastName: string;
-  addressLine1: string;
-  addressLine2: string | null;
-  city: string;
-  county: string;
-  postcode: string;
-  country: string;
-  isDefault: boolean;
+  /** Checkout snapshot shape (written by PATCH /orders/:id/shipping-address) */
+  name?: string;
+  line1?: string;
+  line2?: string | null;
+  city?: string;
+  county?: string | null;
+  postcode?: string;
+  country?: string;
+  /** Legacy / admin shape (userAddresses table) — kept for backward compat */
+  firstName?: string;
+  lastName?: string;
+  addressLine1?: string;
+  addressLine2?: string | null;
+  isDefault?: boolean;
 }
+
 
 interface Payment {
   id: string;
@@ -35,6 +40,13 @@ interface Payment {
   amount: string;
   stripePaymentIntentId: string | null;
   createdAt: string;
+}
+
+interface Prescription {
+  id: string;
+  status: string;
+  issuedAt: string;
+  pdfUrl?: string | null;
 }
 
 interface Order {
@@ -46,6 +58,9 @@ interface Order {
   items: OrderItem[];
   shippingAddress: Address | string;
   payment: Payment | null;
+  consultationId?: string | null;
+  consultation?: { id: string; status: string; treatmentId?: string } | null;
+  prescription?: Prescription | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -64,7 +79,9 @@ function OrderDetailContent({ orderId }: { orderId: string }) {
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [invoiceUrl, setInvoiceUrl] = useState<string | null>(null);
+  const [downloadingInvoice, setDownloadingInvoice] = useState(false);
+  const [downloadingPrescription, setDownloadingPrescription] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     loadOrder();
@@ -84,15 +101,37 @@ function OrderDetailContent({ orderId }: { orderId: string }) {
   };
 
   const downloadInvoice = async () => {
+    setActionError(null);
+    setDownloadingInvoice(true);
     try {
-      const invoice = await apiFetch(`/orders/${orderId}/invoice`);
+      const invoice = await apiFetch<{ pdfUrl: string }>(`/orders/${orderId}/invoice`);
       if (invoice?.pdfUrl) {
         window.open(invoice.pdfUrl, "_blank");
       } else {
-        throw new Error("Invoice not available");
+        throw new Error("Invoice document not available for download.");
       }
     } catch (err: unknown) {
-      alert(`Failed to download invoice: ${(err as Error).message}`);
+      setActionError(`Failed to download invoice: ${(err as Error).message}`);
+    } finally {
+      setDownloadingInvoice(false);
+    }
+  };
+
+  const downloadPrescription = async () => {
+    if (!order?.prescription?.id) return;
+    setActionError(null);
+    setDownloadingPrescription(true);
+    try {
+      const res = await apiFetch<{ pdfUrl: string }>(`/prescriptions/${order.prescription.id}/pdf`);
+      if (res?.pdfUrl) {
+        window.open(res.pdfUrl, "_blank");
+      } else {
+        throw new Error("Prescription document not available for download.");
+      }
+    } catch (err: unknown) {
+      setActionError(`Failed to download prescription: ${(err as Error).message}`);
+    } finally {
+      setDownloadingPrescription(false);
     }
   };
 
@@ -181,14 +220,20 @@ function OrderDetailContent({ orderId }: { orderId: string }) {
           <h2 className="font-semibold text-text-primary mb-3">Shipping Address</h2>
           {shippingAddr ? (
             <address className="not-italic text-text-secondary space-y-1">
-              <p className="font-medium text-text-primary">{shippingAddr.firstName} {shippingAddr.lastName}</p>
-              <p>{shippingAddr.addressLine1}</p>
-              {shippingAddr.addressLine2 && <p>{shippingAddr.addressLine2}</p>}
+              {/* Support both checkout snapshot shape and legacy admin shape */}
+              {(shippingAddr.name || shippingAddr.firstName || shippingAddr.lastName) && (
+                <p className="font-medium text-text-primary">
+                  {shippingAddr.name || `${shippingAddr.firstName ?? ""} ${shippingAddr.lastName ?? ""}`.trim()}
+                </p>
+              )}
+              <p>{shippingAddr.line1 ?? shippingAddr.addressLine1}</p>
+              {(shippingAddr.line2 ?? shippingAddr.addressLine2) && <p>{shippingAddr.line2 ?? shippingAddr.addressLine2}</p>}
               <p>{shippingAddr.city}</p>
-              <p>{shippingAddr.county}</p>
+              {shippingAddr.county && <p>{shippingAddr.county}</p>}
               <p>{shippingAddr.postcode}</p>
-              <p>{shippingAddr.country}</p>
+              {shippingAddr.country && <p>{shippingAddr.country === "GB" ? "United Kingdom" : shippingAddr.country}</p>}
             </address>
+
           ) : (
             <p className="text-text-muted text-sm">No shipping address provided</p>
           )}
@@ -217,11 +262,35 @@ function OrderDetailContent({ orderId }: { orderId: string }) {
         )}
       </div>
 
+      {actionError && (
+        <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-medium flex items-center justify-between">
+          <span>{actionError}</span>
+          <button type="button" onClick={() => setActionError(null)} className="text-red-500 hover:text-red-700 font-bold ml-2">
+            ✕
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row gap-3">
-        <button onClick={downloadInvoice} className="btn-primary flex-1 justify-center">
-          Download Invoice
+        <button
+          onClick={downloadInvoice}
+          disabled={downloadingInvoice}
+          className="btn-primary flex-1 justify-center disabled:opacity-50"
+        >
+          {downloadingInvoice ? "Generating Invoice..." : "Download Invoice (PDF)"}
         </button>
-        <Link href="/account/orders" className="btn-secondary flex-1 justify-center">
+
+        {order.prescription?.id && (
+          <button
+            onClick={downloadPrescription}
+            disabled={downloadingPrescription}
+            className="btn-secondary flex-1 justify-center border-accent-brand text-accent-brand hover:bg-accent-brand/5 disabled:opacity-50"
+          >
+            {downloadingPrescription ? "Generating Prescription..." : "Download Prescription (PDF)"}
+          </button>
+        )}
+
+        <Link href="/account/orders" className="btn-secondary flex-1 justify-center text-center">
           Back to Orders
         </Link>
       </div>

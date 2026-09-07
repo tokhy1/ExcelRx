@@ -9,6 +9,7 @@ import {
   products,
   productVariants,
   consultations,
+  prescriptions,
 } from "@excelrx/database";
 import { eq, desc, and, sql, inArray } from "drizzle-orm";
 
@@ -107,6 +108,7 @@ export class OrdersService {
       : [null];
 
     let consultation = null;
+    let prescription = null;
     if (order.consultationId) {
       const [cons] = await db
         .select({
@@ -118,9 +120,21 @@ export class OrdersService {
         .where(eq(consultations.id, order.consultationId))
         .limit(1);
       consultation = cons || null;
+
+      const [rx] = await db
+        .select({
+          id: prescriptions.id,
+          status: prescriptions.status,
+          issuedAt: prescriptions.issuedAt,
+          pdfUrl: prescriptions.pdfUrl,
+        })
+        .from(prescriptions)
+        .where(eq(prescriptions.consultationId, order.consultationId))
+        .limit(1);
+      prescription = rx || null;
     }
 
-    return { ...order, items, history, payment: payment || null, refund: refund || null, consultation };
+    return { ...order, items, history, payment: payment || null, refund: refund || null, consultation, prescription };
   }
 
   async updateStatus(
@@ -196,4 +210,60 @@ export class OrdersService {
 
     return updated;
   }
+
+  /**
+   * PATCH /orders/:id/shipping-address
+   * Patient-facing endpoint. Validates UK address and snapshots it into the
+   * order row. Only allowed while the order is still in payment_pending state
+   * so customers cannot rewrite addresses on fulfilled orders.
+   */
+  async updateShippingAddress(
+    orderId: string,
+    userId: string,
+    address: {
+      name?: string;
+      line1: string;
+      line2?: string;
+      city: string;
+      county?: string;
+      postcode: string;
+      country?: string;
+    },
+  ) {
+    const [order] = await db
+      .select({ id: orders.id, userId: orders.userId, status: orders.status })
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .limit(1);
+
+    if (!order) throw new NotFoundException("Order not found");
+    if (order.userId !== userId) throw new BadRequestException("Not your order");
+
+    // Canonicalize country — accept GB/UK/United Kingdom aliases, store canonical "GB"
+    const UK_ALIASES = ["GB", "UK", "United Kingdom", "united kingdom", "uk", "gb"];
+    const rawCountry = address.country ?? "GB";
+    if (!UK_ALIASES.includes(rawCountry)) {
+      throw new BadRequestException("Address country must be United Kingdom.");
+    }
+    const country = "GB";
+
+    const snapshot = JSON.stringify({
+      name: address.name ?? "",
+      line1: address.line1.trim(),
+      line2: address.line2?.trim() ?? "",
+      city: address.city.trim(),
+      county: address.county?.trim() ?? "",
+      postcode: address.postcode.trim().toUpperCase(),
+      country,
+    });
+
+    const [updated] = await db
+      .update(orders)
+      .set({ shippingAddress: snapshot, updatedAt: new Date() })
+      .where(eq(orders.id, orderId))
+      .returning({ id: orders.id, shippingAddress: orders.shippingAddress });
+
+    return updated;
+  }
 }
+

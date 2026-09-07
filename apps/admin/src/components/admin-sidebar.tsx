@@ -33,12 +33,14 @@ interface SidebarItem {
   icon: React.ElementType;
   badgeKey?: keyof BadgeData;
   badgeTooltip?: string;
-  allowedRoles: string[];
+  allowedRoles?: string[];
+  allowedPermissions?: string[];
 }
 
 interface SidebarSection {
   title?: string;
   allowedRoles?: string[];
+  allowedPermissions?: string[];
   items: SidebarItem[];
 }
 
@@ -66,12 +68,14 @@ const sidebarSections: SidebarSection[] = [
         badgeKey: "dashboard",
         badgeTooltip: "Pending tasks & clinical queues requiring attention",
         allowedRoles: ALL_STAFF_ROLES,
+        allowedPermissions: ["system:read"],
       },
     ],
   },
   {
     title: "Clinical Prescribing",
     allowedRoles: ["SuperAdmin", "Admin", "Doctor"],
+    allowedPermissions: ["consultations:read", "treatments:read"],
     items: [
       {
         label: "Consultations Review",
@@ -80,24 +84,28 @@ const sidebarSections: SidebarSection[] = [
         badgeKey: "consultations",
         badgeTooltip: "Patient consultations waiting for doctor assessment",
         allowedRoles: ["SuperAdmin", "Admin", "Doctor"],
+        allowedPermissions: ["consultations:read"],
       },
       {
         label: "Treatments",
         to: "/treatments",
         icon: FileText,
         allowedRoles: ["SuperAdmin", "Admin", "Doctor"],
+        allowedPermissions: ["treatments:read"],
       },
       {
         label: "Medical Assessments",
         to: "/questionnaires",
         icon: ClipboardCheck,
         allowedRoles: ["SuperAdmin", "Admin", "Doctor"],
+        allowedPermissions: ["treatments:read"],
       },
     ],
   },
   {
     title: "Pharmacy & Dispensary",
     allowedRoles: ["SuperAdmin", "Admin", "Pharmacist"],
+    allowedPermissions: ["prescriptions:read", "inventory:read", "products:read", "categories:read"],
     items: [
       {
         label: "Pharmacy Dispense",
@@ -106,6 +114,7 @@ const sidebarSections: SidebarSection[] = [
         badgeKey: "dispensing",
         badgeTooltip: "Prescriptions ready for physical dispensing",
         allowedRoles: ["SuperAdmin", "Admin", "Pharmacist"],
+        allowedPermissions: ["prescriptions:read"],
       },
       {
         label: "Inventory & Stock",
@@ -114,24 +123,28 @@ const sidebarSections: SidebarSection[] = [
         badgeKey: "lowStock",
         badgeTooltip: "Medications at or below low stock threshold",
         allowedRoles: ["SuperAdmin", "Admin", "Pharmacist"],
+        allowedPermissions: ["inventory:read"],
       },
       {
         label: "Products Catalog",
         to: "/products",
         icon: Package,
         allowedRoles: ["SuperAdmin", "Admin", "Pharmacist"],
+        allowedPermissions: ["products:read"],
       },
       {
         label: "Categories",
         to: "/categories",
         icon: Layers,
         allowedRoles: ADMIN_ROLES,
+        allowedPermissions: ["categories:read"],
       },
     ],
   },
   {
     title: "Commerce & Fulfillment",
     allowedRoles: ["SuperAdmin", "Admin", "Support"],
+    allowedPermissions: ["orders:read"],
     items: [
       {
         label: "Orders Management",
@@ -140,12 +153,14 @@ const sidebarSections: SidebarSection[] = [
         badgeKey: "orders",
         badgeTooltip: "Orders requiring processing or fulfillment",
         allowedRoles: ["SuperAdmin", "Admin", "Support"],
+        allowedPermissions: ["orders:read"],
       },
     ],
   },
   {
     title: "Customer Support",
     allowedRoles: ["SuperAdmin", "Admin", "Support"],
+    allowedPermissions: ["support:read"],
     items: [
       {
         label: "Support Tickets",
@@ -154,18 +169,21 @@ const sidebarSections: SidebarSection[] = [
         badgeKey: "supportTickets",
         badgeTooltip: "Open patient support tickets requiring agent reply",
         allowedRoles: ["SuperAdmin", "Admin", "Support"],
+        allowedPermissions: ["support:read"],
       },
     ],
   },
   {
     title: "Content & Marketing",
     allowedRoles: ADMIN_ROLES,
+    allowedPermissions: ["cms:read", "waitlist:read"],
     items: [
       {
         label: "Blog Articles",
         to: "/blog/posts",
         icon: BookOpen,
         allowedRoles: ADMIN_ROLES,
+        allowedPermissions: ["cms:read"],
       },
       {
         label: "Early Access Waitlist",
@@ -174,42 +192,49 @@ const sidebarSections: SidebarSection[] = [
         badgeKey: "waitlist",
         badgeTooltip: "Pending early access waitlist submissions",
         allowedRoles: ADMIN_ROLES,
+        allowedPermissions: ["waitlist:read"],
       },
     ],
   },
   {
     title: "System & Governance",
     allowedRoles: ADMIN_ROLES,
+    allowedPermissions: ["users:read", "audit:read", "feature_flags:read", "settings:read", "system:read"],
     items: [
       {
         label: "User Management",
         to: "/users",
         icon: Users,
         allowedRoles: ADMIN_ROLES,
+        allowedPermissions: ["users:read"],
       },
       {
         label: "Audit Logs",
         to: "/audit-logs",
         icon: ClipboardList,
         allowedRoles: ADMIN_ROLES,
+        allowedPermissions: ["audit:read"],
       },
       {
         label: "Feature Flags",
         to: "/feature-flags",
         icon: Sliders,
         allowedRoles: ["SuperAdmin"],
+        allowedPermissions: ["feature_flags:read"],
       },
       {
         label: "System Settings",
         to: "/settings",
         icon: Settings,
         allowedRoles: ["SuperAdmin"],
+        allowedPermissions: ["settings:read"],
       },
       {
         label: "System Health",
         to: "/health",
         icon: Activity,
         allowedRoles: ADMIN_ROLES,
+        allowedPermissions: ["system:read"],
       },
     ],
   },
@@ -221,6 +246,7 @@ export function AdminNavContent({ onNavigate }: { onNavigate?: () => void }) {
   const [badges, setBadges] = useState<BadgeData>({});
 
   const userRoles = user?.roles ?? [];
+  const userPermissions = user?.permissions;
 
   const fetchBadgeCounts = useCallback(async () => {
     try {
@@ -269,19 +295,23 @@ export function AdminNavContent({ onNavigate }: { onNavigate?: () => void }) {
     };
   }
 
-  // Filter sections and items strictly based on the logged-in user's roles
+  const isAllowed = (target: { allowedPermissions?: string[]; allowedRoles?: string[] }) => {
+    if (userPermissions && target.allowedPermissions && target.allowedPermissions.length > 0) {
+      return target.allowedPermissions.some((perm) => userPermissions.includes(perm));
+    }
+    if (target.allowedRoles && target.allowedRoles.length > 0) {
+      return target.allowedRoles.some((role) => userRoles.includes(role));
+    }
+    return true;
+  };
+
+  // Filter sections and items strictly based on the logged-in user's permissions / roles
   const visibleSections = sidebarSections
     .map((section) => {
-      const sectionAllowed =
-        !section.allowedRoles ||
-        section.allowedRoles.some((role) => userRoles.includes(role));
-
+      const sectionAllowed = isAllowed(section);
       if (!sectionAllowed) return null;
 
-      const visibleItems = section.items.filter((item) =>
-        item.allowedRoles.some((role) => userRoles.includes(role))
-      );
-
+      const visibleItems = section.items.filter((item) => isAllowed(item));
       if (visibleItems.length === 0) return null;
 
       return {

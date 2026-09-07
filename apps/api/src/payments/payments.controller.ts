@@ -17,12 +17,20 @@ import { PaymentsService } from "./payments.service";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import { Public } from "../common/decorators/public.decorator";
-import { RequireAuthOnly, Roles } from "../common/decorators/permissions.decorator";
+import { RequireAuthOnly, PermissionsAny } from "../common/decorators/permissions.decorator";
 import type { JwtPayload } from "../common/decorators/current-user.decorator";
 import { Request } from "express";
 import { z } from "zod";
 
 import { validateLondonPostcode } from "@excelrx/utils";
+
+const UK_COUNTRY_ALIASES = ["GB", "UK", "United Kingdom", "united kingdom", "uk", "gb"];
+
+/** Normalize any UK country alias to the canonical ISO-3166 alpha-2 code "GB". */
+function toCanonicalCountry(country: string): string {
+  if (UK_COUNTRY_ALIASES.includes(country)) return "GB";
+  return country; // will fail the refine below
+}
 
 const paymentIntentSchema = z.object({
   items: z
@@ -44,9 +52,9 @@ const paymentIntentSchema = z.object({
       city: z.string().min(1),
       county: z.string().optional(),
       postcode: z.string().min(1),
-      country: z.string().default("GB"),
+      country: z.string().default("GB").transform(toCanonicalCountry),
     })
-    .refine((a) => ["GB", "UK", "United Kingdom"].includes(a.country), {
+    .refine((a) => a.country === "GB", {
       message: "Address country must be United Kingdom",
     })
     .refine((a) => validateLondonPostcode(a.postcode).valid && validateLondonPostcode(a.postcode).isLondon, {
@@ -61,9 +69,9 @@ const paymentIntentSchema = z.object({
       city: z.string().min(1),
       county: z.string().optional(),
       postcode: z.string().min(1),
-      country: z.string().default("GB"),
+      country: z.string().default("GB").transform(toCanonicalCountry),
     })
-      .refine((a) => ["GB", "UK", "United Kingdom"].includes(a.country), {
+      .refine((a) => a.country === "GB", {
         message: "Address country must be United Kingdom",
       })
       .optional(),
@@ -132,7 +140,7 @@ export class PaymentsController {
   }
 
   @UseGuards(JwtAuthGuard)
-  @Roles("SuperAdmin", "Admin")
+  @PermissionsAny("orders:refund", "orders:refund_partial")
   @Post("refund/:orderId")
   @HttpCode(HttpStatus.OK)
   async refund(
@@ -140,6 +148,13 @@ export class PaymentsController {
     @Param("orderId") orderId: string,
     @Body() body: { reason?: string; amount?: number },
   ) {
-    return this.paymentsService.createRefund({ orderId, amount: body.amount, reason: body.reason, changedBy: user.sub });
+    return this.paymentsService.createRefund({
+      orderId,
+      amount: body.amount,
+      reason: body.reason,
+      changedBy: user.sub,
+      userPermissions: user.permissions,
+      userRoles: user.roles,
+    });
   }
 }

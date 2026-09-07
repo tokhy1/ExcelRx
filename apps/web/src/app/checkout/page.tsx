@@ -426,8 +426,16 @@ function CheckoutForm({
     phone: "",
   });
 
+  // Guard: only load saved addresses once per mount regardless of user
+  // identity changes. Without this, a re-render that updates `user` (e.g.
+  // token refresh) clears a partially-filled form.
+  const hasLoadedAddressesRef = useRef(false);
+
   // Load saved addresses from user account
   useEffect(() => {
+    if (hasLoadedAddressesRef.current) return;
+    hasLoadedAddressesRef.current = true;
+
     let isMounted = true;
     const loadUserAddresses = async () => {
       try {
@@ -586,6 +594,27 @@ function CheckoutForm({
         setError(confirmError.message || "Payment processing failed. Please check card details.");
         setProcessing(false);
       } else {
+        // 5.6: Snapshot the final shipping address into the order row.
+        // This is the source-of-truth write — it runs before the
+        // background account-save so the DB always has the address even
+        // if the account-save fails.
+        try {
+          await apiFetch(`/orders/${intent.orderId}/shipping-address`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              name: address.name.trim(),
+              line1: address.line1.trim(),
+              line2: address.line2.trim() || undefined,
+              city: address.city.trim() || "London",
+              postcode: address.postcode.trim().toUpperCase(),
+              country: "GB",
+            }),
+          });
+        } catch {
+          // Non-fatal: order proceeds; address will still be visible via
+          // the Stripe PaymentIntent shipping object.
+        }
+
         // Save new address to user account if requested or if no saved addresses exist yet
         if (selectedAddressId === "new" && (saveToAccount || savedAddresses.length === 0)) {
           try {

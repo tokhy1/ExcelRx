@@ -1,6 +1,6 @@
 import { Controller, Get, Param, Patch, Query } from "@nestjs/common";
 import { CurrentUser, type JwtPayload } from "../common/decorators/current-user.decorator";
-import { RequireAuthOnly, Roles } from "../common/decorators/permissions.decorator";
+import { RequireAuthOnly, Permissions } from "../common/decorators/permissions.decorator";
 import { PrescriptionsService } from "./prescriptions.service";
 
 @Controller("prescriptions")
@@ -28,9 +28,16 @@ export class PrescriptionsController {
     return this.prescriptionsService.getById(id, currentUser);
   }
 
+  @Get(":id/pdf")
+  @RequireAuthOnly()
+  async getPdf(@Param("id") id: string, @CurrentUser() currentUser: JwtPayload) {
+    return this.prescriptionsService.getPrescriptionPdfUrl(id, currentUser);
+  }
+
   @Patch(":id/dispense")
-  @Roles("Pharmacist")
+  @Permissions("prescriptions:dispense")
   dispense(@Param("id") id: string, @CurrentUser() currentUser: JwtPayload) {
     return this.prescriptionsService.dispense(id, currentUser);
   }
 }
+

@@ -16,9 +16,11 @@ import {
   orders,
 } from "@excelrx/database";
 import { eq, desc, inArray, and } from "@excelrx/database";
+import { PrescriptionsService } from "../prescriptions/prescriptions.service";
 
 @Injectable()
 export class ConsultationService {
+  constructor(private readonly prescriptionsService?: PrescriptionsService) {}
   /** Start a new consultation for a treatment */
   async create(patientId: string, treatmentId: string, selectedVariantId?: string) {
     // Resolve the patient's selected variant authoritatively: it must be an
@@ -326,6 +328,10 @@ export class ConsultationService {
 
       return created || null;
     });
+
+    if (prescription?.id && this.prescriptionsService) {
+      this.prescriptionsService.generatePrescriptionPdf(prescription.id).catch(() => {});
+    }
 
     return {
       message: `Consultation ${decision.action === "approve" ? "approved" : decision.action === "reject" ? "rejected" : "marked for more information"}`,

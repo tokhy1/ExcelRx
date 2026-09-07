@@ -1,8 +1,9 @@
 import Link from "next/link";
 import Image from "next/image";
-import { companyData, footerColumns, footerNav } from "@excelrx/utils/client";
+import { companyData, footerColumns } from "@excelrx/utils/client";
 import { getPublicMediaUrl } from "@excelrx/storage/client";
 import { FacebookIcon, InstagramIcon, LinkedinIcon, TwitterIcon } from "@excelrx/ui";
+import { FooterNav } from "./footer-nav";
 
 export function Footer() {
   return (
@@ -90,33 +91,7 @@ export function Footer() {
         </div>
 
         {/* Legal and Information Navigation */}
-        <nav className="mt-14 border-t border-surface-brand/15 pt-8" aria-label="Footer Navigation">
-          <ul className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
-            {footerNav.map((link) =>
-              "to" in link ? (
-                <li key={link.label}>
-                  <Link
-                    href={link.to}
-                    className="text-sm text-surface-brand/75 transition-colors hover:text-accent-soft"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ) : (
-                <li key={link.label}>
-                  <a
-                    href={link.href}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-sm text-surface-brand/75 transition-colors hover:text-accent-soft"
-                  >
-                    {link.label}
-                  </a>
-                </li>
-              )
-            )}
-          </ul>
-        </nav>
+        <FooterNav />
 
         {/* Bottom Legal Notices */}
         <div className="mt-12 border-t border-surface-brand/15 pt-8 text-sm text-surface-brand/70">

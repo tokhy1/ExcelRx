@@ -4,13 +4,35 @@ import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "@/lib/auth-store";
 
-export function AuthGuard({ children, requiredRoles }: { children: React.ReactNode; requiredRoles?: string[] }) {
+export function AuthGuard({
+  children,
+  requiredRoles,
+  requiredPermissions,
+}: {
+  children: React.ReactNode;
+  requiredRoles?: string[];
+  requiredPermissions?: string[];
+}) {
   const { user, status } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const [redirecting, setRedirecting] = useState(false);
+
   const hasRequiredRole =
-    !requiredRoles || requiredRoles.length === 0 || (user ? requiredRoles.some((role) => user.roles.includes(role)) : false);
+    !requiredRoles ||
+    requiredRoles.length === 0 ||
+    (user ? requiredRoles.some((role) => user.roles.includes(role)) : false);
+
+  const hasRequiredPermission =
+    !requiredPermissions ||
+    requiredPermissions.length === 0 ||
+    (user?.permissions
+      ? requiredPermissions.some((perm) => user.permissions?.includes(perm))
+      : user
+        ? hasRequiredRole
+        : false);
+
+  const isAuthorized = hasRequiredRole && hasRequiredPermission;
 
   useEffect(() => {
     if (status === "guest") {
@@ -30,14 +52,14 @@ export function AuthGuard({ children, requiredRoles }: { children: React.ReactNo
       } else if (isStaff && !user.mfaEnabled) {
         setRedirecting(true);
         router.push("/setup-mfa");
-      } else if (!hasRequiredRole) {
+      } else if (!isAuthorized) {
         setRedirecting(true);
         router.push("/unauthorized");
       } else {
         setRedirecting(false);
       }
     }
-  }, [status, user, hasRequiredRole, router]);
+  }, [status, user, isAuthorized, router]);
 
   useEffect(() => {
     if (redirecting && status === "authenticated") {

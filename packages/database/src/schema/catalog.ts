@@ -11,6 +11,8 @@ import {
   index,
 } from "drizzle-orm/pg-core";
 
+import { users } from "./auth";
+
 export const categories = pgTable(
   "categories",
   {
@@ -134,11 +136,38 @@ export const inventory = pgTable(
       .unique()
       .references(() => productVariants.id, { onDelete: "cascade" }),
     quantity: integer("quantity").default(0).notNull(),
+    reservedQuantity: integer("reserved_quantity").default(0).notNull(),
     lowStockThreshold: integer("low_stock_threshold").default(10).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
   (table) => ({
     variantIdx: uniqueIndex("idx_inventory_variant_id").on(table.variantId),
+  }),
+);
+
+export const inventoryMovements = pgTable(
+  "inventory_movements",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    variantId: uuid("variant_id")
+      .notNull()
+      .references(() => productVariants.id, { onDelete: "cascade" }),
+    delta: integer("delta").notNull(),
+    quantityBefore: integer("quantity_before").notNull(),
+    quantityAfter: integer("quantity_after").notNull(),
+    reason: text("reason"),
+    sourceType: varchar("source_type", { length: 50 }),
+    sourceId: varchar("source_id", { length: 255 }),
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (table) => ({
+    idempotencyIdx: uniqueIndex("idx_inventory_movements_idempotency").on(
+      table.sourceType,
+      table.sourceId,
+      table.variantId,
+    ),
+    variantIdx: index("idx_inventory_movements_variant_id").on(table.variantId),
   }),
 );

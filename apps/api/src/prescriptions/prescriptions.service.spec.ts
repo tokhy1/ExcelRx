@@ -14,7 +14,8 @@ jest.mock("@excelrx/database", () => ({
   },
   consultations: { id: "consultations.id", patientId: "consultations.patientId", treatmentId: "consultations.treatmentId" },
   doctors: { id: "doctors.id", userId: "doctors.userId" },
-  inventory: { variantId: "inventory.variantId", quantity: "inventory.quantity" },
+  inventory: { variantId: "inventory.variantId", quantity: "inventory.quantity", reservedQuantity: "inventory.reservedQuantity" },
+  inventoryMovements: { id: "inventoryMovements.id" },
   orderItems: { orderId: "order_items.order_id", variantId: "order_items.variant_id", quantity: "order_items.quantity" },
   orderStatusHistory: { orderId: "osh.order_id" },
   orders: { id: "orders.id", consultationId: "orders.consultationId", status: "orders.status" },
@@ -30,7 +31,8 @@ jest.mock("@excelrx/database", () => ({
     dispensedAt: "prescriptions.dispensedAt",
     pdfUrl: "prescriptions.pdfUrl",
   },
-  products: { id: "products.id" },
+  productVariants: { id: "productVariants.id", productId: "productVariants.productId" },
+  products: { id: "products.id", isPrescriptionOnly: "products.isPrescriptionOnly" },
   treatmentProducts: { treatmentId: "treatment_products.treatment_id", productId: "treatment_products.product_id" },
   treatments: { name: "treatments.name" },
   users: { email: "users.email", firstName: "users.firstName", lastName: "users.lastName" },
@@ -39,6 +41,8 @@ jest.mock("@excelrx/database", () => ({
 function createSelectChain(result: unknown[]) {
   const chain: any = {
     from: jest.fn().mockReturnThis(),
+    innerJoin: jest.fn().mockReturnThis(),
+    leftJoin: jest.fn().mockReturnThis(),
     where: jest.fn().mockReturnThis(),
     orderBy: jest.fn().mockReturnThis(),
     limit: jest.fn().mockResolvedValue(result),
@@ -104,20 +108,25 @@ describe("PrescriptionsService.dispense (BUG-21 payment gate)", () => {
     const makeUpdate = () => ({
       set: jest.fn((d: any) => {
         updateCalls.push(d);
-        return { where: jest.fn().mockReturnThis(), returning: jest.fn().mockResolvedValue([{ id: "rx-1", status: "dispensed" }]) };
+        return { where: jest.fn().mockReturnThis(), returning: jest.fn().mockResolvedValue([{ id: "rx-1", status: "dispensed", quantity: 10 }]) };
       }),
     });
     const selectResults = [
       [{ id: "rx-1", status: "issued", consultationId: "c-1" }], // prescription
       [{ id: "o-1", status: "paid" }], // guard linkedOrder
       [{ id: "o-1", status: "paid" }], // dispense order lookup
-      [{ variantId: "v-1", quantity: 2 }], // order items
+      [{ variantId: "v-1", quantity: 2, isPrescriptionOnly: true }], // order items (POM)
     ];
     let selectIdx = 0;
     const tx = {
       select: jest.fn(() => createSelectChain(selectResults[selectIdx++] ?? [])),
       update: jest.fn(() => makeUpdate()),
-      insert: jest.fn(() => ({ values: jest.fn().mockReturnThis(), returning: jest.fn().mockResolvedValue([]) })),
+      insert: jest.fn(() => ({
+        values: jest.fn().mockReturnValue({
+          returning: jest.fn().mockResolvedValue([]),
+          onConflictDoNothing: jest.fn().mockResolvedValue([]),
+        }),
+      })),
     };
     mockDb.transaction.mockImplementation(async (cb: any) => cb(tx));
 

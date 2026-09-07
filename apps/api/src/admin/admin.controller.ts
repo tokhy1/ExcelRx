@@ -10,10 +10,15 @@ import {
   Res,
   BadRequestException,
   ForbiddenException,
+  HttpCode,
+  HttpStatus,
 } from "@nestjs/common";
 import { Response } from "express";
 import { AdminService } from "./admin.service";
-import { Roles } from "../common/decorators/permissions.decorator";
+import {
+  Permissions,
+  PermissionsAny,
+} from "../common/decorators/permissions.decorator";
 import { RequireAuthOnly } from "../common/decorators/permissions.decorator";
 import { CurrentUser, JwtPayload } from "../common/decorators/current-user.decorator";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe";
@@ -24,20 +29,30 @@ import { SkipThrottle } from "@nestjs/throttler";
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}
 
+  // ─── Dashboard / system health ─────────────────────────────────────────────
+
   @Get("badges")
-  @Roles("SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support")
+  @Permissions("system:read")
   async getBadges() {
     return this.adminService.getBadges();
   }
 
   @Get("stats/dashboard")
-  @Roles("SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support")
+  @Permissions("system:read")
   getDashboardStats() {
     return this.adminService.getDashboardStats();
   }
 
+  @Get("health")
+  @Permissions("system:read")
+  getHealth() {
+    return this.adminService.getHealth();
+  }
+
+  // ─── Users management ──────────────────────────────────────────────────────
+
   @Get("users")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("users:read")
   listUsers(
     @Query("search") search?: string,
     @Query("status") status?: string,
@@ -55,13 +70,32 @@ export class AdminController {
   }
 
   @Get("users/:id")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("users:read")
   getUserById(@Param("id") id: string) {
     return this.adminService.getUserById(id);
   }
 
+  @Post("users")
+  @Permissions("users:manage")
+  createUser(
+    @Body(new ZodValidationPipe(adminDto.CreateUserSchema)) dto: adminDto.CreateUserDto,
+    @CurrentUser() currentUser: JwtPayload,
+  ) {
+    return this.adminService.createUser(dto, currentUser);
+  }
+
+  @Patch("users/:id")
+  @Permissions("users:manage")
+  updateUser(
+    @Param("id") id: string,
+    @Body(new ZodValidationPipe(adminDto.UpdateUserSchema)) dto: adminDto.UpdateUserDto,
+    @CurrentUser() currentUser: JwtPayload,
+  ) {
+    return this.adminService.updateUser(id, dto, currentUser);
+  }
+
   @Post("users/:id/impersonate")
-  @Roles("SuperAdmin")
+  @Permissions("users:impersonate")
   @SkipThrottle()
   async impersonateUser(
     @Param("id") id: string,
@@ -104,30 +138,29 @@ export class AdminController {
     return { accessToken: result.accessToken };
   }
 
-  @Patch("users/:id")
-  @Roles("SuperAdmin", "Admin")
-  updateUser(
+  /**
+   * POST /admin/users/:id/reset-password
+   * SuperAdmin-only: forces a password reset for the target user, bumps tokenVersion
+   * (invalidating all their sessions), and sends a reset email.
+   */
+  @Post("users/:id/reset-password")
+  @Permissions("users:manage")
+  @HttpCode(HttpStatus.OK)
+  resetUserPassword(
     @Param("id") id: string,
-    @Body(new ZodValidationPipe(adminDto.UpdateUserSchema)) dto: adminDto.UpdateUserDto,
     @CurrentUser() currentUser: JwtPayload,
   ) {
-    return this.adminService.updateUser(id, dto, currentUser);
+    return this.adminService.adminResetPassword(id, currentUser);
   }
 
-  @Post("users")
-  @Roles("SuperAdmin", "Admin")
-  createUser(
-    @Body(new ZodValidationPipe(adminDto.CreateUserSchema)) dto: adminDto.CreateUserDto,
-    @CurrentUser() currentUser: JwtPayload,
-  ) {
-    return this.adminService.createUser(dto, currentUser);
-  }
+  // ─── Orders ────────────────────────────────────────────────────────────────
 
   @Get("orders")
-  @Roles("SuperAdmin", "Admin", "Pharmacist", "Doctor", "Support")
+  @Permissions("orders:read")
   listOrders(
     @Query("search") search?: string,
     @Query("status") status?: string,
+    @Query("userId") userId?: string,
     @Query("dateFrom") dateFrom?: string,
     @Query("dateTo") dateTo?: string,
     @Query("sortBy") sortBy?: string,
@@ -138,6 +171,7 @@ export class AdminController {
     return this.adminService.listOrders({
       search,
       status,
+      userId,
       dateFrom,
       dateTo,
       sortBy,
@@ -148,7 +182,7 @@ export class AdminController {
   }
 
   @Get("orders/export")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("orders:export")
   async exportOrders(
     @Res() res: Response,
     @Query("search") search?: string,
@@ -163,13 +197,15 @@ export class AdminController {
   }
 
   @Get("orders/:id")
-  @Roles("SuperAdmin", "Admin", "Pharmacist", "Doctor", "Support")
+  @Permissions("orders:read")
   getOrderDetail(@Param("id") id: string) {
     return this.adminService.getOrderDetail(id);
   }
 
+  // ─── Consultations ─────────────────────────────────────────────────────────
+
   @Get("consultations")
-  @Roles("SuperAdmin", "Admin", "Doctor")
+  @Permissions("consultations:read")
   listConsultations(
     @Query("search") search?: string,
     @Query("status") status?: string,
@@ -185,13 +221,15 @@ export class AdminController {
   }
 
   @Get("consultations/:id")
-  @Roles("SuperAdmin", "Admin", "Doctor")
-  getConsultationDetail(@Param("id") id: string) {
-    return this.adminService.getConsultationDetail(id);
+  @Permissions("consultations:read")
+  getConsultationDetail(@Param("id") id: string, @CurrentUser() user: JwtPayload) {
+    return this.adminService.getConsultationDetail(id, user);
   }
 
+  // ─── Products ──────────────────────────────────────────────────────────────
+
   @Get("products")
-  @Roles("SuperAdmin", "Admin", "Pharmacist", "Doctor")
+  @Permissions("products:read")
   listProducts(
     @Query("search") search?: string,
     @Query("status") status?: string,
@@ -207,13 +245,13 @@ export class AdminController {
   }
 
   @Get("products/:id")
-  @Roles("SuperAdmin", "Admin", "Pharmacist", "Doctor")
+  @Permissions("products:read")
   getProduct(@Param("id") id: string) {
     return this.adminService.getProductById(id);
   }
 
   @Post("products")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("products:manage")
   createProduct(
     @Body(new ZodValidationPipe(adminDto.CreateProductSchema)) dto: adminDto.CreateProductDto,
     @CurrentUser() currentUser: JwtPayload,
@@ -222,7 +260,7 @@ export class AdminController {
   }
 
   @Patch("products/:id")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("products:manage")
   updateProduct(
     @Param("id") id: string,
     @Body(new ZodValidationPipe(adminDto.UpdateProductSchema)) dto: adminDto.UpdateProductDto,
@@ -232,7 +270,7 @@ export class AdminController {
   }
 
   @Delete("products/:id")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("products:manage")
   deleteProduct(
     @Param("id") id: string,
     @CurrentUser() currentUser: JwtPayload,
@@ -241,7 +279,7 @@ export class AdminController {
   }
 
   @Post("products/:id/variants")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("products:manage")
   createVariant(
     @Param("id") id: string,
     @Body(new ZodValidationPipe(adminDto.CreateVariantSchema)) dto: adminDto.CreateVariantDto,
@@ -251,7 +289,7 @@ export class AdminController {
   }
 
   @Patch("variants/:id")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("products:manage")
   updateVariant(
     @Param("id") id: string,
     @Body(new ZodValidationPipe(adminDto.UpdateVariantSchema)) dto: adminDto.UpdateVariantDto,
@@ -261,7 +299,7 @@ export class AdminController {
   }
 
   @Delete("variants/:id")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("products:manage")
   deleteVariant(
     @Param("id") id: string,
     @CurrentUser() currentUser: JwtPayload,
@@ -269,14 +307,16 @@ export class AdminController {
     return this.adminService.deleteVariant(id, currentUser);
   }
 
+  // ─── Categories ────────────────────────────────────────────────────────────
+
   @Get("categories")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("categories:read")
   listCategories() {
     return this.adminService.listCategories();
   }
 
   @Post("categories")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("categories:manage")
   createCategory(
     @Body(new ZodValidationPipe(adminDto.CreateCategorySchema)) dto: adminDto.CreateCategoryDto,
     @CurrentUser() currentUser: JwtPayload,
@@ -285,7 +325,7 @@ export class AdminController {
   }
 
   @Patch("categories/:id")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("categories:manage")
   updateCategory(
     @Param("id") id: string,
     @Body(new ZodValidationPipe(adminDto.UpdateCategorySchema)) dto: adminDto.UpdateCategoryDto,
@@ -295,7 +335,7 @@ export class AdminController {
   }
 
   @Delete("categories/:id")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("categories:manage")
   deleteCategory(
     @Param("id") id: string,
     @CurrentUser() currentUser: JwtPayload,
@@ -303,14 +343,16 @@ export class AdminController {
     return this.adminService.deleteCategory(id, currentUser);
   }
 
+  // ─── Treatments ────────────────────────────────────────────────────────────
+
   @Get("treatments")
-  @Roles("SuperAdmin", "Admin", "Doctor")
+  @Permissions("treatments:read")
   listTreatments() {
     return this.adminService.listTreatments();
   }
 
   @Post("treatments")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("treatments:manage")
   createTreatment(
     @Body(new ZodValidationPipe(adminDto.CreateTreatmentSchema)) dto: adminDto.CreateTreatmentDto,
     @CurrentUser() currentUser: JwtPayload,
@@ -319,7 +361,7 @@ export class AdminController {
   }
 
   @Patch("treatments/:id")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("treatments:manage")
   updateTreatment(
     @Param("id") id: string,
     @Body(new ZodValidationPipe(adminDto.UpdateTreatmentSchema)) dto: adminDto.UpdateTreatmentDto,
@@ -329,7 +371,7 @@ export class AdminController {
   }
 
   @Delete("treatments/:id")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("treatments:manage")
   deleteTreatment(
     @Param("id") id: string,
     @CurrentUser() currentUser: JwtPayload,
@@ -337,8 +379,10 @@ export class AdminController {
     return this.adminService.deleteTreatment(id, currentUser);
   }
 
+  // ─── Inventory ─────────────────────────────────────────────────────────────
+
   @Get("inventory")
-  @Roles("SuperAdmin", "Admin", "Pharmacist")
+  @Permissions("inventory:read")
   listInventory(
     @Query("search") search?: string,
     @Query("stockStatus") stockStatus?: string,
@@ -354,7 +398,7 @@ export class AdminController {
   }
 
   @Patch("inventory/:variantId")
-  @Roles("SuperAdmin", "Admin", "Pharmacist")
+  @Permissions("inventory:manage")
   updateInventory(
     @Param("variantId") variantId: string,
     @Body(new ZodValidationPipe(adminDto.UpdateInventorySchema)) dto: adminDto.UpdateInventoryDto,
@@ -364,13 +408,15 @@ export class AdminController {
   }
 
   @Get("inventory/:variantId/history")
-  @Roles("SuperAdmin", "Admin", "Pharmacist")
+  @Permissions("inventory:read")
   getInventoryHistory(@Param("variantId") variantId: string) {
     return this.adminService.getInventoryHistory(variantId);
   }
 
+  // ─── Audit logs ────────────────────────────────────────────────────────────
+
   @Get("audit-logs")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("audit:read")
   listAuditLogs(
     @Query("limit") limit?: string,
     @Query("offset") offset?: string,
@@ -383,14 +429,16 @@ export class AdminController {
     });
   }
 
+  // ─── Feature flags ─────────────────────────────────────────────────────────
+
   @Get("feature-flags")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("feature_flags:read")
   listFeatureFlags() {
     return this.adminService.listFeatureFlags();
   }
 
   @Post("feature-flags")
-  @Roles("SuperAdmin")
+  @Permissions("feature_flags:manage")
   createFeatureFlag(
     @Body(new ZodValidationPipe(adminDto.CreateFeatureFlagSchema)) dto: adminDto.CreateFeatureFlagDto,
     @CurrentUser() currentUser: JwtPayload,
@@ -399,7 +447,7 @@ export class AdminController {
   }
 
   @Patch("feature-flags/:id")
-  @Roles("SuperAdmin")
+  @Permissions("feature_flags:manage")
   updateFeatureFlag(
     @Param("id") id: string,
     @Body(new ZodValidationPipe(adminDto.UpdateFeatureFlagSchema)) dto: adminDto.UpdateFeatureFlagDto,
@@ -409,7 +457,7 @@ export class AdminController {
   }
 
   @Delete("feature-flags/:id")
-  @Roles("SuperAdmin")
+  @Permissions("feature_flags:manage")
   deleteFeatureFlag(
     @Param("id") id: string,
     @CurrentUser() currentUser: JwtPayload,
@@ -417,8 +465,10 @@ export class AdminController {
     return this.adminService.deleteFeatureFlag(id, currentUser);
   }
 
+  // ─── Waitlist ──────────────────────────────────────────────────────────────
+
   @Get("waitlist")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("waitlist:read")
   listWaitlist(
     @Query("limit") limit?: string,
     @Query("offset") offset?: string,
@@ -432,7 +482,7 @@ export class AdminController {
   }
 
   @Get("waitlist/export")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("waitlist:export")
   async exportWaitlist(@Res() res: Response) {
     const csv = await this.adminService.exportWaitlistCsv();
     res.setHeader("Content-Type", "text/csv");
@@ -440,8 +490,10 @@ export class AdminController {
     res.send(csv);
   }
 
+  // ─── Support tickets ───────────────────────────────────────────────────────
+
   @Get("support-tickets")
-  @Roles("SuperAdmin", "Admin", "Support")
+  @Permissions("support:read")
   listSupportTickets(
     @Query("limit") limit?: string,
     @Query("offset") offset?: string,
@@ -457,13 +509,13 @@ export class AdminController {
   }
 
   @Get("support-tickets/:id")
-  @Roles("SuperAdmin", "Admin", "Support")
+  @Permissions("support:read")
   getSupportTicket(@Param("id") id: string) {
     return this.adminService.getSupportTicket(id);
   }
 
   @Patch("support-tickets/:id")
-  @Roles("SuperAdmin", "Admin", "Support")
+  @Permissions("support:manage")
   updateSupportTicket(
     @Param("id") id: string,
     @Body(new ZodValidationPipe(adminDto.UpdateSupportTicketSchema)) dto: adminDto.UpdateSupportTicketDto,
@@ -473,7 +525,7 @@ export class AdminController {
   }
 
   @Post("support-tickets/:id/replies")
-  @Roles("SuperAdmin", "Admin", "Support")
+  @Permissions("support:manage")
   async addTicketReply(
     @Param("id") id: string,
     @Body() body: { message: string },
@@ -482,14 +534,16 @@ export class AdminController {
     return this.adminService.addTicketReply(id, currentUser.sub, body.message);
   }
 
+  // ─── Settings ──────────────────────────────────────────────────────────────
+
   @Get("settings")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("settings:read")
   getSettings() {
     return this.adminService.getSettings();
   }
 
   @Patch("settings/:key")
-  @Roles("SuperAdmin")
+  @Permissions("settings:update")
   updateSetting(
     @Param("key") key: string,
     @Body(new ZodValidationPipe(adminDto.UpdateSettingSchema)) dto: adminDto.UpdateSettingDto,
@@ -498,27 +552,30 @@ export class AdminController {
     return this.adminService.upsertSetting(key, dto.value, currentUser);
   }
 
-  @Get("health")
-  @Roles("SuperAdmin", "Admin")
-  getHealth() {
-    return this.adminService.getHealth();
-  }
-
+  // ─── CMS / Blog ────────────────────────────────────────────────────────────
 
   @Get("blog/posts")
-  @Roles("SuperAdmin", "Admin")
-  listBlogPosts(@Query("limit") limit?: string, @Query("offset") offset?: string, @Query("status") status?: string) {
-    return this.adminService.listBlogPosts({ limit: limit ? parseInt(limit) : undefined, offset: offset ? parseInt(offset) : undefined, status });
+  @Permissions("cms:read")
+  listBlogPosts(
+    @Query("limit") limit?: string,
+    @Query("offset") offset?: string,
+    @Query("status") status?: string,
+  ) {
+    return this.adminService.listBlogPosts({
+      limit: limit ? parseInt(limit) : undefined,
+      offset: offset ? parseInt(offset) : undefined,
+      status,
+    });
   }
 
   @Get("blog/posts/:id")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("cms:read")
   getBlogPost(@Param("id") id: string) {
     return this.adminService.getBlogPost(id);
   }
 
   @Post("blog/posts")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("cms:manage")
   createBlogPost(
     @Body(new ZodValidationPipe(adminDto.CreateBlogPostSchema)) dto: adminDto.CreateBlogPostDto,
     @CurrentUser() currentUser: JwtPayload,
@@ -527,7 +584,7 @@ export class AdminController {
   }
 
   @Patch("blog/posts/:id")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("cms:manage")
   updateBlogPost(
     @Param("id") id: string,
     @Body(new ZodValidationPipe(adminDto.UpdateBlogPostSchema)) dto: adminDto.UpdateBlogPostDto,
@@ -537,7 +594,7 @@ export class AdminController {
   }
 
   @Delete("blog/posts/:id")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("cms:manage")
   deleteBlogPost(
     @Param("id") id: string,
     @CurrentUser() currentUser: JwtPayload,
@@ -546,13 +603,13 @@ export class AdminController {
   }
 
   @Get("blog/categories")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("cms:read")
   listBlogCategories() {
     return this.adminService.listBlogCategories();
   }
 
   @Post("blog/categories")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("cms:manage")
   createBlogCategory(
     @Body(new ZodValidationPipe(adminDto.CreateBlogCategorySchema)) dto: adminDto.CreateBlogCategoryDto,
     @CurrentUser() currentUser: JwtPayload,
@@ -560,20 +617,22 @@ export class AdminController {
     return this.adminService.createBlogCategory(dto, currentUser);
   }
 
+  // ─── Questionnaires ────────────────────────────────────────────────────────
+
   @Get("questionnaires")
-  @Roles("SuperAdmin", "Admin", "Doctor")
+  @Permissions("consultations:read")
   listQuestionnaires() {
     return this.adminService.listQuestionnaires();
   }
 
   @Get("questionnaires/:id")
-  @Roles("SuperAdmin", "Admin", "Doctor")
+  @Permissions("consultations:read")
   getQuestionnaire(@Param("id") id: string) {
     return this.adminService.getQuestionnaire(id);
   }
 
   @Post("questionnaires")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("cms:manage")
   createQuestionnaire(
     @Body(new ZodValidationPipe(adminDto.CreateQuestionnaireSchema)) dto: adminDto.CreateQuestionnaireDto,
     @CurrentUser() currentUser: JwtPayload,
@@ -582,7 +641,7 @@ export class AdminController {
   }
 
   @Patch("questionnaires/:id")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("cms:manage")
   updateQuestionnaire(
     @Param("id") id: string,
     @Body(new ZodValidationPipe(adminDto.UpdateQuestionnaireSchema)) dto: adminDto.UpdateQuestionnaireDto,
@@ -592,7 +651,7 @@ export class AdminController {
   }
 
   @Delete("questionnaires/:id")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("cms:manage")
   deleteQuestionnaire(
     @Param("id") id: string,
     @CurrentUser() currentUser: JwtPayload,
@@ -601,7 +660,7 @@ export class AdminController {
   }
 
   @Post("questionnaires/:templateId/questions")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("cms:manage")
   createQuestion(
     @Param("templateId") templateId: string,
     @Body(new ZodValidationPipe(adminDto.CreateQuestionSchema)) dto: adminDto.CreateQuestionDto,
@@ -611,7 +670,7 @@ export class AdminController {
   }
 
   @Patch("questions/:id")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("cms:manage")
   updateQuestion(
     @Param("id") id: string,
     @Body(new ZodValidationPipe(adminDto.UpdateQuestionSchema)) dto: adminDto.UpdateQuestionDto,
@@ -621,7 +680,7 @@ export class AdminController {
   }
 
   @Delete("questions/:id")
-  @Roles("SuperAdmin", "Admin")
+  @Permissions("cms:manage")
   deleteQuestion(
     @Param("id") id: string,
     @CurrentUser() currentUser: JwtPayload,

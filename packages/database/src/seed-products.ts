@@ -13,7 +13,7 @@ if (fs.existsSync(prodEnv)) {
 process.env.NODE_ENV = process.env.NODE_ENV ?? "development";
 
 const DRY_RUN = process.env.DRY_RUN === "1" || process.env.DRY_RUN === "true";
-const CREATE_INVENTORY = process.env.CREATE_INVENTORY === "1" || process.env.CREATE_INVENTORY === "true";
+
 
 const PRODUCT_ROWS = [
   { product: "Sildenafil", dose: "25mg", classification: "POM", packSize: "4", price: "9.99", condition: "Erectile Dysfunction" },
@@ -606,13 +606,12 @@ export async function seedProducts() {
       if (!variant) continue;
       variantCount++;
 
-      if (CREATE_INVENTORY) {
-        await db
+      await db
           .insert(inventory)
           .values({ variantId: variant.id, quantity: 100, lowStockThreshold: 10 })
           .onConflictDoNothing();
         inventoryCount++;
-      }
+
     }
   }
 

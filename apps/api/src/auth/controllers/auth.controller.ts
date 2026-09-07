@@ -33,6 +33,7 @@ import {
   MfaLoginVerifySchema,
   MfaRecoverySchema,
   MfaRegenerateSchema,
+  UpdateProfileSchema,
 } from "@excelrx/types";
 import type {
   RegisterDto,
@@ -47,6 +48,7 @@ import type {
   MfaLoginVerifyDto,
   MfaRecoveryDto,
   MfaRegenerateDto,
+  UpdateProfileDto,
 } from "@excelrx/types";
 import { ZodValidationPipe } from "../../common/pipes/zod-validation.pipe";
 import { Public } from "../../common/decorators/public.decorator";
@@ -389,6 +391,17 @@ export class AuthController {
     return this.authService.getProfile(user.sub);
   }
 
+  @UseGuards(JwtAuthGuard)
+  @RequireAuthOnly()
+  @Patch("me")
+  @SkipThrottle()
+  async updateProfile(
+    @CurrentUser() user: JwtPayload,
+    @Body(new ZodValidationPipe(UpdateProfileSchema)) dto: UpdateProfileDto,
+  ) {
+    return this.authService.updateProfile(user.sub, dto);
+  }
+
   // ─── User Addresses ─────────────────────────────────────
 
   @UseGuards(JwtAuthGuard)
@@ -436,6 +449,16 @@ export class AuthController {
     },
   ) {
     return this.authService.updateAddress(user.sub, id, body);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @RequireAuthOnly()
+  @Patch("me/addresses/:id/default")
+  async setDefaultAddress(
+    @CurrentUser() user: JwtPayload,
+    @Param("id") id: string,
+  ) {
+    return this.authService.setDefaultAddress(user.sub, id);
   }
 
   @UseGuards(JwtAuthGuard)

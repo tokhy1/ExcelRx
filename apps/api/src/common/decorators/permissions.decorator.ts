@@ -16,6 +16,15 @@ export const Permissions = (...permissions: string[]) =>
   SetMetadata(PERMISSIONS_KEY, permissions);
 
 /**
+ * `@PermissionsAny("orders:refund", "orders:refund_partial")` — marks a handler
+ * with granular permissions where the caller must hold AT LEAST ONE of the specified permissions.
+ */
+export const PERMISSIONS_ANY_KEY = "permissions_any";
+
+export const PermissionsAny = (...permissions: string[]) =>
+  SetMetadata(PERMISSIONS_ANY_KEY, permissions);
+
+/**
  * `@Roles("Admin", "SuperAdmin")` — legacy role-name-only check. Used when
  * hierarchy is all that matters (e.g. "any admin can do this"). The
  * PermissionsGuard loads the user's roles fresh from the DB and accepts the

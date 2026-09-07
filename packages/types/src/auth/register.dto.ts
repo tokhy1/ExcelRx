@@ -40,6 +40,13 @@ export const RegisterSchema = z
       .coerce
       .date()
       .min(MIN_BIRTH_DATE, "Date of birth is invalid"),
+    termsAccepted: z.boolean({ required_error: "You must accept the Terms and Conditions" }).refine((val) => val === true, {
+      message: "You must accept the Terms and Conditions",
+    }),
+    dataProcessingConsent: z.boolean({ required_error: "You must consent to health data processing" }).refine((val) => val === true, {
+      message: "You must consent to health data processing",
+    }),
+    gpNotificationConsent: z.boolean().optional().default(false),
   })
   .refine(
     (data) => {

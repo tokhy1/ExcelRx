@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useAuth } from "@/lib/auth-store";
+import { useAuth, authActions } from "@/lib/auth-store";
+import { apiFetch } from "@/lib/api-client";
 import { Button } from "@excelrx/ui";
 import { User, ShieldCheck, CheckCircle2, AlertCircle } from "lucide-react";
 
@@ -14,17 +15,40 @@ export default function ProfilePage() {
   const [dateOfBirth, setDateOfBirth] = useState(user?.dateOfBirth || "");
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setSaved(false);
-    // Profile is verified against medical records
-    setTimeout(() => {
-      setSaving(false);
+    setError(null);
+
+    try {
+      const updatedUser = await apiFetch<any>("/auth/me", {
+        method: "PATCH",
+        body: JSON.stringify({
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          phone: phone.trim() || undefined,
+        }),
+      });
+
+      const currentState = authActions.getState();
+      if (updatedUser && currentState.accessToken) {
+        authActions.setSession(
+          { ...(currentState.user as any), ...updatedUser },
+          currentState.accessToken,
+          currentState.csrfToken ?? undefined,
+        );
+      }
+
       setSaved(true);
-      setTimeout(() => setSaved(false), 3000);
-    }, 600);
+      setTimeout(() => setSaved(false), 4000);
+    } catch (err: unknown) {
+      setError((err as Error).message || "Failed to update profile details");
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (!user) return null;
@@ -58,6 +82,13 @@ export default function ProfilePage() {
           <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-xs text-emerald-700 font-semibold flex items-center gap-2">
             <CheckCircle2 className="size-4 shrink-0" />
             <span>Profile information updated successfully.</span>
+          </div>
+        )}
+
+        {error && (
+          <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-700 font-semibold flex items-center gap-2">
+            <AlertCircle className="size-4 shrink-0" />
+            <span>{error}</span>
           </div>
         )}
 

@@ -14,45 +14,72 @@ import {
   roles,
 } from "@excelrx/database";
 import { eq, and } from "@excelrx/database";
-import { PERMISSIONS_KEY, ROLES_KEY, REQUIRE_AUTH_ONLY_KEY } from "../decorators/permissions.decorator";
+import {
+  PERMISSIONS_KEY,
+  PERMISSIONS_ANY_KEY,
+  ROLES_KEY,
+  REQUIRE_AUTH_ONLY_KEY,
+} from "../decorators/permissions.decorator";
 import { IS_PUBLIC_KEY } from "../guards/jwt-auth.guard";
 import type { Database } from "@excelrx/database";
 
 /**
+ * Checks whether an endpoint is on the self-recovery / critical account allowlist.
+ * Allows users who have not yet verified email, must change password, or are setting up MFA
+ * to perform self-recovery operations without being locked out.
+ */
+function isAllowlistedSelfRecovery(
+  method: string,
+  req: { originalUrl?: string; url?: string; path?: string },
+): boolean {
+  const m = method.toUpperCase();
+  const raw = (req.originalUrl ?? req.url ?? req.path ?? "").split("?")[0]!;
+  const path = raw.replace(/^\/api/, "").replace(/\/$/, "");
+
+  if (m === "GET" && (path === "/auth/me" || path === "/me")) return true;
+  if (m === "POST" && (path === "/auth/change-password" || path === "/change-password")) return true;
+  if (
+    m === "POST" &&
+    (path === "/auth/logout" ||
+      path === "/logout" ||
+      path === "/auth/logout-all" ||
+      path === "/logout-all")
+  )
+    return true;
+  if (
+    m === "POST" &&
+    (path === "/auth/mfa/setup" ||
+      path === "/mfa/setup" ||
+      path === "/auth/mfa/enable" ||
+      path === "/mfa/enable" ||
+      path === "/auth/mfa/disable" ||
+      path === "/mfa/disable")
+  )
+    return true;
+  if (
+    m === "POST" &&
+    (path === "/auth/mfa/recovery-codes/regenerate" ||
+      path === "/mfa/recovery-codes/regenerate")
+  )
+    return true;
+  if (
+    m === "GET" &&
+    (path === "/auth/mfa/recovery-codes/count" ||
+      path === "/mfa/recovery-codes/count")
+  )
+    return true;
+  if (m === "GET" && (path === "/auth/csrf-token" || path === "/csrf-token")) return true;
+  if (m === "POST" && (path === "/auth/refresh" || path === "/refresh")) return true;
+  if (m === "GET" && (path === "/users/me/data-export" || path === "/me/data-export")) return true;
+
+  return false;
+}
+
+/**
  * PermissionsGuard — granular `resource:action` RBAC enforcement.
- *
- * Background (audit B12): the previous implementation compared the JWT
- * `roles` array against strings in `@Permissions(...)` metadata — which
- * meant `@Permissions("prescriptions:approve")` only passed if the user had
- * a *role literally named* `"prescriptions:approve"`. The real granular
- * `permissions` / `role_permissions` tables in the DB were seeded but never
- * consulted. This rewrite is the correct design:
- *
- *   1. The guard resolves the calling user's permission set by joining:
- *        user_roles → role_permissions → permissions
- *      and returns distinct `resource:action` strings.
- *   2. The result is cached in an in-memory LRU keyed by `(userId,
- *      tokenVersion)` for the request lifetime. The cache is invalidated
- *      automatically when `users.token_version` changes (rotation on logout,
- *      password reset, role assignment, refresh-token reuse).
- *   3. We adopt DENY-BY-DEFAULT for any non-`@Public()` handler that lacks
- *      explicit `@Permissions(...)` metadata. Previous code returned `true`
- *      (allow) when metadata was absent, which silently neutered the guard —
- *      no route currently used the decorator, so no route was actually
- *      authorised. The default-deny stance forces developers to explicitly
- *      annotate every protected route.
- *
- * Deny-by-default can be opted out of with the `@Roles(...)` decorator
- * (returns true if the user has ANY of the named roles, regardless of
- * granular permissions — used for admin-only endpoints like "Manage Users"
- * where hierarchy matters more than granularity).
  */
 @Injectable()
 export class PermissionsGuard implements CanActivate {
-  // Simple bounded in-memory cache: 1000 users × ~perm sets, GC'd by Map
-  // insertion order. No expiry needed because the key includes
-  // tokenVersion — any bump (logout, role change, password reset)
-  // invalidates instantly.
   private readonly cache = new Map<string, string[]>();
   private readonly CACHE_MAX = 1000;
 
@@ -66,8 +93,50 @@ export class PermissionsGuard implements CanActivate {
     ]);
     if (isPublic) return true;
 
-    // Handlers marked with @RequireAuthOnly() bypass RBAC but still require auth
-    // (auth is enforced by JwtAuthGuard which runs before this guard).
+    const request = context.switchToHttp().getRequest();
+    const user = request.user as
+      | {
+          sub?: string;
+          roles?: string[];
+          permissions?: string[];
+          emailVerified?: boolean;
+          mustChangePassword?: boolean;
+          mfaEnabled?: boolean;
+        }
+      | undefined;
+
+    if (!user || !user.sub) {
+      throw new ForbiddenException("No authenticated user in request context");
+    }
+
+    // Load and attach user's effective permissions to request.user so services
+    // can make permission-aware decisions without relying on stale JWT role snapshots.
+    const permSet = await this.loadUserPermissions(user.sub);
+    user.permissions = permSet;
+
+    // Check allowlisted self-recovery routes before applying gates
+    const isAllowlisted = isAllowlistedSelfRecovery(request.method, request);
+
+    if (!isAllowlisted) {
+      if (user.emailVerified === false) {
+        throw new ForbiddenException("Email verification is required before accessing this resource");
+      }
+
+      if (user.mustChangePassword === true) {
+        throw new ForbiddenException("Password change is required before accessing this resource");
+      }
+
+      const userRoleNames = await this.loadUserRoleNames(user.sub);
+      const STAFF_ROLES = ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support"];
+      const isStaff = userRoleNames.some((r) => STAFF_ROLES.includes(r));
+      if (isStaff && user.mfaEnabled === false) {
+        throw new ForbiddenException(
+          "MFA enrollment is mandatory for staff members before accessing this resource",
+        );
+      }
+    }
+
+    // Handlers marked with @RequireAuthOnly() bypass granular RBAC check
     const requireAuthOnly = this.reflector.getAllAndOverride<boolean>(
       REQUIRE_AUTH_ONLY_KEY,
       [context.getHandler(), context.getClass()],
@@ -79,48 +148,29 @@ export class PermissionsGuard implements CanActivate {
       [context.getHandler(), context.getClass()],
     ) ?? [];
 
+    const requiredAnyPermissions = this.reflector.getAllAndOverride<string[]>(
+      PERMISSIONS_ANY_KEY,
+      [context.getHandler(), context.getClass()],
+    ) ?? [];
+
     const requiredRoles = this.reflector.getAllAndOverride<string[]>(ROLES_KEY, [
       context.getHandler(),
       context.getClass(),
     ]) ?? [];
 
-    // Deny-by-default if neither permissions nor roles metadata is present:
-    // a forgotten decorator should fail closed, not allow admin endpoints to
-    // be hit by any authenticated user.
-    if (requiredPermissions.length === 0 && requiredRoles.length === 0) {
+    // Deny-by-default if no permissions or roles annotations are present
+    if (
+      requiredPermissions.length === 0 &&
+      requiredAnyPermissions.length === 0 &&
+      requiredRoles.length === 0
+    ) {
       throw new ForbiddenException(
         "Access denied: this endpoint has no @Permissions(...) or @Roles(...) annotation. " +
           "Deny-by-default — add an explicit annotation to expose it.",
       );
     }
 
-    const request = context.switchToHttp().getRequest();
-    const user = request.user as
-      | { sub?: string; roles?: string[]; emailVerified?: boolean; mustChangePassword?: boolean; mfaEnabled?: boolean }
-      | undefined;
-    if (!user || !user.sub) {
-      throw new ForbiddenException("No authenticated user in request context");
-    }
-
-    if (user.emailVerified === false) {
-      throw new ForbiddenException("Email verification is required before accessing this resource");
-    }
-
-    if (user.mustChangePassword === true) {
-      throw new ForbiddenException("Password change is required before accessing this resource");
-    }
-
-    const userRoleNames = await this.loadUserRoleNames(user.sub);
-    const STAFF_ROLES = ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support"];
-    const isStaff = userRoleNames.some((r) => STAFF_ROLES.includes(r));
-    if (isStaff && user.mfaEnabled === false) {
-      throw new ForbiddenException("MFA enrollment is mandatory for staff members before accessing this resource");
-    }
-
-    // Load the user's permission set (cached by (userId, tokenVersion)).
-    const permSet = await this.loadUserPermissions(user.sub);
-
-    // Check granular permissions — must hold ALL required (every, not some).
+    // Check ALL required permissions (AND)
     if (requiredPermissions.length > 0) {
       const ok = requiredPermissions.every((p) => permSet.includes(p));
       if (!ok) {
@@ -130,11 +180,19 @@ export class PermissionsGuard implements CanActivate {
       }
     }
 
-    // Check role-name membership — must hold AT LEAST ONE of the names.
-    // Loaded from the DB alongside permissions (above), not trusted from the
-    // JWT payload alone (payload roles are a snapshot at login; this guard is
-    // the source of truth for the request).
+    // Check ANY required permissions (OR)
+    if (requiredAnyPermissions.length > 0) {
+      const ok = requiredAnyPermissions.some((p) => permSet.includes(p));
+      if (!ok) {
+        throw new ForbiddenException(
+          `Missing at least one required permission: ${requiredAnyPermissions.join(", ")}`,
+        );
+      }
+    }
+
+    // Check role-name membership (OR)
     if (requiredRoles.length > 0) {
+      const userRoleNames = await this.loadUserRoleNames(user.sub);
       const ok = requiredRoles.some((r) => userRoleNames.includes(r));
       if (!ok) {
         throw new ForbiddenException(

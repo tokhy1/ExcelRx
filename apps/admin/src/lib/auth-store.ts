@@ -12,6 +12,7 @@ export interface AuthUser {
   mustChangePassword?: boolean;
   mfaEnabled: boolean;
   roles: string[];
+  permissions?: string[];
 }
 
 export type AuthStatus = "loading" | "authenticated" | "guest";

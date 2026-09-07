@@ -72,4 +72,10 @@ export class CatalogController {
   async getProduct(@Param("slug") slug: string) {
     return this.catalogService.getProductBySlug(slug);
   }
+
+  @Public()
+  @Get("team")
+  async getTeam() {
+    return this.catalogService.getTeam();
+  }
 }

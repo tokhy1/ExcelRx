@@ -36,9 +36,11 @@ interface InventoryItem {
 interface StockHistoryEntry {
   id: string;
   date: string;
+  delta: number;
   quantityBefore: number | null;
   quantityAfter: number;
-  reason: string;
+  reason: string | null;
+  sourceType: string | null;
   user: string;
 }
 
@@ -480,6 +482,93 @@ function InventoryContent() {
         )}
       </div>
 
+      {/* Edit Inventory Modal */}
+      {editing && (
+        <div
+          className="fixed inset-0 bg-ink-primary/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in"
+          onClick={() => setEditing(null)}
+        >
+          <div
+            className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 max-w-md w-full shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="text-base font-extrabold text-ink-primary">Adjust Inventory</h3>
+                <p className="text-xs text-ink-muted mt-0.5">
+                  {editing.productName} {editing.strength ? `(${editing.strength})` : ""} — {editing.sku}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditing(null)}
+                className="text-ink-muted hover:text-ink-primary text-sm font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                  Stock On Hand (Physical Count) *
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  value={form.quantity}
+                  onChange={(e) => setForm((prev) => ({ ...prev, quantity: e.target.value }))}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                  Low Stock Alert Threshold *
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  value={form.lowStockThreshold}
+                  onChange={(e) => setForm((prev) => ({ ...prev, lowStockThreshold: e.target.value }))}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-ink-muted uppercase mb-1">
+                  Reason for Adjustment (Audit Trail)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Routine delivery restock, Damaged batch write-off"
+                  value={form.reason}
+                  onChange={(e) => setForm((prev) => ({ ...prev, reason: e.target.value }))}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditing(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 text-ink-secondary text-xs font-bold hover:bg-slate-200 transition-all"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={save}
+                className="px-4 py-2 rounded-xl bg-primary-brand text-surface-brand text-xs font-bold hover:bg-accent-brand hover:text-ink-primary transition-all"
+              >
+                Save Adjustment
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* History Modal */}
       {historyOpen && (
         <div
@@ -493,7 +582,7 @@ function InventoryContent() {
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
               <div className="flex items-center gap-2">
                 <History className="size-5 text-accent-brand" />
-                <h3 className="text-base font-extrabold text-ink-primary">Stock Audit Trail</h3>
+                <h3 className="text-base font-extrabold text-ink-primary">Stock Movement Ledger</h3>
               </div>
               <button
                 type="button"
@@ -518,24 +607,58 @@ function InventoryContent() {
                   <thead className="border-b border-slate-100 text-ink-muted font-bold uppercase sticky top-0 bg-surface-light">
                     <tr>
                       <th className="py-2.5 px-3">Date</th>
-                      <th className="py-2.5 px-3">Change</th>
+                      <th className="py-2.5 px-3">Delta</th>
+                      <th className="py-2.5 px-3">Balance</th>
+                      <th className="py-2.5 px-3">Source</th>
                       <th className="py-2.5 px-3">Reason</th>
-                      <th className="py-2.5 px-3">Admin/Staff</th>
+                      <th className="py-2.5 px-3">Actor</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {history.map((h) => (
-                      <tr key={h.id}>
-                        <td className="py-2.5 px-3 text-ink-muted">
-                          {new Date(h.date).toLocaleString("en-GB")}
-                        </td>
-                        <td className="py-2.5 px-3 font-bold text-ink-primary">
-                          {h.quantityBefore ?? "—"} → {h.quantityAfter}
-                        </td>
-                        <td className="py-2.5 px-3 text-ink-secondary">{h.reason || "Adjustment"}</td>
-                        <td className="py-2.5 px-3 font-medium text-ink-primary">{h.user}</td>
-                      </tr>
-                    ))}
+                    {history.map((h) => {
+                      const isPositive = h.delta > 0;
+                      const isNegative = h.delta < 0;
+                      return (
+                        <tr key={h.id} className="hover:bg-slate-50/60 transition-colors">
+                          <td className="py-2.5 px-3 text-ink-muted whitespace-nowrap">
+                            {new Date(h.date).toLocaleString("en-GB", {
+                              day: "2-digit",
+                              month: "short",
+                              year: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span
+                              className={`inline-flex items-center px-1.5 py-0.5 rounded-md font-mono text-[11px] font-bold ${
+                                isPositive
+                                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                  : isNegative
+                                  ? "bg-rose-50 text-rose-700 border border-rose-200"
+                                  : "bg-slate-100 text-slate-600"
+                              }`}
+                            >
+                              {isPositive ? `+${h.delta}` : h.delta}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 font-semibold text-ink-primary whitespace-nowrap">
+                            {h.quantityBefore ?? 0} → {h.quantityAfter}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 capitalize">
+                              {h.sourceType?.replace(/_/g, " ") || "adjustment"}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-ink-secondary max-w-xs truncate" title={h.reason || ""}>
+                            {h.reason || "—"}
+                          </td>
+                          <td className="py-2.5 px-3 font-medium text-ink-primary text-[11px] whitespace-nowrap">
+                            {h.user}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               )}

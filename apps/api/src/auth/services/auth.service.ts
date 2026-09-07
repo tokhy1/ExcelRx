@@ -18,8 +18,10 @@ import {
   roles,
   userAddresses,
   medicalHistory,
+  rolePermissions,
+  permissions,
 } from "@excelrx/database";
-import { and, eq, ne } from "@excelrx/database";
+import { and, eq, ne, inArray } from "@excelrx/database";
 import { EmailService } from "../../email/email.service";
 import { AuditService } from "../../audit/audit.module";
 import { AUDIT_ACTIONS } from "@excelrx/database";
@@ -313,10 +315,66 @@ export class AuthService {
 
     const roleNames = await loadRoleNames(db, userId);
 
+    // Resolve granular permissions so the front-end can drive UI visibility
+    // without a separate round-trip. Same join as PermissionsGuard.
+    const permRows = await db
+      .select({ resource: permissions.resource, action: permissions.action })
+      .from(userRoles)
+      .innerJoin(rolePermissions as any, eq(userRoles.roleId, rolePermissions.roleId))
+      .innerJoin(permissions as any, eq(rolePermissions.permissionId, permissions.id))
+      .where(eq(userRoles.userId, userId));
+
+    const userPermissions = Array.from(
+      new Set(permRows.map((r: { resource: string; action: string }) => `${r.resource}:${r.action}`)),
+    );
+
     return {
       ...user,
       roles: roleNames,
+      permissions: userPermissions,
     };
+  }
+
+  async updateProfile(
+    userId: string,
+    data: {
+      firstName?: string;
+      lastName?: string;
+      phone?: string | null;
+      dateOfBirth?: string | null;
+    },
+  ) {
+    const [existing] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    if (!existing) {
+      throw new NotFoundException("User not found");
+    }
+
+    const updateData: Record<string, unknown> = { updatedAt: new Date() };
+    if (data.firstName !== undefined) updateData.firstName = data.firstName;
+    if (data.lastName !== undefined) updateData.lastName = data.lastName;
+    if (data.phone !== undefined) updateData.phone = data.phone;
+    if (data.dateOfBirth !== undefined)
+      updateData.dateOfBirth = data.dateOfBirth ? new Date(data.dateOfBirth) : null;
+
+    const [updated] = await db
+      .update(users)
+      .set(updateData)
+      .where(eq(users.id, userId))
+      .returning({
+        id: users.id,
+        email: users.email,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        phone: users.phone,
+        dateOfBirth: users.dateOfBirth,
+      });
+
+    return updated;
   }
 
   // ─── Address Management ─────────────────────────────────────
@@ -338,11 +396,14 @@ export class AuthService {
       isDefault?: boolean;
     },
   ) {
-    const ALLOWED_COUNTRIES = ["GB", "UK", "United Kingdom"];
-    const country = data.country ?? "UK";
-    if (!ALLOWED_COUNTRIES.includes(country)) {
+    // Canonicalize country — accept "GB", "UK", "United Kingdom" but always store "GB"
+    const rawCountry = data.country ?? "GB";
+    const UK_ALIASES = ["GB", "UK", "United Kingdom", "united kingdom", "uk", "gb"];
+    if (!UK_ALIASES.includes(rawCountry)) {
       throw new BadRequestException("Address country must be United Kingdom.");
     }
+    const country = "GB";
+
     const validation = validateLondonPostcode(data.postcode);
     if (!validation.valid) {
       throw new BadRequestException(validation.error || "Please provide a valid UK postcode.");
@@ -351,27 +412,32 @@ export class AuthService {
       throw new BadRequestException(validation.error || "Delivery is currently restricted to London addresses.");
     }
 
-    if (data.isDefault) {
-      await db
-        .update(userAddresses)
-        .set({ isDefault: false })
-        .where(and(eq(userAddresses.userId, userId), eq(userAddresses.type, data.type)));
-    }
+    // Transactional: clear existing default then insert atomically
+    const address = await db.transaction(async (tx) => {
+      if (data.isDefault) {
+        await tx
+          .update(userAddresses)
+          .set({ isDefault: false })
+          .where(and(eq(userAddresses.userId, userId), eq(userAddresses.type, data.type)));
+      }
 
-    const [address] = await db
-      .insert(userAddresses)
-      .values({
-        userId,
-        type: data.type,
-        addressLine1: data.addressLine1,
-        addressLine2: data.addressLine2 ?? null,
-        city: data.city,
-        county: data.county ?? null,
-        postcode: validation.formatted || data.postcode,
-        country,
-        isDefault: data.isDefault ?? false,
-      })
-      .returning();
+      const [inserted] = await tx
+        .insert(userAddresses)
+        .values({
+          userId,
+          type: data.type,
+          addressLine1: data.addressLine1,
+          addressLine2: data.addressLine2 ?? null,
+          city: data.city,
+          county: data.county ?? null,
+          postcode: validation.formatted || data.postcode,
+          country,
+          isDefault: data.isDefault ?? false,
+        })
+        .returning();
+
+      return inserted;
+    });
 
     return address;
   }
@@ -400,11 +466,12 @@ export class AuthService {
       throw new NotFoundException("Address not found");
     }
 
-    const ALLOWED_COUNTRIES = ["GB", "UK", "United Kingdom"];
-    if (data.country && !ALLOWED_COUNTRIES.includes(data.country)) {
+    // Canonicalize country — accept "GB", "UK", "United Kingdom" but always store "GB"
+    const UK_ALIASES = ["GB", "UK", "United Kingdom", "united kingdom", "uk", "gb"];
+    if (data.country && !UK_ALIASES.includes(data.country)) {
       throw new BadRequestException("Address country must be United Kingdom.");
     }
-    let formattedPostcode = data.postcode;
+    let formattedPostcode: string | undefined = undefined;
     if (data.postcode) {
       const validation = validateLondonPostcode(data.postcode);
       if (!validation.valid) {
@@ -414,7 +481,8 @@ export class AuthService {
       if (targetType === "shipping" && !validation.isLondon) {
         throw new BadRequestException(validation.error || "Delivery is currently restricted to London addresses.");
       }
-      formattedPostcode = validation.formatted;
+      // 5.3: store the normalized form, not the raw input
+      formattedPostcode = validation.formatted ?? data.postcode;
     }
 
     const updateData: Record<string, unknown> = { updatedAt: new Date() };
@@ -423,30 +491,37 @@ export class AuthService {
     if (data.addressLine2 !== undefined) updateData.addressLine2 = data.addressLine2;
     if (data.city !== undefined) updateData.city = data.city;
     if (data.county !== undefined) updateData.county = data.county;
-    if (data.postcode !== undefined) updateData.postcode = data.postcode;
-    if (data.country !== undefined) updateData.country = data.country;
+    // 5.3 fix: write normalized postcode, not raw
+    if (data.postcode !== undefined) updateData.postcode = formattedPostcode ?? data.postcode;
+    // 5.1 fix: always canonicalize to GB
+    if (data.country !== undefined) updateData.country = "GB";
 
-    if (data.isDefault === true) {
-      updateData.isDefault = true;
-      await db
+    // 5.4: transactional default-switch + update
+    const updated = await db.transaction(async (tx) => {
+      if (data.isDefault === true) {
+        updateData.isDefault = true;
+        await tx
+          .update(userAddresses)
+          .set({ isDefault: false })
+          .where(
+            and(
+              eq(userAddresses.userId, userId),
+              eq(userAddresses.type, existing.type),
+              ne(userAddresses.id, addressId),
+            ),
+          );
+      } else if (data.isDefault === false) {
+        updateData.isDefault = false;
+      }
+
+      const [result] = await tx
         .update(userAddresses)
-        .set({ isDefault: false })
-        .where(
-          and(
-            eq(userAddresses.userId, userId),
-            eq(userAddresses.type, existing.type),
-            ne(userAddresses.id, addressId),
-          ),
-        );
-    } else if (data.isDefault === false) {
-      updateData.isDefault = false;
-    }
+        .set(updateData)
+        .where(eq(userAddresses.id, addressId))
+        .returning();
 
-    const [updated] = await db
-      .update(userAddresses)
-      .set(updateData)
-      .where(eq(userAddresses.id, addressId))
-      .returning();
+      return result;
+    });
 
     return updated;
   }
@@ -462,6 +537,47 @@ export class AuthService {
     }
 
     return { success: true };
+  }
+
+  /**
+   * PATCH /auth/me/addresses/:id/default
+   * Promotes a single address to the default for its type, clearing any prior
+   * default in the same slot — without touching other fields.
+   */
+  async setDefaultAddress(userId: string, addressId: string) {
+    const [address] = await db
+      .select()
+      .from(userAddresses)
+      .where(and(eq(userAddresses.id, addressId), eq(userAddresses.userId, userId)))
+      .limit(1);
+
+    if (!address) {
+      throw new NotFoundException("Address not found");
+    }
+
+    // Transactional: clear previous default then promote atomically
+    const updated = await db.transaction(async (tx) => {
+      await tx
+        .update(userAddresses)
+        .set({ isDefault: false })
+        .where(
+          and(
+            eq(userAddresses.userId, userId),
+            eq(userAddresses.type, address.type),
+            ne(userAddresses.id, addressId),
+          ),
+        );
+
+      const [result] = await tx
+        .update(userAddresses)
+        .set({ isDefault: true, updatedAt: new Date() })
+        .where(eq(userAddresses.id, addressId))
+        .returning();
+
+      return result;
+    });
+
+    return updated;
   }
 
   // ─── Medical History ─────────────────────────────────────

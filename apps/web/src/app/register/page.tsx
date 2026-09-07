@@ -68,6 +68,9 @@ export default function RegisterPage() {
             lastName: form.lastName,
             phone: form.phone,
             dateOfBirth: form.dateOfBirth,
+            termsAccepted: consents.terms,
+            dataProcessingConsent: consents.data,
+            gpNotificationConsent: consents.gp,
           }),
         }
       );

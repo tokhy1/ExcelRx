@@ -17,7 +17,7 @@ import { InvoiceService } from "./invoice.service";
 import { StorageService } from "@excelrx/storage";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
-import { RequireAuthOnly, Roles } from "../common/decorators/permissions.decorator";
+import { RequireAuthOnly, Permissions } from "../common/decorators/permissions.decorator";
 import type { JwtPayload } from "../common/decorators/current-user.decorator";
 import { z } from "zod";
 
@@ -62,12 +62,14 @@ export class OrdersController {
   @Get(":id")
   @RequireAuthOnly()
   async getOrder(@CurrentUser() user: JwtPayload, @Param("id") id: string) {
-    const isStaff = user.roles?.some((r) => ["SuperAdmin", "Admin", "Pharmacist", "Doctor"].includes(r));
+    const isStaff =
+      user.permissions?.includes("orders:read") ||
+      user.roles?.some((r) => ["SuperAdmin", "Admin", "Pharmacist", "Doctor", "Support"].includes(r));
     return this.ordersService.getOrderById(id, isStaff ? undefined : user.sub);
   }
 
   @Patch(":id/status")
-  @Roles("SuperAdmin", "Admin", "Pharmacist", "Doctor")
+  @Permissions("orders:manage_status")
   @HttpCode(HttpStatus.OK)
   async updateStatus(
     @CurrentUser() user: JwtPayload,
@@ -94,7 +96,9 @@ export class OrdersController {
     @CurrentUser() user: JwtPayload,
     @Param("id") id: string,
   ) {
-    const isStaff = user.roles?.some((r) => ["SuperAdmin", "Admin", "Pharmacist", "Doctor"].includes(r));
+    const isStaff =
+      user.permissions?.includes("orders:read") ||
+      user.roles?.some((r) => ["SuperAdmin", "Admin", "Pharmacist", "Doctor", "Support"].includes(r));
     const order = await this.ordersService.getOrderById(id, isStaff ? undefined : user.sub);
     if (!order) {
       throw new BadRequestException("Order not found");
@@ -111,7 +115,9 @@ export class OrdersController {
     @CurrentUser() user: JwtPayload,
     @Param("id") id: string,
   ) {
-    const isStaff = user.roles?.some((r) => ["SuperAdmin", "Admin", "Pharmacist", "Doctor"].includes(r));
+    const isStaff =
+      user.permissions?.includes("orders:read") ||
+      user.roles?.some((r) => ["SuperAdmin", "Admin", "Pharmacist", "Doctor", "Support"].includes(r));
     const order = await this.ordersService.getOrderById(id, isStaff ? undefined : user.sub);
     if (!order) {
       throw new BadRequestException("Order not found");
@@ -132,7 +138,7 @@ export class OrdersController {
   }
 
   @Patch(":id")
-  @Roles("SuperAdmin", "Admin", "Pharmacist", "Doctor")
+  @Permissions("orders:manage_status")
   @HttpCode(HttpStatus.OK)
   async updateOrder(
     @CurrentUser() user: JwtPayload,
@@ -141,4 +147,32 @@ export class OrdersController {
   ) {
     return this.ordersService.updateOrder(id, body);
   }
+
+  /** Patient-facing: snapshot the final shipping address into an order. */
+  @Patch(":id/shipping-address")
+  @RequireAuthOnly()
+  @HttpCode(HttpStatus.OK)
+  async updateShippingAddress(
+    @CurrentUser() user: JwtPayload,
+    @Param("id") id: string,
+    @Body() body: unknown,
+  ) {
+    const schema = z.object({
+      name: z.string().optional(),
+      line1: z.string().min(1, "Address line 1 is required"),
+      line2: z.string().optional(),
+      city: z.string().min(1, "City is required"),
+      county: z.string().optional(),
+      postcode: z.string().min(1, "Postcode is required"),
+      country: z.string().default("GB"),
+    });
+    const parsed = schema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException(
+        parsed.error.issues.map((i) => i.message).join(", "),
+      );
+    }
+    return this.ordersService.updateShippingAddress(id, user.sub, parsed.data);
+  }
 }
+

@@ -10,13 +10,13 @@ export class SettingsController {
   constructor(private readonly settingsService: SettingsService) {}
 
   @Get()
-  @Permissions("settings.read")
+  @Permissions("settings:read")
   findAll() {
     return this.settingsService.findAll();
   }
 
   @Patch(":key")
-  @Permissions("settings.update")
+  @Permissions("settings:update")
   update(@Param("key") key: string, @Body("value") value: string) {
     return this.settingsService.update(key, value);
   }

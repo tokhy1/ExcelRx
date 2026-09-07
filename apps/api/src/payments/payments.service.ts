@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, ConflictException, Logger } from "@nestjs/common";
+import { Injectable, BadRequestException, ConflictException, ForbiddenException, Logger } from "@nestjs/common";
 import Stripe from "stripe";
 import { randomUUID } from "crypto";
 import { db } from "@excelrx/database";
@@ -16,6 +16,7 @@ import {
   treatmentProducts,
   invoices,
   inventory,
+  inventoryMovements,
   users,
   settings,
   auditLogs,
@@ -152,22 +153,25 @@ export class PaymentsService {
       }
     }
 
-    // --- Stock guard (prevents overselling) ---
-    // The requested quantity for any variant must not exceed available
-    // inventory. Inventory is decremented later, at payment success; this is the
-    // authoritative pre-charge check so we never take payment for stock we
-    // cannot fulfil.
+    // --- Stock guard (prevents overselling, accounts for reservations) ---
+    // Check available = quantity - reserved_quantity to prevent taking payment
+    // for stock already reserved by concurrent checkouts.
     const invRows = await db
-      .select({ variantId: inventory.variantId, quantity: inventory.quantity })
+      .select({
+        variantId: inventory.variantId,
+        quantity: inventory.quantity,
+        reservedQuantity: inventory.reservedQuantity,
+      })
       .from(inventory)
       .where(inArray(inventory.variantId, variantIds));
-    const invByVariant = new Map(invRows.map((r) => [r.variantId, r.quantity]));
+    const invByVariant = new Map(invRows.map((r) => [r.variantId, r]));
     for (const item of dto.items) {
-      const available = invByVariant.get(item.variantId) ?? 0;
+      const inv = invByVariant.get(item.variantId);
+      const available = inv ? inv.quantity - inv.reservedQuantity : 0;
       if (item.quantity > available) {
         const v = variantRecords.find((vr) => vr.id === item.variantId);
         throw new BadRequestException(
-          `Only ${available} of "${v?.productName ?? "this item"}" in stock. Please reduce the quantity.`,
+          `Only ${available} of "${v?.productName ?? "this item"}" available. Please reduce the quantity.`,
         );
       }
     }
@@ -351,6 +355,47 @@ export class PaymentsService {
         toStatus: "payment_pending",
         note: "Payment intent created",
       });
+
+      // --- Reserve stock for all items ---
+      // Guarded UPDATE: only succeeds if available (quantity - reserved) >= requested.
+      // Idempotent via the movement unique index on (source_type, source_id, variant_id).
+      for (const item of dto.items!) {
+        const [reserveResult] = await tx
+          .update(inventory)
+          .set({
+            reservedQuantity: sql`${inventory.reservedQuantity} + ${item.quantity}`,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(inventory.variantId, item.variantId),
+              sql`${inventory.quantity} - ${inventory.reservedQuantity} >= ${item.quantity}`,
+            ),
+          )
+          .returning({ id: inventory.id, quantity: inventory.quantity, reserved: inventory.reservedQuantity });
+
+        if (!reserveResult) {
+          const v = variantRecords.find((vr) => vr.id === item.variantId);
+          throw new BadRequestException(
+            `Insufficient available stock for "${v?.productName ?? item.variantId}" to reserve. Please try again.`,
+          );
+        }
+
+        // Write reservation movement (idempotent — onConflictDoNothing on the unique index)
+        await tx
+          .insert(inventoryMovements)
+          .values({
+            variantId: item.variantId,
+            delta: -item.quantity, // negative = stock reserved/unavailable
+            quantityBefore: reserveResult.reserved - item.quantity,
+            quantityAfter: reserveResult.reserved,
+            reason: `Reserved for order ${claimed.id}`,
+            sourceType: "reservation",
+            sourceId: claimed.id,
+            actorId: dto.userId,
+          })
+          .onConflictDoNothing();
+      }
 
       return {
         clientSecret: paymentIntent.client_secret,
@@ -811,6 +856,7 @@ export class PaymentsService {
         .innerJoin(products, eq(productVariants.productId, products.id))
         .where(eq(orderItems.orderId, orderId));
 
+      // OTC items are decremented at payment; POM items are deducted at dispense.
       const otcItems = items.filter((item) => !item.isPrescriptionOnly);
       if (otcItems.length === 0) {
         this.logger.log(`Order ${orderId} contains only prescription items; inventory deduction deferred to pharmacist dispensing`);
@@ -819,10 +865,12 @@ export class PaymentsService {
 
       await db.transaction(async (tx) => {
         for (const item of otcItems) {
-          const result = await tx
+          const [result] = await tx
             .update(inventory)
             .set({
+              // Decrement both quantity AND reserved_quantity (convert reservation → actual deduction)
               quantity: sql`${inventory.quantity} - ${item.quantity}`,
+              reservedQuantity: sql`GREATEST(${inventory.reservedQuantity} - ${item.quantity}, 0)`,
               updatedAt: new Date(),
             })
             .where(
@@ -833,14 +881,28 @@ export class PaymentsService {
             )
             .returning({ id: inventory.id, quantity: inventory.quantity, lowStockThreshold: inventory.lowStockThreshold });
 
-          if (result.length === 0) {
+          if (!result) {
             throw new Error(`Insufficient stock for variant ${item.variantId}, requested ${item.quantity}`);
           }
 
-          const updated = result[0]!;
-          if (updated.quantity <= updated.lowStockThreshold) {
-            this.logger.warn(`LOW STOCK: variant ${item.variantId} quantity=${updated.quantity} threshold=${updated.lowStockThreshold}`);
+          if (result.quantity <= result.lowStockThreshold) {
+            this.logger.warn(`LOW STOCK: variant ${item.variantId} quantity=${result.quantity} threshold=${result.lowStockThreshold}`);
           }
+
+          // Write payment_deduction movement
+          await tx
+            .insert(inventoryMovements)
+            .values({
+              variantId: item.variantId,
+              delta: -item.quantity,
+              quantityBefore: result.quantity + item.quantity,
+              quantityAfter: result.quantity,
+              reason: `Payment deduction for order ${orderId}`,
+              sourceType: "payment_deduction",
+              sourceId: orderId,
+              actorId: null,
+            })
+            .onConflictDoNothing();
         }
       });
     } catch (err: unknown) {
@@ -1050,6 +1112,40 @@ export class PaymentsService {
       note: "Payment failed",
     });
 
+    // Release inventory reservations so stock is available for other customers.
+    try {
+      const items = await db
+        .select({ variantId: orderItems.variantId, quantity: orderItems.quantity })
+        .from(orderItems)
+        .where(eq(orderItems.orderId, orderId));
+
+      for (const item of items) {
+        await db
+          .update(inventory)
+          .set({
+            reservedQuantity: sql`GREATEST(${inventory.reservedQuantity} - ${item.quantity}, 0)`,
+            updatedAt: new Date(),
+          })
+          .where(eq(inventory.variantId, item.variantId));
+
+        await db
+          .insert(inventoryMovements)
+          .values({
+            variantId: item.variantId,
+            delta: item.quantity, // positive = stock freed
+            quantityBefore: 0, // approximate; reservation release doesn't change quantity
+            quantityAfter: 0,
+            reason: `Reservation released: payment failed for order ${orderId}`,
+            sourceType: "reservation_release",
+            sourceId: `fail:${orderId}`,
+            actorId: null,
+          })
+          .onConflictDoNothing();
+      }
+    } catch (releaseErr: unknown) {
+      this.logger.error(`Failed to release reservations for failed order ${orderId}: ${(releaseErr as Error).message}`);
+    }
+
     this.logger.warn(`Payment failed for order ${orderId}`);
   }
 
@@ -1104,6 +1200,8 @@ export class PaymentsService {
     amount?: number;
     reason?: string;
     changedBy?: string;
+    userPermissions?: string[];
+    userRoles?: string[];
   }) {
     const [order] = await db.select({ id: orders.id, status: orders.status }).from(orders).where(eq(orders.id, dto.orderId)).limit(1);
     if (!order) throw new BadRequestException("Order not found");
@@ -1133,6 +1231,30 @@ export class PaymentsService {
 
     if (remainingRefundablePence <= 0) {
       throw new BadRequestException("This order has already been fully refunded");
+    }
+
+    // Role/permission enforcement:
+    // Users with orders:refund_partial only (e.g. Support) can only issue partial refunds (< remaining balance).
+    const hasFullRefundPerm =
+      dto.userPermissions?.includes("orders:refund") ||
+      dto.userRoles?.includes("SuperAdmin") ||
+      dto.userRoles?.includes("Admin");
+    const hasPartialOnly =
+      !hasFullRefundPerm &&
+      (dto.userPermissions?.includes("orders:refund_partial") || dto.userRoles?.includes("Support"));
+
+    if (hasPartialOnly) {
+      if (!dto.amount) {
+        throw new ForbiddenException(
+          "Support role / partial-refund permission requires specifying an explicit refund amount less than the remaining balance.",
+        );
+      }
+      const requestedPence = Math.round(dto.amount * 100);
+      if (requestedPence >= remainingRefundablePence) {
+        throw new ForbiddenException(
+          "Users with partial-refund permission only cannot issue a full refund. Amount must be less than the remaining balance.",
+        );
+      }
     }
 
     const refundAmountPence = dto.amount ? Math.round(dto.amount * 100) : remainingRefundablePence;

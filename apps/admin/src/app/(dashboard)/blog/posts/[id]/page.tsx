@@ -6,6 +6,7 @@ import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
 import { MarkdownEditor } from "@/components/markdown-editor";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ImageUploader } from "@/components/media/image-uploader";
 import {
   FileText,
   ArrowLeft,
@@ -15,6 +16,7 @@ import {
   AlertCircle,
   Tag,
   FolderTree,
+  Image as ImageIcon,
 } from "lucide-react";
 
 interface BlogTag {
@@ -31,6 +33,7 @@ interface BlogPost {
   categoryId: string | null;
   status: string;
   tags?: BlogTag[];
+  metadata?: string | Record<string, unknown> | null;
 }
 
 interface BlogCategory {
@@ -327,6 +330,53 @@ export default function BlogPostEdit() {
             onBlur={(e) => save("excerpt", e.target.value)}
             rows={2}
             className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none resize-none"
+          />
+        </div>
+
+        {/* Featured Cover Image */}
+        <div>
+          <ImageUploader
+            label="Featured Cover Image"
+            helperText="Recommended 1200x630 (16:9), up to 5MB"
+            uploadEndpoint={`/admin/upload/blog/${params.id}/image`}
+            currentImageUrl={
+              (() => {
+                if (!p?.metadata) return null;
+                if (typeof p.metadata === "string") {
+                  try {
+                    return JSON.parse(p.metadata)?.coverImageUrl || null;
+                  } catch {
+                    return null;
+                  }
+                }
+                return (p.metadata as any)?.coverImageUrl || null;
+              })()
+            }
+            aspectRatio="landscape"
+            onUploadComplete={(res) => {
+              setMessage({ text: "Cover image uploaded successfully", type: "success" });
+              fetchData();
+            }}
+            onRemove={async () => {
+              try {
+                let currentMeta: Record<string, unknown> = {};
+                if (p?.metadata) {
+                  if (typeof p.metadata === "string") {
+                    try {
+                      currentMeta = JSON.parse(p.metadata);
+                    } catch {}
+                  } else {
+                    currentMeta = { ...(p.metadata as Record<string, unknown>) };
+                  }
+                }
+                const updatedMeta = { ...currentMeta, coverImageUrl: null, coverImageKey: null };
+                await save("metadata", JSON.stringify(updatedMeta));
+                setMessage({ text: "Cover image removed", type: "success" });
+                fetchData();
+              } catch (err: unknown) {
+                setMessage({ text: (err as Error).message || "Failed to remove cover image", type: "error" });
+              }
+            }}
           />
         </div>
 

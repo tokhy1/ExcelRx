@@ -8,8 +8,12 @@ import {
   treatments,
   treatmentProducts,
   inventory,
+  doctors,
+  pharmacists,
+  users,
 } from "@excelrx/database";
 import { eq, and, like, ilike, sql, desc, asc, count, inArray, or } from "drizzle-orm";
+import { getPublicMediaUrl } from "@excelrx/storage";
 import type { CatalogSearchDto } from "@excelrx/types";
 
 /**
@@ -258,5 +262,60 @@ export class CatalogService {
       .orderBy(desc(products.createdAt))
       .limit(limit);
     return rows.map((r: any) => ({ ...r, image: r.image || resolveMetaImageUrl(r.metadata) }));
+  }
+
+  async getTeam() {
+    const doctorRows = await db
+      .select({
+        id: doctors.id,
+        userId: doctors.userId,
+        gmcNumber: doctors.gmcNumber,
+        specialties: doctors.specialties,
+        bio: doctors.bio,
+        portraitImageKey: doctors.portraitImageKey,
+        verificationStatus: doctors.verificationStatus,
+        firstName: users.firstName,
+        lastName: users.lastName,
+      })
+      .from(doctors)
+      .innerJoin(users, eq(doctors.userId, users.id))
+      .where(eq(doctors.verificationStatus, "verified"));
+
+    const pharmacistRows = await db
+      .select({
+        id: pharmacists.id,
+        userId: pharmacists.userId,
+        gphcNumber: pharmacists.gphcNumber,
+        portraitImageKey: pharmacists.portraitImageKey,
+        verificationStatus: pharmacists.verificationStatus,
+        firstName: users.firstName,
+        lastName: users.lastName,
+      })
+      .from(pharmacists)
+      .innerJoin(users, eq(pharmacists.userId, users.id))
+      .where(eq(pharmacists.verificationStatus, "verified"));
+
+    return {
+      doctors: doctorRows.map((d) => ({
+        id: d.id,
+        name: `Dr ${d.firstName || ""} ${d.lastName || ""}`.trim(),
+        role: "Clinical Prescriber",
+        registrationBody: "General Medical Council",
+        registrationNumber: d.gmcNumber,
+        bio: d.bio,
+        specialties: d.specialties,
+        portraitImageUrl: d.portraitImageKey ? getPublicMediaUrl(d.portraitImageKey) || null : null,
+        verificationStatus: d.verificationStatus,
+      })),
+      pharmacists: pharmacistRows.map((p) => ({
+        id: p.id,
+        name: `${p.firstName || ""} ${p.lastName || ""}`.trim(),
+        role: "Superintendent Pharmacist",
+        registrationBody: "General Pharmaceutical Council",
+        registrationNumber: p.gphcNumber,
+        portraitImageUrl: p.portraitImageKey ? getPublicMediaUrl(p.portraitImageKey) || null : null,
+        verificationStatus: p.verificationStatus,
+      })),
+    };
   }
 }

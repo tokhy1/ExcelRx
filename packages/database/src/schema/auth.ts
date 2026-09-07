@@ -208,7 +208,7 @@ export const userAddresses = pgTable(
     city: varchar("city", { length: 100 }).notNull(),
     county: varchar("county", { length: 100 }),
     postcode: varchar("postcode", { length: 20 }).notNull(),
-    country: varchar("country", { length: 2 }).default("UK").notNull(),
+    country: varchar("country", { length: 2 }).default("GB").notNull(),
     isDefault: boolean("is_default").default(false).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
@@ -269,6 +269,27 @@ export const mfaRecoveryCodes = pgTable(
   },
   (table) => ({
     userIdx: index("idx_mfa_recovery_codes_user_id").on(table.userId),
+  }),
+);
+
+/**
+ * User consents — granular consent records per user for clinical & legal compliance.
+ */
+export const userConsents = pgTable(
+  "user_consents",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    consentType: varchar("consent_type", { length: 100 }).notNull(),
+    granted: boolean("granted").notNull(),
+    version: varchar("version", { length: 50 }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (table) => ({
+    userIdx: index("idx_user_consents_user_id").on(table.userId),
+    consentTypeIdx: index("idx_user_consents_type").on(table.consentType),
   }),
 );
 

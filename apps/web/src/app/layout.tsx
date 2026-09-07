@@ -3,6 +3,7 @@ import "./global.css";
 import type { Metadata } from "next";
 
 import { AuthProvider } from "@/providers/auth-provider";
+import { ConsentProvider } from "@/providers/consent-provider";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { CookieConsent } from "@/components/cookie-consent";
@@ -91,24 +92,26 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="font-sans bg-surface-brand text-ink-primary min-h-screen flex flex-col antialiased">
         <JsonLd data={orgLd} />
         <AuthProvider>
-          {isLaunched ? (
-            <>
-              <a
-                href="#main-content"
-                className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:bg-surface-light focus:text-primary-brand focus:px-4 focus:py-2 focus:rounded-full focus:shadow-md focus:outline-none focus:ring-2 focus:ring-accent-brand"
-              >
-                Skip to content
-              </a>
-              <Header />
-              <main id="main-content" className="flex-1">
-                {children}
-              </main>
-              <Footer />
-              <CookieConsent />
-            </>
-          ) : (
-            children
-          )}
+          <ConsentProvider>
+            {isLaunched ? (
+              <>
+                <a
+                  href="#main-content"
+                  className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:bg-surface-light focus:text-primary-brand focus:px-4 focus:py-2 focus:rounded-full focus:shadow-md focus:outline-none focus:ring-2 focus:ring-accent-brand"
+                >
+                  Skip to content
+                </a>
+                <Header />
+                <main id="main-content" className="flex-1">
+                  {children}
+                </main>
+                <Footer />
+                <CookieConsent />
+              </>
+            ) : (
+              children
+            )}
+          </ConsentProvider>
         </AuthProvider>
       </body>
     </html>

@@ -109,6 +109,61 @@ const DELIVERY_TIME_SLOTS = [
   "Evening (17:00 - 21:00)",
 ];
 
+interface StructuredAddress {
+  firstName: string;
+  lastName: string;
+  addressLine1: string;
+  addressLine2: string;
+  city: string;
+  county: string;
+  postcode: string;
+  country: string;
+}
+
+function parseAddress(raw: string | undefined | null): StructuredAddress {
+  const defaultAddr: StructuredAddress = {
+    firstName: "",
+    lastName: "",
+    addressLine1: "",
+    addressLine2: "",
+    city: "London",
+    county: "Greater London",
+    postcode: "",
+    country: "United Kingdom",
+  };
+
+  if (!raw) return defaultAddr;
+
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object") {
+      return {
+        firstName: parsed.firstName || (parsed.name ? String(parsed.name).split(" ")[0] : ""),
+        lastName: parsed.lastName || (parsed.name ? String(parsed.name).split(" ").slice(1).join(" ") : ""),
+        addressLine1: parsed.addressLine1 || parsed.line1 || "",
+        addressLine2: parsed.addressLine2 || parsed.line2 || "",
+        city: parsed.city || "London",
+        county: parsed.county || "Greater London",
+        postcode: parsed.postcode || parsed.postalCode || "",
+        country: parsed.country || "United Kingdom",
+      };
+    }
+  } catch {
+    const lines = raw.split("\n").map((l) => l.trim()).filter(Boolean);
+    if (lines.length > 0) {
+      return {
+        ...defaultAddr,
+        addressLine1: lines[0] ?? "",
+        addressLine2: lines.length > 3 ? (lines[1] ?? "") : "",
+        city: lines.length > 2 ? (lines[lines.length - 2] ?? "London") : "London",
+        postcode: lines.length > 1 ? (lines[lines.length - 1] ?? "") : "",
+      };
+    }
+  }
+
+  return defaultAddr;
+}
+
 export default function OrderDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -125,6 +180,17 @@ export default function OrderDetailPage() {
 
   // Editable logistics fields state
   const [shippingAddress, setShippingAddress] = useState("");
+  const [structuredAddress, setStructuredAddress] = useState<StructuredAddress>({
+    firstName: "",
+    lastName: "",
+    addressLine1: "",
+    addressLine2: "",
+    city: "London",
+    county: "Greater London",
+    postcode: "",
+    country: "United Kingdom",
+  });
+  const [addressMode, setAddressMode] = useState<"structured" | "raw">("structured");
   const [adminNotes, setAdminNotes] = useState("");
   const [courier, setCourier] = useState("royal_mail_24");
   const [trackingNumber, setTrackingNumber] = useState("");
@@ -166,6 +232,8 @@ export default function OrderDetailPage() {
     apiFetch<OrderDetail>(`/admin/orders/${params.id}`)
       .then((data) => {
         setOrder(data);
+        const parsedAddr = parseAddress(data.shippingAddress);
+        setStructuredAddress(parsedAddr);
         setShippingAddress(data.shippingAddress || "");
         if (data.metadata) {
           try {
@@ -193,6 +261,25 @@ export default function OrderDetailPage() {
         setMessage({ text: (err as Error).message || "Failed to load order", type: "error" })
       )
       .finally(() => setLoading(false));
+  };
+
+  const updateAddressField = (field: keyof StructuredAddress, value: string) => {
+    setStructuredAddress((prev) => {
+      const updated = { ...prev, [field]: value };
+      setShippingAddress(JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const toggleAddressMode = () => {
+    if (addressMode === "raw") {
+      const parsed = parseAddress(shippingAddress);
+      setStructuredAddress(parsed);
+      setAddressMode("structured");
+    } else {
+      setShippingAddress(JSON.stringify(structuredAddress, null, 2));
+      setAddressMode("raw");
+    }
   };
 
   const handleCourierChange = (newCourier: string) => {
@@ -346,10 +433,15 @@ export default function OrderDetailPage() {
     setSavingMetadata(true);
     setMessage({ text: "", type: "success" });
     try {
+      const finalAddress =
+        addressMode === "structured"
+          ? JSON.stringify(structuredAddress)
+          : shippingAddress;
+
       await apiFetch(`/orders/${params.id}`, {
         method: "PATCH",
         body: JSON.stringify({
-          shippingAddress,
+          shippingAddress: finalAddress,
           metadata: {
             adminNotes,
             trackingNumber,
@@ -744,19 +836,141 @@ export default function OrderDetailPage() {
               </div>
             </div>
 
-            {/* Address & Notes */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-[11px] font-bold text-ink-muted uppercase tracking-wider mb-1.5">
-                  Shipping Destination Address (London Only)
-                </label>
-                <textarea
-                  rows={3}
-                  value={shippingAddress}
-                  onChange={(e) => setShippingAddress(e.target.value)}
-                  className="w-full p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
-                />
+            {/* Structured Address & Notes */}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <label className="block text-[11px] font-bold text-ink-muted uppercase tracking-wider">
+                    Shipping Destination Address (London Territory)
+                  </label>
+                  <p className="text-[11px] text-ink-muted">Structured courier dispatch address</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={toggleAddressMode}
+                  className="text-[11px] font-bold text-accent-brand hover:underline"
+                >
+                  {addressMode === "structured" ? "Switch to Raw JSON / Text" : "Switch to Structured Form"}
+                </button>
               </div>
+
+              {addressMode === "structured" ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-2xl bg-slate-50/70 border border-slate-200/80">
+                  <div>
+                    <label className="block text-[10px] font-bold text-ink-muted uppercase tracking-wider mb-1">
+                      Recipient First Name
+                    </label>
+                    <input
+                      type="text"
+                      value={structuredAddress.firstName}
+                      onChange={(e) => updateAddressField("firstName", e.target.value)}
+                      placeholder="e.g. John"
+                      className="w-full p-2.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-ink-primary focus:border-accent-brand focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-ink-muted uppercase tracking-wider mb-1">
+                      Recipient Last Name
+                    </label>
+                    <input
+                      type="text"
+                      value={structuredAddress.lastName}
+                      onChange={(e) => updateAddressField("lastName", e.target.value)}
+                      placeholder="e.g. Doe"
+                      className="w-full p-2.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-ink-primary focus:border-accent-brand focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block text-[10px] font-bold text-ink-muted uppercase tracking-wider mb-1">
+                      Address Line 1 (Street & Building)
+                    </label>
+                    <input
+                      type="text"
+                      value={structuredAddress.addressLine1}
+                      onChange={(e) => updateAddressField("addressLine1", e.target.value)}
+                      placeholder="e.g. 100 Oxford Street"
+                      className="w-full p-2.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-ink-primary focus:border-accent-brand focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block text-[10px] font-bold text-ink-muted uppercase tracking-wider mb-1">
+                      Address Line 2 (Flat, Suite, Floor - Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={structuredAddress.addressLine2}
+                      onChange={(e) => updateAddressField("addressLine2", e.target.value)}
+                      placeholder="e.g. Apt 4B, 3rd Floor"
+                      className="w-full p-2.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-ink-primary focus:border-accent-brand focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-ink-muted uppercase tracking-wider mb-1">
+                      City / Borough
+                    </label>
+                    <input
+                      type="text"
+                      value={structuredAddress.city}
+                      onChange={(e) => updateAddressField("city", e.target.value)}
+                      placeholder="e.g. London"
+                      className="w-full p-2.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-ink-primary focus:border-accent-brand focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-ink-muted uppercase tracking-wider mb-1">
+                      County / Region
+                    </label>
+                    <input
+                      type="text"
+                      value={structuredAddress.county}
+                      onChange={(e) => updateAddressField("county", e.target.value)}
+                      placeholder="e.g. Greater London"
+                      className="w-full p-2.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-ink-primary focus:border-accent-brand focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-ink-muted uppercase tracking-wider mb-1">
+                      UK Postcode
+                    </label>
+                    <input
+                      type="text"
+                      value={structuredAddress.postcode}
+                      onChange={(e) => updateAddressField("postcode", e.target.value.toUpperCase())}
+                      placeholder="e.g. W1D 1LL"
+                      className="w-full p-2.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-ink-primary uppercase focus:border-accent-brand focus:outline-none font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-ink-muted uppercase tracking-wider mb-1">
+                      Country
+                    </label>
+                    <input
+                      type="text"
+                      value={structuredAddress.country}
+                      onChange={(e) => updateAddressField("country", e.target.value)}
+                      placeholder="United Kingdom"
+                      className="w-full p-2.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-ink-primary focus:border-accent-brand focus:outline-none"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <textarea
+                    rows={5}
+                    value={shippingAddress}
+                    onChange={(e) => setShippingAddress(e.target.value)}
+                    placeholder="Enter raw address JSON or multiline address text..."
+                    className="w-full p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-mono text-ink-primary focus:bg-surface-light focus:border-accent-brand focus:outline-none"
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="block text-[11px] font-bold text-ink-muted uppercase tracking-wider mb-1.5">

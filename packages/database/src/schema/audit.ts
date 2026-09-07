@@ -84,6 +84,7 @@ export const AUDIT_ACTIONS = {
   ADMIN_QUESTION_DELETED: "admin.question_deleted",
   ADMIN_SUPPORT_TICKET_UPDATED: "admin.support_ticket_updated",
   ADMIN_REFUND_CREATED: "admin.refund_created",
+  ADMIN_MEDIA_DELETED: "admin.media_deleted",
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];

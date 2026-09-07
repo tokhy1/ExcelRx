@@ -1,7 +1,7 @@
 import { Injectable, BadRequestException, Logger } from "@nestjs/common";
 import * as argon2 from "argon2";
 import { db } from "@excelrx/database";
-import { users, emailVerifications, userRoles, roles, AUDIT_ACTIONS } from "@excelrx/database";
+import { users, emailVerifications, userRoles, roles, userConsents, AUDIT_ACTIONS } from "@excelrx/database";
 import { eq, and, isNull, ne } from "@excelrx/database";
 import { EmailService } from "../../email/email.service";
 import { AuditService } from "../../audit/audit.module";
@@ -120,6 +120,27 @@ export class RegistrationService {
       expiresAt,
     });
 
+    await db.insert(userConsents).values([
+      {
+        userId: user.id,
+        consentType: "terms_and_conditions",
+        granted: true,
+        version: "1.0",
+      },
+      {
+        userId: user.id,
+        consentType: "data_processing",
+        granted: true,
+        version: "1.0",
+      },
+      {
+        userId: user.id,
+        consentType: "gp_notification",
+        granted: Boolean(dto.gpNotificationConsent),
+        version: "1.0",
+      },
+    ]);
+
     await this.emailService.sendVerificationEmail(user.email, token.raw, user.firstName);
 
     await this.auditService.log({
@@ -129,7 +150,14 @@ export class RegistrationService {
       entityId: user.id,
       ipAddress: ip ?? null,
       userAgent: userAgent ?? null,
-      newData: { email },
+      newData: {
+        email,
+        consents: {
+          termsAccepted: true,
+          dataProcessingConsent: true,
+          gpNotificationConsent: Boolean(dto.gpNotificationConsent),
+        },
+      },
     });
 
     return {

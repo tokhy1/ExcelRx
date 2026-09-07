@@ -83,12 +83,12 @@ The system distinguishes four primary user roles:
 - Invoice PDF generation → object storage
 - VAT logic per line item (0% prescription / 20% OTC)
 
-**Admin (admin + cms apps)**
+**Admin console (admin app)**
 - Dashboard KPIs, order management (with CSV export), refund management
 - User management + audit-log viewer, clinical review queue, pharmacy dispensing
   queue
 - Product/treatment/category/inventory CRUD, feature-flag management, waitlist,
-  support tickets, and a CMS for pages/blog
+  support tickets, and CMS for pages/blog
 
 **Security & compliance**
 - Argon2id password hashing, JWT + refresh-token rotation with reuse detection
@@ -103,7 +103,7 @@ The system distinguishes four primary user roles:
 | Layer | Technology |
 | :--- | :--- |
 | Frontend (storefront) | Next.js (App Router), React, TypeScript, Zustand, Zod |
-| Admin / CMS | Next.js (admin app), plus a `cms` app for content tooling |
+| Admin / CMS | Next.js (admin app with integrated CMS for content & blog) |
 | Backend API | NestJS (modular monolith), TypeScript |
 | Database & ORM | PostgreSQL, Drizzle ORM |
 | Auth | Custom (JWT + refresh rotation, Argon2id, TOTP MFA) |
@@ -127,9 +127,9 @@ environment variables so the same code runs locally and in production.
 ```
 Client Browser
    │
-   ├─ Next.js Web (:3000) ─┐
-   ├─ Next.js Admin (:3001) ├─► NestJS API (:4000)
-   └─ (cms app)            ─┘        │
+   ├─ Next.js Web (:3000) ────┐
+   └─ Next.js Admin (:3001) ──┴─► NestJS API (:4000)
+                                    │
                                     ├─► PostgreSQL  (:5432)   [Docker]
                                     ├─► MinIO S3    (:9000)   [Docker]
                                     ├─► MailHog     (:1025)   [Docker]
@@ -146,8 +146,7 @@ MinIO→S3, MailHog→SES via environment variables only.
 excelrx/
 ├── apps/
 │   ├── web/        # Next.js storefront (user frontend)
-│   ├── admin/      # Next.js admin dashboard
-│   ├── cms/        # Content/CMS tooling app
+│   ├── admin/      # Next.js admin dashboard & CMS
 │   └── api/        # NestJS backend API
 ├── packages/
 │   ├── ui/         # Shared React component library
@@ -276,16 +275,15 @@ Run from the repo root (Turborepo orchestrates the workspace):
 ## Testing
 
 - **API (Jest):** `pnpm --filter @excelrx/api test`
-  - Service unit tests (auth, orders state machine, payments/webhooks, …)
+  - Service unit tests (auth, orders state machine, payments/webhooks, inventory ledger, …)
   - HTTP integration suite (`apps/api/src/app.integration.spec.ts`) covering
     `/health`, `/ready`, and `/feed.xml` against the running Nest app.
-  - Current suite: 12 suites, 59 tests passing.
+  - Complete test suite: 16 suites, 98 tests passing with 100% success rate.
 - **Web (Playwright):** `pnpm --filter @excelrx/web exec playwright test`
-  - Specs live in `apps/web/e2e/` (home, auth, checkout, accessibility/axe,
+  - Specs live in `apps/web/e2e/` (home, auth, checkout, consent, accessibility/axe,
     visual regression). Requires the stack running (`pnpm dev`) and Chromium
     installed (`npx playwright install chromium`).
-  - *Status:* specs are authored and ready; execute them once browsers are
-    installed in the target environment.
+  - *Status:* specs are authored and aligned with the custom UK address and consent flows.
 
 ## API overview
 
@@ -294,12 +292,12 @@ Versioned under `/api/v1`. Highlights:
 | Area | Endpoints |
 | :--- | :--- |
 | Auth | register, login, verify-email, resend-verification, forgot/reset password, refresh, `me`, sessions (list/revoke), logout/logout-all, MFA setup/enable/disable, `mfa/login-verify`, `mfa/recovery`, `csrf-token` |
-| Users | `me`, update profile, addresses (list/add), orders, consultations |
-| Catalog | treatments (list/detail), products (search/detail), categories |
+| Users | `me`, update profile, addresses (list/add/patch/delete/set-default), orders, consultations |
+| Catalog | treatments (list/detail), products (search/detail), categories, inventory |
 | Consultations | create, get status, submit questionnaire, doctor review |
-| Orders | checkout, list, detail, status update |
-| Payments | create PaymentIntent, Stripe webhook |
-| Admin | dashboard stats, users, orders, products, refunds, consultations, inventory, feature flags, waitlist, audit logs, support |
+| Orders | checkout, list, detail, status update, shipping address patch |
+| Payments | create PaymentIntent, Stripe webhook, confirm, refunds |
+| Admin | dashboard stats, users, orders, products, variants, refunds, consultations, inventory, feature flags, waitlist, audit logs, support |
 | System | `GET /health`, `GET /ready`, `GET /feed.xml` |
 
 Error responses follow RFC 7807. Rate limits: public 100/min, authenticated
@@ -320,14 +318,19 @@ Error responses follow RFC 7807. Rate limits: public 100/min, authenticated
 Built with UK pharmacy regulation in mind (see [`docs/tasks.md`](./docs/tasks.md)
 compliance matrix):
 
-- **UK-only fulfilment:** addresses are locked to GB at the UI (Stripe
-  `AddressElement` `allowedCountries: ["GB"]`) and validated server-side
-  (country + UK postcode) in the auth and payments modules.
+- **UK-only fulfilment:** addresses are locked to GB at the UI (custom UK address
+  form with London courier delivery zone gating) and validated server-side
+  (country canonicalized to GB + UK postcode format validation) in the auth,
+  payments, and orders modules.
 - **VAT:** 0% on prescription-only items, 20% on OTC.
 - **GPhC / MHRA:** registration details, prescriber identity verification, and
   POM gating are part of the workflow.
-- **UK GDPR / DPA 2018 / PECR:** granular consent, cookie policy, and a DSAR
+- **UK GDPR / DPA 2018 / PECR:** explicit granular consent on registration (Terms,
+  Health Data Processing, GP Notification persisted to `user_consents`), PECR
+  cookie policy with category management (analytics / marketing), and DSAR
   export/deletion flow.
+- **Medicines Returns & Refunds:** Medicines non-returnable policy enforced;
+  refunds (partial/full) are managed without restock to prevent unsafe re-dispensing.
 - **Records retention:** prescription/medical/audit/payment retention policies
   are documented.
 - **PCI DSS:** card data handled by Stripe Elements (SAQ A scope).

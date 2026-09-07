@@ -46,13 +46,14 @@ import * as argon2 from "argon2";
 import { JwtPayload } from "../common/decorators/current-user.decorator";
 import { generateOpaqueToken } from "@excelrx/utils";
 import { loadRoleNames } from "../auth/services/auth.utils";
-import { AUDIT_ACTIONS } from "@excelrx/database";
+import { AUDIT_ACTIONS, inventoryMovements } from "@excelrx/database";
 import { AuditService } from "../audit/audit.module";
 import { EmailService } from "../email/email.service";
 import { JwtService } from "@nestjs/jwt";
 import { assertAssignableRoles, validateUserUpdateSecurity } from "./admin-security.util";
 import { formatQuestionnaireAnswer } from "../lib/questionnaire-display";
 import { randomUUID } from "node:crypto";
+import { getPublicMediaUrl } from "@excelrx/storage";
 import type * as adminDto from "./dto/admin.dto";
 
 @Injectable()
@@ -68,8 +69,19 @@ export class AdminService {
   }
 
   async impersonateUser(targetUserId: string, currentUser: JwtPayload) {
-    if (!currentUser.roles.includes("SuperAdmin")) {
+    if (currentUser.isImpersonated) {
+      throw new ForbiddenException("Cannot impersonate while already impersonating another user");
+    }
+
+    const canImpersonate =
+      currentUser.permissions?.includes("users:impersonate") ||
+      currentUser.roles.includes("SuperAdmin");
+    if (!canImpersonate) {
       throw new ForbiddenException("Only SuperAdmin can impersonate users");
+    }
+
+    if (targetUserId === currentUser.sub) {
+      throw new BadRequestException("Cannot impersonate yourself");
     }
 
     const [targetUser] = await db
@@ -494,37 +506,43 @@ export class AdminService {
         ),
       );
     }
+
+    // Stock-status filters operate on COALESCE so untracked (NULL) rows are treated as 0
     if (params.stockStatus === "low_stock") {
-      conditions.push(sql`${inventory.quantity} > 0 AND ${inventory.quantity} <= ${inventory.lowStockThreshold}`);
+      conditions.push(
+        sql`COALESCE(${inventory.quantity}, 0) > 0 AND COALESCE(${inventory.quantity}, 0) <= COALESCE(${inventory.lowStockThreshold}, 10)`,
+      );
     } else if (params.stockStatus === "out_of_stock") {
-      conditions.push(sql`${inventory.quantity} <= 0`);
+      conditions.push(sql`COALESCE(${inventory.quantity}, 0) <= 0`);
     } else if (params.stockStatus === "in_stock") {
-      conditions.push(sql`${inventory.quantity} > ${inventory.lowStockThreshold}`);
+      conditions.push(sql`COALESCE(${inventory.quantity}, 0) > COALESCE(${inventory.lowStockThreshold}, 10)`);
     }
 
+    // LEFT JOIN so variants with no inventory row are still visible (zero stock)
     const [countResult] = await db
       .select({ count: sql<number>`count(*)` })
-      .from(inventory)
-      .innerJoin(productVariants, eq(productVariants.id, inventory.variantId))
+      .from(productVariants)
       .innerJoin(products, eq(products.id, productVariants.productId))
+      .leftJoin(inventory, eq(inventory.variantId, productVariants.id))
       .where(and(...conditions));
 
     const items = await db
       .select({
-        id: inventory.id,
-        variantId: inventory.variantId,
+        id: sql<string>`COALESCE(${inventory.id}, ${productVariants.id})`,
+        variantId: productVariants.id,
         productId: products.id,
         productName: products.name,
         sku: productVariants.sku,
         strength: productVariants.strength,
         packSize: productVariants.packSize,
-        quantity: inventory.quantity,
-        lowStockThreshold: inventory.lowStockThreshold,
+        quantity: sql<number>`COALESCE(${inventory.quantity}, 0)`,
+        reservedQuantity: sql<number>`COALESCE(${inventory.reservedQuantity}, 0)`,
+        lowStockThreshold: sql<number>`COALESCE(${inventory.lowStockThreshold}, 10)`,
         updatedAt: inventory.updatedAt,
       })
-      .from(inventory)
-      .innerJoin(productVariants, eq(productVariants.id, inventory.variantId))
+      .from(productVariants)
       .innerJoin(products, eq(products.id, productVariants.productId))
+      .leftJoin(inventory, eq(inventory.variantId, productVariants.id))
       .where(and(...conditions))
       .orderBy(products.name, productVariants.sku)
       .limit(params.limit || 20)
@@ -533,6 +551,7 @@ export class AdminService {
     return {
       items: items.map((i) => ({
         ...i,
+        available: i.quantity - i.reservedQuantity,
         stockStatus:
           i.quantity <= 0 ? "out_of_stock" : i.quantity <= i.lowStockThreshold ? "low_stock" : "in_stock",
       })),
@@ -553,12 +572,15 @@ export class AdminService {
     if (!variant) throw new NotFoundException("Variant not found");
 
     const [existing] = await db
-      .select({ id: inventory.id })
+      .select({ id: inventory.id, quantity: inventory.quantity })
       .from(inventory)
       .where(eq(inventory.variantId, variantId))
       .limit(1);
 
-    const values: { quantity?: number; lowStockThreshold?: number } = {};
+    const oldQty = existing?.quantity ?? 0;
+    const newQty = dto.quantity !== undefined ? dto.quantity : oldQty;
+
+    const values: { quantity?: number; lowStockThreshold?: number; updatedAt: Date } = { updatedAt: new Date() };
     if (dto.quantity !== undefined) values.quantity = dto.quantity;
     if (dto.lowStockThreshold !== undefined) values.lowStockThreshold = dto.lowStockThreshold;
 
@@ -570,9 +592,28 @@ export class AdminService {
           .returning();
     if (!updated) throw new NotFoundException("Variant not found");
 
+    // Write a movement ledger row for every inventory change.
+    // The unique index on (source_type, source_id, variant_id) is not applied here
+    // because admin adjustments carry a timestamp-based sourceId to allow multiple
+    // adjustments to the same variant without conflicting.
+    const movementSourceId = `admin:${currentUser.sub}:${Date.now()}`;
+    await db
+      .insert(inventoryMovements)
+      .values({
+        variantId,
+        delta: newQty - oldQty,
+        quantityBefore: oldQty,
+        quantityAfter: newQty,
+        reason: dto.reason || "admin_adjustment",
+        sourceType: "admin_adjustment",
+        sourceId: movementSourceId,
+        actorId: currentUser.sub,
+      })
+      .onConflictDoNothing();
+
     await db.insert(auditLogs).values({
       actorId: currentUser.sub,
-      action: "inventory.updated",
+      action: AUDIT_ACTIONS.ADMIN_INVENTORY_UPDATED,
       entityType: "inventory",
       entityId: updated.id,
       newData: { variantId, ...values },
@@ -580,40 +621,42 @@ export class AdminService {
 
     return {
       ...updated,
+      available: updated.quantity - updated.reservedQuantity,
       stockStatus:
         updated.quantity <= 0 ? "out_of_stock" : updated.quantity <= updated.lowStockThreshold ? "low_stock" : "in_stock",
     };
   }
 
   async getInventoryHistory(variantId: string) {
-    const logs = await db
+    // Read from the movements ledger which stores explicit before/after/delta per operation.
+    const movements = await db
       .select({
-        id: auditLogs.id,
-        action: auditLogs.action,
-        newData: auditLogs.newData,
-        createdAt: auditLogs.createdAt,
-        actorId: auditLogs.actorId,
+        id: inventoryMovements.id,
+        delta: inventoryMovements.delta,
+        quantityBefore: inventoryMovements.quantityBefore,
+        quantityAfter: inventoryMovements.quantityAfter,
+        reason: inventoryMovements.reason,
+        sourceType: inventoryMovements.sourceType,
+        sourceId: inventoryMovements.sourceId,
+        actorId: inventoryMovements.actorId,
         actorEmail: users.email,
+        createdAt: inventoryMovements.createdAt,
       })
-      .from(auditLogs)
-      .leftJoin(users, eq(auditLogs.actorId, users.id))
-      .where(and(eq(auditLogs.entityType, "inventory"), sql`${auditLogs.newData}->>'variantId' = ${variantId}`))
-      .orderBy(desc(auditLogs.createdAt))
-      .limit(50);
+      .from(inventoryMovements)
+      .leftJoin(users, eq(inventoryMovements.actorId, users.id))
+      .where(eq(inventoryMovements.variantId, variantId))
+      .orderBy(desc(inventoryMovements.createdAt))
+      .limit(100);
 
-    const withQty = logs.map((log) => ({
-      id: log.id,
-      date: log.createdAt,
-      reason: log.action,
-      user: log.actorEmail || log.actorId || "System",
-      quantityAfter: (log.newData as { quantity?: number })?.quantity ?? null,
-    }));
-
-    // History is ordered newest-first; the prior record's quantityAfter is this
-    // record's quantityBefore. The oldest record has no known prior value.
-    return withQty.map((log, i) => ({
-      ...log,
-      quantityBefore: i < withQty.length - 1 ? (withQty[i + 1]?.quantityAfter ?? null) : null,
+    return movements.map((m) => ({
+      id: m.id,
+      date: m.createdAt,
+      delta: m.delta,
+      quantityBefore: m.quantityBefore,
+      quantityAfter: m.quantityAfter,
+      reason: m.reason,
+      sourceType: m.sourceType,
+      user: m.actorEmail || m.actorId || "System",
     }));
   }
 
@@ -738,12 +781,51 @@ export class AdminService {
       .orderBy(desc(auditLogs.createdAt))
       .limit(50);
 
+    const [doctorProfile] = await db
+      .select()
+      .from(doctors)
+      .where(eq(doctors.userId, userId))
+      .limit(1);
+
+    const [pharmacistProfile] = await db
+      .select()
+      .from(pharmacists)
+      .where(eq(pharmacists.userId, userId))
+      .limit(1);
+
+    const clinicalProfile = doctorProfile
+      ? {
+          type: "doctor" as const,
+          id: doctorProfile.id,
+          gmcNumber: doctorProfile.gmcNumber,
+          bio: doctorProfile.bio,
+          specialties: doctorProfile.specialties,
+          portraitImageKey: doctorProfile.portraitImageKey,
+          portraitImageUrl: doctorProfile.portraitImageKey
+            ? getPublicMediaUrl(doctorProfile.portraitImageKey)
+            : null,
+          verificationStatus: doctorProfile.verificationStatus,
+        }
+      : pharmacistProfile
+      ? {
+          type: "pharmacist" as const,
+          id: pharmacistProfile.id,
+          gphcNumber: pharmacistProfile.gphcNumber,
+          portraitImageKey: pharmacistProfile.portraitImageKey,
+          portraitImageUrl: pharmacistProfile.portraitImageKey
+            ? getPublicMediaUrl(pharmacistProfile.portraitImageKey)
+            : null,
+          verificationStatus: pharmacistProfile.verificationStatus,
+        }
+      : null;
+
     return {
       ...user,
       passwordHash: undefined,
       mfaSecret: undefined,
       addresses,
       roles: userRoleData.map((r) => r.roleName),
+      clinicalProfile,
       recentAuditLogs: auditLogEntries,
     };
   }
@@ -914,9 +996,78 @@ export class AdminService {
     return this.getUserById(userId);
   }
 
+  /**
+   * POST /admin/users/:id/reset-password
+   * Initiates an admin-forced password reset for the target user.
+   *  1. Revokes all existing sessions + refresh tokens (tokenVersion bump).
+   *  2. Sets mustChangePassword = true so the guard blocks their next login.
+   *  3. Creates a password-reset token and sends the reset email.
+   */
+  async adminResetPassword(targetUserId: string, currentUser: JwtPayload) {
+    const [targetUser] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, targetUserId))
+      .limit(1);
+
+    if (!targetUser) throw new NotFoundException("User not found");
+
+    await db.transaction(async (tx) => {
+      // Bump tokenVersion — invalidates all outstanding JWTs and refresh tokens
+      // for this user in a single step.
+      await tx
+        .update(users)
+        .set({
+          tokenVersion: (targetUser.tokenVersion ?? 0) + 1,
+          mustChangePassword: true,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, targetUserId));
+
+      // Revoke active refresh tokens and nuke all sessions.
+      await tx
+        .update(refreshTokens)
+        .set({ revokedAt: new Date() })
+        .where(and(eq(refreshTokens.userId, targetUserId), isNull(refreshTokens.revokedAt)));
+      await tx.delete(sessions).where(eq(sessions.userId, targetUserId));
+    });
+
+    // Create a password-reset token and send the reset email.
+    const token = await generateOpaqueToken();
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24h
+
+    const { passwordResets } = await import("@excelrx/database");
+    await db.insert(passwordResets).values({
+      userId: targetUserId,
+      tokenLookupHash: token.lookupHash,
+      tokenHash: token.argonHash,
+      expiresAt,
+    });
+
+    if (this.emailService && typeof this.emailService.sendPasswordResetEmail === "function") {
+      await this.emailService
+        .sendPasswordResetEmail(targetUser.email, token.raw, targetUser.firstName || undefined)
+        .catch(() => {});
+    }
+
+    await this.auditService.log({
+      actorId: currentUser.sub,
+      action: AUDIT_ACTIONS.USER_PASSWORD_RESET,
+      entityType: "user",
+      entityId: targetUserId,
+      newData: {
+        triggeredBy: currentUser.sub,
+        mustChangePassword: true,
+      },
+    });
+
+    return { success: true, message: "Password reset email sent" };
+  }
+
   async listOrders(params: {
     search?: string;
     status?: string;
+    userId?: string;
     dateFrom?: string;
     dateTo?: string;
     sortBy?: string;
@@ -927,6 +1078,9 @@ export class AdminService {
     const conditions: (SQL | undefined)[] = [];
     if (params.status) {
       conditions.push(eq(orders.status, params.status));
+    }
+    if (params.userId) {
+      conditions.push(eq(orders.userId, params.userId));
     }
     if (params.search) {
       conditions.push(
@@ -1111,7 +1265,7 @@ export class AdminService {
     return { items, total: Number(countResult?.count ?? 0) };
   }
 
-  async getConsultationDetail(consultationId: string) {
+  async getConsultationDetail(consultationId: string, currentUser?: JwtPayload) {
     const [consultation] = await db
       .select({
         id: consultations.id,
@@ -1212,11 +1366,20 @@ export class AdminService {
       if (doc) doctorInfo = { id: doc.id, firstName: doc.firstName, lastName: doc.lastName };
     }
 
-    const [patientHistory] = await db
-      .select()
-      .from(medicalHistory)
-      .where(eq(medicalHistory.userId, consultation.patientId))
-      .limit(1);
+    const canReadMedical =
+      currentUser?.permissions?.includes("medical:read") ||
+      currentUser?.roles?.includes("SuperAdmin") ||
+      currentUser?.roles?.includes("Doctor");
+
+    let patientHistory = null;
+    if (canReadMedical) {
+      const [history] = await db
+        .select()
+        .from(medicalHistory)
+        .where(eq(medicalHistory.userId, consultation.patientId))
+        .limit(1);
+      patientHistory = history;
+    }
 
     return {
       id: consultation.id,
@@ -1242,7 +1405,7 @@ export class AdminService {
   }
 
   async listProducts(params: { search?: string; status?: string; limit?: number; offset?: number }) {
-    const conditions: (SQL | undefined)[] = [];
+    const conditions: (SQL | undefined)[] = [isNull(products.deletedAt)];
     if (params.status) conditions.push(eq(products.status, params.status));
     if (params.search) {
       conditions.push(
@@ -1296,7 +1459,13 @@ export class AdminService {
       .from(productVariants)
       .where(eq(productVariants.productId, productId));
 
-    return { ...product, variants };
+    const images = await db
+      .select()
+      .from(productImages)
+      .where(eq(productImages.productId, productId))
+      .orderBy(asc(productImages.orderIndex));
+
+    return { ...product, variants, images };
   }
 
   async createProduct(dto: adminDto.CreateProductDto, currentUser: JwtPayload) {
@@ -1307,13 +1476,19 @@ export class AdminService {
       .limit(1);
     if (existing) throw new BadRequestException("Product slug already exists");
 
+    // Derive isPrescriptionOnly from classification when the caller passes classification.
+    // POM = prescription only; P (pharmacy) and GSL (general sale) are OTC.
+    const classification = (dto.classification ?? "POM").toUpperCase();
+    const isPrescriptionOnly = dto.isPrescriptionOnly ?? (classification === "POM");
+
     const [product] = await db
       .insert(products)
       .values({
         name: dto.name,
         slug: dto.slug,
         description: dto.description || null,
-        isPrescriptionOnly: dto.isPrescriptionOnly ?? false,
+        classification,
+        isPrescriptionOnly,
         categoryId: dto.categoryId || null,
         status: dto.status || "draft",
       })
@@ -2209,6 +2384,7 @@ export class AdminService {
     if (dto.status === "published") updateData.publishedAt = new Date();
     if (dto.readingTimeMinutes !== undefined) updateData.readingTimeMinutes = dto.readingTimeMinutes;
     else if (dto.content !== undefined) updateData.readingTimeMinutes = this.computeReadingTime(dto.content);
+    if (dto.metadata !== undefined) updateData.metadata = dto.metadata;
     const [updated] = await db.update(blogPosts).set(updateData).where(eq(blogPosts.id, postId)).returning();
     if (!updated) throw new NotFoundException("Blog post not found");
 

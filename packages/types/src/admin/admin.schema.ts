@@ -153,6 +153,7 @@ export const CreateBlogPostSchema = z.object({
   categoryId: z.string().uuid().optional(),
   status: PublishedStatusSchema.default("draft"),
   readingTimeMinutes: z.number().int().positive().optional(),
+  metadata: z.string().nullable().optional(),
 });
 
 export type CreateBlogPostDto = z.infer<typeof CreateBlogPostSchema>;
@@ -213,6 +214,7 @@ export const UpdateInventorySchema = z
       .int("Threshold must be an integer")
       .min(0, "Threshold cannot be negative")
       .optional(),
+    reason: z.string().max(500).optional(),
   })
   .refine((d) => d.quantity !== undefined || d.lowStockThreshold !== undefined, {
     message: "At least one field (quantity or lowStockThreshold) is required",

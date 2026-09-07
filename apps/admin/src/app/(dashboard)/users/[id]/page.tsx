@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/auth-store";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { formatCurrency } from "@excelrx/utils/client";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { ImageUploader } from "@/components/media/image-uploader";
 import {
   User,
   ArrowLeft,
@@ -25,6 +26,7 @@ import {
   AlertCircle,
   AlertTriangle,
   Lock,
+  Award,
 } from "lucide-react";
 
 const ALL_ROLES = ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support", "User"];
@@ -53,7 +55,6 @@ export default function UserDetailPage() {
   const [newRoles, setNewRoles] = useState<string[]>([]);
   const [notes, setNotes] = useState("");
   const [confirmRoleChange, setConfirmRoleChange] = useState(false);
-  const [confirmMfaDisable, setConfirmMfaDisable] = useState(false);
   const [orders, setOrders] = useState<OrderItem[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
   const isSuperAdmin = currentUser?.roles?.includes("SuperAdmin") ?? false;
@@ -125,11 +126,9 @@ export default function UserDetailPage() {
     setConfirmRoleChange(false);
     setMessage({ text: "", type: "success" });
     try {
-      const currentMetadata = userData.metadata || {};
-      const updatedMetadata = { ...currentMetadata, internalNotes: notes };
       const updated = await apiFetch(`/admin/users/${params.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ status: newStatus, roles: newRoles, metadata: updatedMetadata }),
+        body: JSON.stringify({ status: newStatus, roles: newRoles }),
       });
       setUserData(updated);
       setEditing(false);
@@ -145,20 +144,6 @@ export default function UserDetailPage() {
       setMessage({ text: "Password reset instructions dispatched via email", type: "success" });
     } catch (err: unknown) {
       setMessage({ text: (err as Error).message || "Failed to reset password", type: "error" });
-    }
-  }
-
-  async function disableMfa() {
-    setConfirmMfaDisable(false);
-    try {
-      const updated = await apiFetch(`/admin/users/${params.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ mfaEnabled: false }),
-      });
-      setUserData(updated);
-      setMessage({ text: "MFA disabled for this account", type: "success" });
-    } catch (err: unknown) {
-      setMessage({ text: (err as Error).message || "Failed to disable MFA", type: "error" });
     }
   }
 
@@ -194,15 +179,6 @@ export default function UserDetailPage() {
           setEditing(false);
           setNewRoles(userData.roles || []);
         }}
-      />
-      <ConfirmDialog
-        open={confirmMfaDisable}
-        title="Disable MFA Security"
-        message="Are you sure you want to disable Multi-Factor Authentication for this user? This will downgrade their sign-in security requirements."
-        variant="warning"
-        confirmLabel="Disable MFA"
-        onConfirm={disableMfa}
-        onCancel={() => setConfirmMfaDisable(false)}
       />
 
       {/* Back Button & Header */}
@@ -372,22 +348,11 @@ export default function UserDetailPage() {
 
             <div className="flex items-center justify-between py-1 border-t border-slate-50">
               <span className="font-bold text-ink-muted">MFA Authentication</span>
-              <div className="flex items-center gap-2">
-                <span
-                  className={`font-bold ${userData.mfaEnabled ? "text-emerald-600" : "text-ink-muted"}`}
-                >
-                  {userData.mfaEnabled ? "Active (TOTP)" : "Disabled"}
-                </span>
-                {userData.mfaEnabled && (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmMfaDisable(true)}
-                    className="text-rose-600 hover:underline font-bold text-[11px]"
-                  >
-                    Disable
-                  </button>
-                )}
-              </div>
+              <span
+                className={`font-bold ${userData.mfaEnabled ? "text-emerald-600" : "text-ink-muted"}`}
+              >
+                {userData.mfaEnabled ? "Active (TOTP)" : "Disabled"}
+              </span>
             </div>
 
             <div className="flex items-center justify-between py-1 border-t border-slate-50">
@@ -411,6 +376,69 @@ export default function UserDetailPage() {
 
         {/* Addresses & Notes Card */}
         <div className="space-y-6">
+          {/* Clinical Staff Profile & Portrait (Doctor / Pharmacist) */}
+          {(userData.roles?.some((r: string) => ["Doctor", "Pharmacist"].includes(r)) || userData.clinicalProfile) && (
+            <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 shadow-xs space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <Stethoscope className="size-4 text-accent-brand" />
+                  <h3 className="text-sm font-extrabold text-ink-primary uppercase tracking-wider">
+                    Clinical Practitioner Profile
+                  </h3>
+                </div>
+                {userData.clinicalProfile?.verificationStatus && (
+                  <span
+                    className={`px-2 py-0.5 rounded-full font-bold uppercase text-[10px] ${
+                      userData.clinicalProfile.verificationStatus === "verified"
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : "bg-amber-50 text-amber-700 border border-amber-200"
+                    }`}
+                  >
+                    {userData.clinicalProfile.verificationStatus}
+                  </span>
+                )}
+              </div>
+
+              {/* GMC / GPhC info */}
+              <div className="space-y-2 text-xs">
+                {userData.clinicalProfile?.gmcNumber && (
+                  <div className="flex items-center justify-between py-1 bg-slate-50 px-3 py-2 rounded-xl">
+                    <span className="font-bold text-ink-muted">GMC Prescriber No.</span>
+                    <span className="font-mono font-bold text-ink-primary">
+                      {userData.clinicalProfile.gmcNumber}
+                    </span>
+                  </div>
+                )}
+                {userData.clinicalProfile?.gphcNumber && (
+                  <div className="flex items-center justify-between py-1 bg-slate-50 px-3 py-2 rounded-xl">
+                    <span className="font-bold text-ink-muted">GPhC Dispenser No.</span>
+                    <span className="font-mono font-bold text-ink-primary">
+                      {userData.clinicalProfile.gphcNumber}
+                    </span>
+                  </div>
+                )}
+                {userData.clinicalProfile?.bio && (
+                  <div className="py-1">
+                    <span className="font-bold text-ink-muted block mb-1">Clinical Bio</span>
+                    <p className="text-xs text-ink-secondary">{userData.clinicalProfile.bio}</p>
+                  </div>
+                )}
+              </div>
+
+              {/* Image Uploader */}
+              <ImageUploader
+                label="Clinical Portrait Photo"
+                helperText="Square or 3:4 portrait photo for clinical directory, up to 5MB"
+                aspectRatio="portrait"
+                uploadEndpoint={`/admin/upload/team/${params.id}/photo`}
+                currentImageUrl={userData.clinicalProfile?.portraitImageUrl}
+                onUploadComplete={() => {
+                  setMessage({ text: "Clinical portrait photo updated successfully", type: "success" });
+                  fetchUser();
+                }}
+              />
+            </div>
+          )}
           {/* Internal Notes */}
           <div className="rounded-3xl border border-slate-200 bg-surface-light p-6 sm:p-8 shadow-xs space-y-3">
             <div className="flex items-center gap-2 pb-3 border-b border-slate-100">

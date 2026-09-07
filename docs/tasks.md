@@ -915,7 +915,7 @@ All Phase 3 tasks are checked off (**0 remaining**). A full runtime smoke test o
 - [x] **P1** — Persist cart in localStorage for returning users — Zustand `persist` (key `excelrx-cart`)
 - [x] **P1** — Cart validation (check stock, prescription requirements) — backend stock guard in `payments.service.ts`; POM stays consultation-gated
 - [x] **P1** — Integrate cart with existing checkout page (reuse Stripe Elements) — `apps/web/src/app/checkout/page.tsx` cart mode
-- [x] **P2** — Notification preferences UI — `apps/web/src/components/notification-preferences.tsx` wired into `/account` (PATCH `/users/me/notification-preferences`)
+- [x] **P2** — Notification preferences UI — `apps/web/src/app/account/notifications/page.tsx` wired into `/account` (PATCH `/users/me/notification-preferences`)
 - [x] **P1** — Logout clears cart (BUG-22) — `auth-store.ts clearAuth()` calls `cart-store.clear()`
 > 🔄 *Saved payment methods (Stripe Customer + SetupIntent) — **EXCLUDED** from this pass per user request; remains a Phase 4 backlog item.*
 
@@ -978,7 +978,7 @@ All Phase 3 tasks are checked off (**0 remaining**). A full runtime smoke test o
 - [x] **P0** — MHRA registration details displayed — `footer.tsx` shows `MHRA Reg: EXR12345` + "MHRA Approved" badge.
 - [x] **P0** — Company info in footer (address, company no., VAT no., email) — `footer.tsx` (Harley Street address, Company No. 12345678, VAT GB 123 4567 89, data@excelrx.com).
 - [x] **P0** — Medicines non-returnable disclaimer at checkout — shown on checkout (`Medicines are non-returnable once dispensed.`) and cart.
-- [x] **P0** — Granular consent checkboxes (data processing, GP sharing, marketing — NO pre-ticked) — `register/page.tsx` adds explicit required data-processing + GP-sharing checkboxes (no pre-tick); marketing handled by cookie banner.
+- [x] **P0** — Granular consent checkboxes (data processing, GP sharing, Terms — NO pre-ticked) — `register/page.tsx` + `RegisterSchema` enforce explicit required data-processing, terms, and GP-sharing checkboxes persisted to `user_consents` and audit trail; marketing/analytics cookies handled by granular cookie banner (`cookie-consent.tsx`).
 - [x] **P0** — Privacy Policy page — CMS page `privacy-policy` (seeded).
 - [x] **P0** — Terms & Conditions page — CMS page `terms` (seeded).
 - [x] **P0** — Cookie Policy page — static route `/cookie-policy` (Part 4).
