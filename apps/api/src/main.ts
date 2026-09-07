@@ -1,3 +1,12 @@
+/**
+ * Copyright (c) 2026
+ * Ghanem Helal Ghanem Ahmed
+ * Mohamed Ashraf Abdelmoneam El-tokhy
+ * Mohamed Sayed Mohamed El-Sayed
+ *
+ * Original project code.
+ */
+
 // Load environment files FIRST so validateEnv() and ConfigModule both see
 // populated process.env. Dotenv fills missing vars only — Docker/Compose
 // env vars always take precedence (no override).

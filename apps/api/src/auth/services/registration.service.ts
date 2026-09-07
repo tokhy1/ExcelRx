@@ -1,3 +1,12 @@
+/**
+ * Copyright (c) 2026
+ * Ghanem Helal Ghanem Ahmed
+ * Mohamed Ashraf Abdelmoneam El-tokhy
+ * Mohamed Sayed Mohamed El-Sayed
+ *
+ * Original project code.
+ */
+
 import { Injectable, BadRequestException, Logger } from "@nestjs/common";
 import * as argon2 from "argon2";
 import { db } from "@excelrx/database";

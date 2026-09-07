@@ -414,6 +414,12 @@ export function AdminNavContent({ onNavigate }: { onNavigate?: () => void }) {
             <LogOut className="size-3.5" />
             <span>Sign Out</span>
           </button>
+          <div className="pt-2 text-center text-[10px] text-ink-muted/70 leading-normal border-t border-slate-100/80">
+            <span>ExcelRx Platform</span>
+            <p className="text-[9px] text-ink-muted/60 mt-0.5">
+              Developed by Ghanem Helal Ghanem Ahmed, Mohamed Ashraf Abdelmoneam El-tokhy, and Mohamed Sayed Mohamed El-Sayed
+            </p>
+          </div>
         </div>
       )}
     </div>

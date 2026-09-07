@@ -1,5 +1,14 @@
 "use client";
 
+/**
+ * Copyright (c) 2026
+ * Ghanem Helal Ghanem Ahmed
+ * Mohamed Ashraf Abdelmoneam El-tokhy
+ * Mohamed Sayed Mohamed El-Sayed
+ *
+ * Original project code.
+ */
+
 import { authActions } from "./auth-store";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "/api/v1";

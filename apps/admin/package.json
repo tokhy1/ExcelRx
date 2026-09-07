@@ -3,6 +3,11 @@
   "version": "0.0.0",
   "type": "module",
   "private": true,
+  "contributors": [
+    "Ghanem Helal Ghanem Ahmed",
+    "Mohamed Ashraf Abdelmoneam El-tokhy",
+    "Mohamed Sayed Mohamed El-Sayed"
+  ],
   "scripts": {
     "dev": "next dev --port 3001",
     "build": "next build",

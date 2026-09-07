@@ -38,6 +38,7 @@ Going to production is a configuration swap, not a code change.
 - [UK compliance](#uk-compliance)
 - [Production deployment](#production-deployment)
 - [Documentation](#documentation)
+- [Authors & development](#authors--development)
 - [License & disclaimer](#license--disclaimer)
 
 ---
@@ -353,6 +354,16 @@ move from local dev to production — only configuration.
 - [`docs/PHASE4_HANDOFF.md`](./docs/PHASE4_HANDOFF.md) — Phase 4 verification log.
 - [`docs/final-remediation-plan.md`](./docs/final-remediation-plan.md) — Phase 3
   audit remediation plan.
+
+## Authors & development
+
+This project was jointly designed, architected, and developed by:
+
+- **Ghanem Helal Ghanem Ahmed**
+- **Mohamed Ashraf Abdelmoneam El-tokhy**
+- **Mohamed Sayed Mohamed El-Sayed**
+
+See [`AUTHORS.md`](./AUTHORS.md) and [`NOTICE.md`](./NOTICE.md) for full authorship and project attribution information. Detailed architectural contribution maps, Git history analysis, and intellectual property provenance are available in [`docs/PROVENANCE.md`](./docs/PROVENANCE.md), [`docs/IP_PROVENANCE.md`](./docs/IP_PROVENANCE.md), and [`docs/CONTRIBUTION_MAP.md`](./docs/CONTRIBUTION_MAP.md).
 
 ## License & disclaimer
 

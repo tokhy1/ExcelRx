@@ -3,6 +3,11 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "contributors": [
+    "Ghanem Helal Ghanem Ahmed",
+    "Mohamed Ashraf Abdelmoneam El-tokhy",
+    "Mohamed Sayed Mohamed El-Sayed"
+  ],
   "exports": {
     "./*": "./*",
     "./tailwind.preset": "./tailwind.preset.js"

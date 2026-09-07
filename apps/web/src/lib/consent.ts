@@ -1,6 +1,15 @@
 "use client";
 
 /**
+ * Copyright (c) 2026
+ * Ghanem Helal Ghanem Ahmed
+ * Mohamed Ashraf Abdelmoneam El-tokhy
+ * Mohamed Sayed Mohamed El-Sayed
+ *
+ * Original project code.
+ */
+
+/**
  * ExcelRx Cookie Consent Management
  *
  * Single source of truth for consent storage, retrieval, and synchronization.

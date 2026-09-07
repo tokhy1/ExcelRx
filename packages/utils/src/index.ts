@@ -1,3 +1,12 @@
+/**
+ * Copyright (c) 2026
+ * Ghanem Helal Ghanem Ahmed
+ * Mohamed Ashraf Abdelmoneam El-tokhy
+ * Mohamed Sayed Mohamed El-Sayed
+ *
+ * Original project code.
+ */
+
 export const UTILS_PACKAGE = "@excelrx/utils" as const;
 
 export * from "./auth/crypto.util";

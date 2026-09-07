@@ -1,5 +1,14 @@
 "use client";
 
+/**
+ * Copyright (c) 2026
+ * Ghanem Helal Ghanem Ahmed
+ * Mohamed Ashraf Abdelmoneam El-tokhy
+ * Mohamed Sayed Mohamed El-Sayed
+ *
+ * Original project code.
+ */
+
 import { authActions } from "./auth-store";
 
 type RequestInit = globalThis.RequestInit;

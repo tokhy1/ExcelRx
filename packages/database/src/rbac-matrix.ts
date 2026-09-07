@@ -1,4 +1,13 @@
 /**
+ * Copyright (c) 2026
+ * Ghanem Helal Ghanem Ahmed
+ * Mohamed Ashraf Abdelmoneam El-tokhy
+ * Mohamed Sayed Mohamed El-Sayed
+ *
+ * Original project code.
+ */
+
+/**
  * ExcelRx — Unified RBAC Permission Matrix
  *
  * Single source of truth for roles, permissions, and role→permission mappings.

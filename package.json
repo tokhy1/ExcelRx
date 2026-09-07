@@ -1,6 +1,11 @@
 {
   "name": "excelrx",
   "private": true,
+  "contributors": [
+    "Ghanem Helal Ghanem Ahmed",
+    "Mohamed Ashraf Abdelmoneam El-tokhy",
+    "Mohamed Sayed Mohamed El-Sayed"
+  ],
   "scripts": {
     "dev": "turbo dev",
     "build": "turbo build",
