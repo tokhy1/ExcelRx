@@ -26,7 +26,7 @@ export const doctors = pgTable(
     gmcNumber: varchar("gmc_number", { length: 50 }).notNull().unique(),
     specialties: jsonb("specialties"),   // ["Dermatology", "General Practice"]
     bio: text("bio"),
-    signatureImageUrl: varchar("signature_image_url", { length: 255 }),
+    portraitImageKey: varchar("portrait_image_key", { length: 255 }),
     verificationStatus: varchar("verification_status", { length: 50 }).default("pending").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
@@ -52,6 +52,7 @@ export const pharmacists = pgTable(
       .unique()
       .references(() => users.id, { onDelete: "cascade" }),
     gphcNumber: varchar("gphc_number", { length: 50 }).notNull().unique(),
+    portraitImageKey: varchar("portrait_image_key", { length: 255 }),
     verificationStatus: varchar("verification_status", { length: 50 }).default("pending").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),

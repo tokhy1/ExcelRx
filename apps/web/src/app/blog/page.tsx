@@ -2,7 +2,9 @@ import { getBlogPosts, getBlogCategories } from "@/lib/api";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { SectionHeading, SafetyStrip } from "@excelrx/ui";
-import { ArrowRight, Clock, User, Tag } from "lucide-react";
+import { ImageWithFallback } from "@/components/image-with-fallback";
+import { optimizeImageUrl } from "@/lib/image";
+import { ArrowRight, Clock, Tag, BookOpen } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -12,39 +14,6 @@ export const metadata: Metadata = {
     "Expert insights, medication guides, and clinical healthcare updates from the Excel Rx clinical team.",
   alternates: { canonical: "/blog" },
 };
-
-const fallbackPosts = [
-  {
-    id: "1",
-    title: "Understanding Hair Loss: Causes, Myths, and Evidence-Based Treatments",
-    slug: "understanding-hair-loss",
-    excerpt: "Hair loss affects millions of men and women. We explain the science behind male pattern baldness and what clinical treatments actually work.",
-    readingTimeMinutes: 5,
-    author: "Dr Zubair Gani Wani",
-    category: "Men's Health",
-    publishedAt: "2026-02-15T00:00:00.000Z",
-  },
-  {
-    id: "2",
-    title: "How Online Consultations Work: Safe, Doctor-Led Healthcare",
-    slug: "how-online-consultations-work",
-    excerpt: "Learn how registered online pharmacies ensure patient safety with GMC-registered prescriber reviews and secure dispensing.",
-    readingTimeMinutes: 4,
-    author: "Majd Aljeroudi MRPharmS",
-    category: "Clinical Safety",
-    publishedAt: "2026-02-10T00:00:00.000Z",
-  },
-  {
-    id: "3",
-    title: "Weight Management: Clinical Approaches to Sustainable Health",
-    slug: "weight-management-clinical-approaches",
-    excerpt: "A look at modern medically supervised weight loss programs, GLP-1 medications, and long-term metabolic health.",
-    readingTimeMinutes: 6,
-    author: "Dr Zubair Gani Wani",
-    category: "Weight Management",
-    publishedAt: "2026-02-01T00:00:00.000Z",
-  },
-];
 
 export default async function BlogPage({
   searchParams,
@@ -58,7 +27,7 @@ export default async function BlogPage({
     getBlogCategories().catch(() => []),
   ]);
 
-  const posts = apiPosts.length > 0 ? apiPosts : fallbackPosts;
+  const posts = apiPosts || [];
 
   return (
     <>
@@ -75,50 +44,77 @@ export default async function BlogPage({
 
       <section className="bg-surface-brand pb-20 sm:pb-28">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
-            {posts.map((post: any) => {
-              const categoryName = post.tags?.[0]?.name || post.category?.name || "Healthcare";
-              const readingTime = post.readingTimeMinutes || post.readingTime || 4;
-              const authorName = post.author || "Clinical Team";
+          {posts.length > 0 ? (
+            <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
+              {posts.map((post: any) => {
+                let parsedMeta: any = {};
+                try {
+                  parsedMeta = typeof post.metadata === "string" ? JSON.parse(post.metadata) : (post.metadata || {});
+                } catch {}
 
-              return (
-                <Link
-                  key={post.id}
-                  href={`/blog/${post.slug}`}
-                  className="group overflow-hidden rounded-3xl border border-slate-200 bg-surface-light transition-all duration-300 hover:-translate-y-1 hover:border-accent-brand hover:shadow-xl flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="h-48 bg-gradient-to-br from-accent-brand/20 via-accent-soft/15 to-primary-brand/10 flex items-center justify-center p-6">
-                      <div className="size-14 rounded-2xl bg-surface-light/80 backdrop-blur-sm flex items-center justify-center text-accent-brand shadow-sm">
-                        <Tag className="size-7" />
+                const coverImage = parsedMeta.coverImage || post.coverImage || post.coverImageUrl;
+                const categoryName = post.tags?.[0]?.name || post.category?.name || "Healthcare";
+                const readingTime = post.readingTimeMinutes || post.readingTime || 4;
+                const authorName = parsedMeta.author || post.author || "Clinical Team";
+
+                return (
+                  <Link
+                    key={post.id}
+                    href={`/blog/${post.slug}`}
+                    className="group overflow-hidden rounded-3xl border border-slate-200 bg-surface-light transition-all duration-300 hover:-translate-y-1 hover:border-accent-brand hover:shadow-xl flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="relative h-48 w-full overflow-hidden bg-gradient-to-br from-accent-brand/20 via-accent-soft/15 to-primary-brand/10 flex items-center justify-center">
+                        <ImageWithFallback
+                          src={coverImage ? optimizeImageUrl(coverImage) : null}
+                          alt={post.title}
+                          fill
+                          sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                          className="object-cover transition-transform duration-500 group-hover:scale-105"
+                          fallback={
+                            <div className="size-14 rounded-2xl bg-surface-light/80 backdrop-blur-sm flex items-center justify-center text-accent-brand shadow-sm">
+                              <Tag className="size-7" />
+                            </div>
+                          }
+                        />
+                      </div>
+                      <div className="p-6 sm:p-8">
+                        <div className="flex items-center gap-3 text-xs font-bold text-ink-muted mb-3">
+                          <span className="rounded-full bg-accent-brand/10 px-3 py-1 text-accent-brand">
+                            {categoryName}
+                          </span>
+                          <span>{readingTime} min read</span>
+                        </div>
+                        <h2 className="text-xl font-extrabold text-ink-primary group-hover:text-accent-brand transition-colors">
+                          {post.title}
+                        </h2>
+                        <p className="mt-3 text-sm leading-relaxed text-ink-secondary line-clamp-3">
+                          {post.excerpt}
+                        </p>
                       </div>
                     </div>
-                    <div className="p-6 sm:p-8">
-                      <div className="flex items-center gap-3 text-xs font-bold text-ink-muted mb-3">
-                        <span className="rounded-full bg-accent-brand/10 px-3 py-1 text-accent-brand">
-                          {categoryName}
-                        </span>
-                        <span>{readingTime} min read</span>
-                      </div>
-                      <h2 className="text-xl font-extrabold text-ink-primary group-hover:text-accent-brand transition-colors">
-                        {post.title}
-                      </h2>
-                      <p className="mt-3 text-sm leading-relaxed text-ink-secondary line-clamp-3">
-                        {post.excerpt}
-                      </p>
-                    </div>
-                  </div>
 
-                  <div className="px-6 pb-6 sm:px-8 sm:pb-8 pt-0 flex items-center justify-between text-xs font-bold text-ink-muted border-t border-slate-100 pt-4 mt-2">
-                    <span>By {authorName}</span>
-                    <span className="inline-flex items-center gap-1 text-accent-brand group-hover:translate-x-1 transition-transform">
-                      Read article <ArrowRight className="size-3.5" />
-                    </span>
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
+                    <div className="px-6 pb-6 sm:px-8 sm:pb-8 pt-0 flex items-center justify-between text-xs font-bold text-ink-muted border-t border-slate-100 pt-4 mt-2">
+                      <span>By {authorName}</span>
+                      <span className="inline-flex items-center gap-1 text-accent-brand group-hover:translate-x-1 transition-transform">
+                        Read article <ArrowRight className="size-3.5" />
+                      </span>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="mx-auto max-w-md text-center py-16">
+              <div className="size-16 rounded-3xl bg-surface-light border border-slate-200 flex items-center justify-center mx-auto text-accent-brand mb-4 shadow-xs">
+                <BookOpen className="size-8" />
+              </div>
+              <h3 className="text-lg font-extrabold text-ink-primary">No articles published yet</h3>
+              <p className="mt-2 text-sm text-ink-secondary leading-relaxed">
+                Check back soon for clinical guidance and pharmacy news.
+              </p>
+            </div>
+          )}
         </div>
       </section>
 

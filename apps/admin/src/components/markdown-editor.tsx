@@ -50,7 +50,7 @@ export function MarkdownEditor({ value, onChange, placeholder, label, rows = 12 
     <div className="border border-gray-200 rounded-lg overflow-hidden">
       {label && (
         <div className="px-4 py-2 bg-gray-50 border-b border-gray-200">
-          <label className="text-xs text-text-muted uppercase font-semibold">{label}</label>
+          <label className="text-xs text-ink-muted uppercase font-semibold">{label}</label>
         </div>
       )}
 
@@ -72,7 +72,7 @@ export function MarkdownEditor({ value, onChange, placeholder, label, rows = 12 
           type="button"
           onClick={() => setPreview(!preview)}
           className={`px-3 py-1 text-xs rounded transition-colors ${
-            preview ? "bg-primary text-white" : "border border-gray-300 hover:bg-gray-100"
+            preview ? "bg-primary-brand text-surface-brand font-semibold" : "border border-gray-300 hover:bg-gray-100"
           }`}
         >
           {preview ? "Edit" : "Preview"}
@@ -84,7 +84,7 @@ export function MarkdownEditor({ value, onChange, placeholder, label, rows = 12 
           {value ? (
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{value}</ReactMarkdown>
           ) : (
-            <p className="text-text-muted italic">Nothing to preview</p>
+            <p className="text-ink-muted italic">Nothing to preview</p>
           )}
         </div>
       ) : (
@@ -94,11 +94,11 @@ export function MarkdownEditor({ value, onChange, placeholder, label, rows = 12 
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder || "Write your content in Markdown format..."}
           rows={rows}
-          className="w-full px-4 py-3 text-sm font-mono border-0 focus:outline-none focus:ring-2 focus:ring-primary/20 resize-y bg-white"
+          className="w-full px-4 py-3 text-sm font-mono border-0 focus:outline-none focus:ring-2 focus:ring-accent-brand/20 resize-y bg-white"
         />
       )}
 
-      <div className="px-4 py-2 bg-gray-50 border-t border-gray-200 text-xs text-text-muted">
+      <div className="px-4 py-2 bg-gray-50 border-t border-gray-200 text-xs text-ink-muted">
         Supports Markdown: **bold**, *italic*, ## headings, - lists, [links](url), ![images](url), `code`, &gt; quotes
       </div>
     </div>

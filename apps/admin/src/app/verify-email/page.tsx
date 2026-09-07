@@ -147,6 +147,18 @@ function VerifyEmailContent() {
     }
   }
 
+  if (status === "loading") {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-surface-brand p-4">
+        <div className="text-center p-8 rounded-3xl bg-surface-light border border-slate-200 shadow-xl max-w-sm w-full mx-auto animate-fade-in">
+          <div className="w-12 h-12 rounded-full border-4 border-accent-brand/20 border-t-accent-brand animate-spin mx-auto mb-4" />
+          <h2 className="text-base font-extrabold text-ink-primary">ExcelRx Security Verification</h2>
+          <p className="text-xs text-ink-muted mt-1">Checking email verification status...</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4 sm:p-6 relative overflow-hidden">
       {/* Ambient background glows */}

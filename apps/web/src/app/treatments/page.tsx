@@ -57,32 +57,15 @@ export default async function TreatmentsPage() {
                 </Link>
               ))
             ) : (
-              // Fallback cards if no API items loaded
-              [
-                { title: "Men's Health", desc: "Clinically approved treatments for erectile dysfunction, premature ejaculation, and hair loss.", slug: "mens-health" },
-                { title: "Weight Management", desc: "Doctor-supervised weight loss injections and support plans.", slug: "weight-management" },
-                { title: "Women's Health", desc: "Contraception, period delay, and hormonal healthcare consultations.", slug: "womens-health" },
-              ].map((c) => (
-                <Link
-                  key={c.slug}
-                  href={`/treatments`}
-                  className="group relative overflow-hidden rounded-3xl border border-slate-200 bg-surface-light p-8 transition-all duration-300 hover:-translate-y-1 hover:border-accent-brand hover:shadow-xl flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="h-1.5 w-12 rounded-full bg-gradient-to-r from-accent-brand to-accent-soft" />
-                    <h2 className="mt-6 text-2xl font-extrabold text-ink-primary group-hover:text-accent-brand transition-colors">
-                      {c.title}
-                    </h2>
-                    <p className="mt-3 text-sm leading-relaxed text-ink-secondary">{c.desc}</p>
-                  </div>
-                  <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between">
-                    <span className="text-xs font-bold text-ink-muted">Online consultation</span>
-                    <span className="inline-flex items-center gap-1.5 text-sm font-bold text-accent-brand group-hover:translate-x-1 transition-transform">
-                      Learn more <ArrowRight className="size-4" />
-                    </span>
-                  </div>
-                </Link>
-              ))
+              <div className="col-span-full mx-auto max-w-md text-center py-16">
+                <div className="size-16 rounded-3xl bg-surface-light border border-slate-200 flex items-center justify-center mx-auto text-accent-brand mb-4 shadow-xs">
+                  <Stethoscope className="size-8" />
+                </div>
+                <h3 className="text-lg font-extrabold text-ink-primary">No clinical services available</h3>
+                <p className="mt-2 text-sm text-ink-secondary leading-relaxed">
+                  Our doctor-led treatments are currently being updated. Please check back shortly.
+                </p>
+              </div>
             )}
           </div>
         </div>

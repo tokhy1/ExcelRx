@@ -6,86 +6,12 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { marked } from "marked";
 import { JsonLd } from "@/components/json-ld";
+import { ImageWithFallback } from "@/components/image-with-fallback";
+import { optimizeImageUrl } from "@/lib/image";
 import { SectionHeading, SafetyStrip, Breadcrumb, BreadcrumbList, BreadcrumbItem, BreadcrumbLink, BreadcrumbPage, BreadcrumbSeparator } from "@excelrx/ui";
-import { ArrowLeft, Clock, User, Calendar } from "lucide-react";
+import { ArrowLeft, Clock, Calendar, BookOpen } from "lucide-react";
 
 const SITE_URL = process.env.FRONTEND_URL ?? "http://localhost:8080";
-
-const fallbackBlogArticles: Record<string, any> = {
-  "understanding-hair-loss": {
-    id: "1",
-    title: "Understanding Hair Loss: Causes, Myths, and Evidence-Based Treatments",
-    slug: "understanding-hair-loss",
-    excerpt: "Hair loss affects millions of men and women. We explain the science behind male pattern baldness and what clinical treatments actually work.",
-    author: "Dr Zubair Gani Wani",
-    category: "Men's Health",
-    readingTimeMinutes: 5,
-    publishedAt: "2026-02-15T00:00:00.000Z",
-    content: `## What Causes Male Pattern Baldness?
-
-Androgenetic alopecia, commonly referred to as male pattern baldness, is the most common cause of hair loss in men. It is primarily driven by a genetic sensitivity to dihydrotestosterone (DHT), a potent derivative of testosterone.
-
-When DHT binds to receptors in genetically susceptible hair follicles, it triggers a process known as miniaturisation. Over successive growth cycles:
-- The growth phase (anagen) becomes shorter
-- The resting phase (telogen) becomes longer
-- The follicle shrinks in size, producing thinner and shorter hairs
-- Eventually, the follicle ceases producing visible hair altogether
-
-## Clinically Proven Treatments
-
-There are two primary medications licensed in the UK with robust clinical trial evidence:
-
-1. **Finasteride (Oral 1mg daily):** A 5-alpha reductase inhibitor that blocks the conversion of testosterone into DHT, reducing serum and scalp DHT levels by approximately 60-70%. Clinical trials show that finasteride stops further hair loss in over 80% of men and stimulates regrowth in a significant proportion.
-2. **Minoxidil (Topical solution or foam):** A vasodilator and potassium channel opener that increases blood flow, oxygen, and nutrient delivery to miniaturised hair follicles, prolonging the anagen growth phase.
-
-## When to Seek Medical Advice
-
-Starting treatment early before hair follicles become permanently dormant yields the best clinical outcomes. If you notice a receding hairline or thinning on the crown, an online medical consultation with our clinical team can evaluate your suitability for prescription treatments.`,
-  },
-  "how-online-consultations-work": {
-    id: "2",
-    title: "How Online Consultations Work: Safe, Doctor-Led Healthcare",
-    slug: "how-online-consultations-work",
-    excerpt: "Learn how registered online pharmacies ensure patient safety with GMC-registered prescriber reviews and secure dispensing.",
-    author: "Majd Aljeroudi MRPharmS",
-    category: "Clinical Safety",
-    readingTimeMinutes: 4,
-    publishedAt: "2026-02-10T00:00:00.000Z",
-    content: `## The Evolution of Digital Pharmacy
-
-Digital healthcare allows patients to access clinical assessments and authentic prescription medications with privacy and convenience. However, patient safety requires strict adherence to regulatory standards set by the General Pharmaceutical Council (GPhC) and Healthcare Inspectorate Wales (HIW).
-
-## The Clinical Pathway
-
-1. **Confidential Online Questionnaire:** You provide details regarding your symptoms, medical history, concurrent conditions, allergies, and existing medications.
-2. **GMC Doctor Assessment:** Every consultation is personally reviewed by a registered prescriber. Algorithms never decide whether a medicine is issued.
-3. **Identity Verification:** Robust electronic ID checks ensure medications reach the verified patient.
-4. **Registered Pharmacy Dispensing:** Prescriptions are checked, labelled, and packed at our Cardiff premises under Superintendent Pharmacist oversight.
-5. **Tracked Plain Packaging:** Delivery via Royal Mail or DPD in plain, discreet packaging.`,
-  },
-  "weight-management-clinical-approaches": {
-    id: "3",
-    title: "Weight Management: Clinical Approaches to Sustainable Health",
-    slug: "weight-management-clinical-approaches",
-    excerpt: "A look at modern medically supervised weight loss programs, GLP-1 medications, and long-term metabolic health.",
-    author: "Dr Zubair Gani Wani",
-    category: "Weight Management",
-    readingTimeMinutes: 6,
-    publishedAt: "2026-02-01T00:00:00.000Z",
-    content: `## Modern Medical Weight Management
-
-Obesity is recognised as a complex, chronic metabolic condition rather than simply a matter of willpower. Hormonal signals between the gut and the brain regulate appetite, fullness, and energy balance.
-
-## The Role of GLP-1 Receptor Agonists
-
-GLP-1 (glucagon-like peptide-1) is a naturally occurring incretin hormone released by the intestines in response to food intake. Medically approved GLP-1 receptor agonists:
-- Slow gastric emptying, prolonging satiety
-- Target brain appetite centres to reduce hunger and food cravings
-- Improve insulin sensitivity and glycaemic control
-
-When combined with lifestyle, dietary, and physical activity support, clinical trials have shown meaningful and sustained weight reduction.`,
-  },
-};
 
 function renderPostContent(content: unknown): ReactNode {
   if (!content) return <p className="text-ink-secondary">No content available.</p>;
@@ -115,7 +41,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   try {
-    const post = (await getBlogPost(slug).catch(() => null)) || fallbackBlogArticles[slug];
+    const post = await getBlogPost(slug).catch(() => null);
     if (!post) return { title: "Article Not Found" };
     return {
       title: `${post.title} — Excel Rx Health Blog`,
@@ -146,14 +72,20 @@ export default async function BlogPostPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  let post = (await getBlogPost(slug).catch(() => null)) || fallbackBlogArticles[slug];
+  const post = await getBlogPost(slug).catch(() => null);
   if (!post) {
     notFound();
   }
 
-  const categoryName = post.tags?.[0]?.name || post.category || "Health Guidance";
-  const authorName = post.author || "Excel Rx Clinical Team";
-  const readingTime = post.readingTimeMinutes || post.readingTime || 4;
+  let parsedMeta: any = {};
+  try {
+    parsedMeta = typeof post.metadata === "string" ? JSON.parse(post.metadata) : (post.metadata || {});
+  } catch {}
+
+  const coverImage = parsedMeta.coverImage || (post as any).coverImage || (post as any).coverImageUrl;
+  const categoryName = post.tags?.[0]?.name || (post as any).category?.name || "Health Guidance";
+  const authorName = parsedMeta.author || (post as any).author || "Excel Rx Clinical Team";
+  const readingTime = post.readingTimeMinutes || (post as any).readingTime || 4;
 
   const articleLd = {
     "@context": "https://schema.org",
@@ -235,6 +167,23 @@ export default async function BlogPostPage({
       <section className="bg-surface-brand pb-20 sm:pb-28">
         <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
           <article className="rounded-3xl border border-slate-200 bg-surface-light p-8 sm:p-12 shadow-sm">
+            <div className="relative aspect-[16/9] w-full overflow-hidden rounded-2xl border border-slate-200/80 mb-10 shadow-xs bg-gradient-to-br from-accent-brand/20 via-accent-soft/15 to-primary-brand/10 flex items-center justify-center">
+              <ImageWithFallback
+                src={coverImage ? optimizeImageUrl(coverImage) : null}
+                alt={post.title}
+                fill
+                sizes="(max-width: 896px) 100vw, 896px"
+                className="object-cover"
+                priority
+                fallback={
+                  <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-accent-brand/10 via-accent-soft/10 to-primary-brand/5">
+                    <div className="size-16 rounded-3xl bg-surface-light/90 backdrop-blur-sm flex items-center justify-center text-accent-brand shadow-sm border border-slate-100">
+                      <BookOpen className="size-8" />
+                    </div>
+                  </div>
+                }
+              />
+            </div>
             <div className="prose prose-lg max-w-none text-ink-primary prose-headings:font-extrabold prose-headings:text-ink-primary prose-p:text-ink-secondary prose-p:leading-relaxed prose-li:text-ink-secondary prose-strong:text-ink-primary prose-a:text-accent-brand prose-a:font-bold">
               {renderPostContent(post.content)}
             </div>

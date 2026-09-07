@@ -47,10 +47,11 @@ export function AuthGuard({ children, requiredRoles }: { children: React.ReactNo
 
   if (redirecting) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-surface-cool">
-        <div className="text-center">
-          <div className="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin mx-auto mb-4" />
-          <p role="alert" className="text-text-secondary">Redirecting...</p>
+      <div className="min-h-screen flex items-center justify-center bg-surface-brand p-4">
+        <div className="text-center p-8 rounded-3xl bg-surface-light border border-slate-200 shadow-xl max-w-sm w-full mx-auto animate-fade-in">
+          <div className="w-12 h-12 rounded-full border-4 border-accent-brand/20 border-t-accent-brand animate-spin mx-auto mb-4" />
+          <h2 className="text-base font-extrabold text-ink-primary">ExcelRx Admin Portal</h2>
+          <p role="alert" className="text-xs text-ink-muted mt-1">Redirecting...</p>
         </div>
       </div>
     );
@@ -58,10 +59,11 @@ export function AuthGuard({ children, requiredRoles }: { children: React.ReactNo
 
   if (status === "loading") {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-surface-cool">
-        <div className="text-center">
-          <div className="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin mx-auto mb-4" />
-          <p role="alert" className="text-text-secondary">Loading...</p>
+      <div className="min-h-screen flex items-center justify-center bg-surface-brand p-4">
+        <div className="text-center p-8 rounded-3xl bg-surface-light border border-slate-200 shadow-xl max-w-sm w-full mx-auto animate-fade-in">
+          <div className="w-12 h-12 rounded-full border-4 border-accent-brand/20 border-t-accent-brand animate-spin mx-auto mb-4" />
+          <h2 className="text-base font-extrabold text-ink-primary">ExcelRx Admin Portal</h2>
+          <p role="alert" className="text-xs text-ink-muted mt-1">Verifying staff credentials...</p>
         </div>
       </div>
     );
@@ -69,10 +71,11 @@ export function AuthGuard({ children, requiredRoles }: { children: React.ReactNo
 
   if (status === "authenticated" && !hasRequiredRole) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-surface-cool">
-        <div className="text-center">
-          <div className="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin mx-auto mb-4" />
-          <p role="alert" className="text-text-secondary">Redirecting...</p>
+      <div className="min-h-screen flex items-center justify-center bg-surface-brand p-4">
+        <div className="text-center p-8 rounded-3xl bg-surface-light border border-slate-200 shadow-xl max-w-sm w-full mx-auto animate-fade-in">
+          <div className="w-12 h-12 rounded-full border-4 border-rose-500/20 border-t-rose-500 animate-spin mx-auto mb-4" />
+          <h2 className="text-base font-extrabold text-ink-primary">Access Restricted</h2>
+          <p role="alert" className="text-xs text-ink-muted mt-1">Redirecting to authorization check...</p>
         </div>
       </div>
     );

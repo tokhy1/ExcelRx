@@ -76,30 +76,30 @@ function AccountOverviewContent() {
     <div className="space-y-8">
       {/* Welcome Banner */}
       <div className="rounded-3xl border border-slate-200 bg-surface-light p-8 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <span className="text-xs font-bold uppercase tracking-[0.22em] text-accent-brand">
               Patient Portal
             </span>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-ink-primary">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-ink-primary mt-1">
               Welcome, {user.firstName}!
             </h1>
-            <p className="text-sm text-ink-secondary">
+            <p className="text-sm text-ink-secondary mt-1">
               Manage your confidential doctor consultations, prescriptions, and tracked pharmacy orders.
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0 self-start sm:self-auto">
             <Link
               href="/treatments"
-              className="inline-flex items-center gap-2 rounded-full bg-primary-brand px-6 py-3 text-xs font-bold text-surface-brand shadow-sm hover:bg-accent-brand hover:text-ink-primary transition-all"
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-primary-brand px-6 py-2.5 text-xs font-bold text-surface-brand shadow-xs hover:bg-accent-brand hover:text-ink-primary transition-all whitespace-nowrap"
             >
               <Stethoscope className="size-4" />
               <span>New Consultation</span>
             </Link>
             <Link
               href="/treatments"
-              className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-surface-brand px-6 py-3 text-xs font-bold text-ink-primary hover:border-accent-brand hover:text-accent-brand transition-all"
+              className="inline-flex items-center justify-center gap-2 rounded-full border border-slate-200 bg-surface-brand px-6 py-2.5 text-xs font-bold text-ink-primary hover:border-accent-brand hover:text-accent-brand transition-all whitespace-nowrap"
             >
               <ShoppingBag className="size-4" />
               <span>Browse Treatments</span>

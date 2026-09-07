@@ -32,7 +32,6 @@ export const companyData = {
     bio: "Majd Aljeroudi is our Superintendent Pharmacist, which means he is professionally accountable for this pharmacy and for everything we supply. He is a community pharmacist with nearly a decade of experience, and an independent prescriber who treats a wide range of conditions.",
     // S3 Media Key — resolved via S3_PUBLIC_ENDPOINT / CDN
     image: "public/team/majd-aljeroudi.jpg",
-    localFallbackImage: "/images/team/majd-aljeroudi.jpg",
   },
   prescriber: {
     name: "Dr Zubair Gani Wani",
@@ -43,7 +42,6 @@ export const companyData = {
     bio: "Dr Wani is a doctor registered with the General Medical Council. He works in men's health, with a particular focus on adult and medical circumcision and related conditions. At Excel Rx, Dr Wani reviews online consultations and decides whether treatment is appropriate.",
     // S3 Media Key — resolved via S3_PUBLIC_ENDPOINT / CDN
     image: "public/team/dr-zubair-wani.jpg",
-    localFallbackImage: "/images/team/dr-zubair-wani.jpg",
   },
 } as const;
 

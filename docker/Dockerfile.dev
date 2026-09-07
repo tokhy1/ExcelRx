@@ -31,6 +31,7 @@ COPY packages/types/package.json ./packages/types/
 COPY packages/ui/package.json ./packages/ui/
 COPY packages/utils/package.json ./packages/utils/
 COPY packages/config/package.json ./packages/config/
+COPY packages/storage/package.json ./packages/storage/
 COPY packages/database/package.json ./packages/database/
 COPY packages/email/package.json ./packages/email/
 

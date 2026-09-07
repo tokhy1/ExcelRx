@@ -1,8 +1,8 @@
 import { ConfigService } from "@nestjs/config";
-import { StorageService } from "./storage.service";
+import { NestStorageService } from "@excelrx/storage/nestjs";
 
 describe("StorageService", () => {
-  let service: StorageService;
+  let service: NestStorageService;
   let mockConfigService: jest.Mocked<Partial<ConfigService>>;
 
   const createService = (configValues: Record<string, string | undefined>) => {
@@ -11,7 +11,7 @@ describe("StorageService", () => {
         return configValues[key] !== undefined ? configValues[key] : defaultValue;
       }) as any,
     };
-    return new StorageService(mockConfigService as ConfigService);
+    return new NestStorageService(mockConfigService as ConfigService);
   };
 
   describe("Endpoint & URL Resolution with S3_PUBLIC_ENDPOINT", () => {

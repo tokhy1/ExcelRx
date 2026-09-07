@@ -12,6 +12,7 @@
     "clean": "rm -rf .next .turbo"
   },
   "dependencies": {
+    "@excelrx/storage": "workspace:*",
     "@excelrx/types": "workspace:*",
     "@excelrx/ui": "workspace:*",
     "@excelrx/utils": "workspace:*",

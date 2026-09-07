@@ -14,7 +14,7 @@ import {
 } from "@nestjs/common";
 import { OrdersService } from "./orders.service";
 import { InvoiceService } from "./invoice.service";
-import { StorageService } from "../storage/storage.service";
+import { StorageService } from "@excelrx/storage";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import { RequireAuthOnly, Roles } from "../common/decorators/permissions.decorator";
@@ -62,7 +62,8 @@ export class OrdersController {
   @Get(":id")
   @RequireAuthOnly()
   async getOrder(@CurrentUser() user: JwtPayload, @Param("id") id: string) {
-    return this.ordersService.getOrderById(id, user.sub);
+    const isStaff = user.roles?.some((r) => ["SuperAdmin", "Admin", "Pharmacist", "Doctor"].includes(r));
+    return this.ordersService.getOrderById(id, isStaff ? undefined : user.sub);
   }
 
   @Patch(":id/status")
@@ -93,7 +94,8 @@ export class OrdersController {
     @CurrentUser() user: JwtPayload,
     @Param("id") id: string,
   ) {
-    const order = await this.ordersService.getOrderById(id, user.sub);
+    const isStaff = user.roles?.some((r) => ["SuperAdmin", "Admin", "Pharmacist", "Doctor"].includes(r));
+    const order = await this.ordersService.getOrderById(id, isStaff ? undefined : user.sub);
     if (!order) {
       throw new BadRequestException("Order not found");
     }
@@ -109,7 +111,8 @@ export class OrdersController {
     @CurrentUser() user: JwtPayload,
     @Param("id") id: string,
   ) {
-    const order = await this.ordersService.getOrderById(id, user.sub);
+    const isStaff = user.roles?.some((r) => ["SuperAdmin", "Admin", "Pharmacist", "Doctor"].includes(r));
+    const order = await this.ordersService.getOrderById(id, isStaff ? undefined : user.sub);
     if (!order) {
       throw new BadRequestException("Order not found");
     }
@@ -139,4 +142,3 @@ export class OrdersController {
     return this.ordersService.updateOrder(id, body);
   }
 }
-

@@ -216,6 +216,18 @@ export default function SetupMfaPage() {
     router.push("/");
   }
 
+  if (status === "loading") {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-surface-brand p-4">
+        <div className="text-center p-8 rounded-3xl bg-surface-light border border-slate-200 shadow-xl max-w-sm w-full mx-auto animate-fade-in">
+          <div className="w-12 h-12 rounded-full border-4 border-accent-brand/20 border-t-accent-brand animate-spin mx-auto mb-4" />
+          <h2 className="text-base font-extrabold text-ink-primary">ExcelRx Security Setup</h2>
+          <p className="text-xs text-ink-muted mt-1">Loading multi-factor authentication...</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4 sm:p-6 relative overflow-hidden">
       {/* Ambient background glows */}
@@ -274,7 +286,7 @@ export default function SetupMfaPage() {
             <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200/80 flex flex-col items-center justify-center text-center space-y-4">
               {loadingSetup ? (
                 <div className="py-12 flex flex-col items-center gap-3">
-                  <div className="size-10 rounded-full border-3 border-accent-brand/20 border-t-accent-brand animate-spin" />
+                  <div className="size-10 rounded-full border-4 border-accent-brand/20 border-t-accent-brand animate-spin" />
                   <span className="text-xs text-ink-muted">Generating cryptographic TOTP key...</span>
                 </div>
               ) : qrDataUrl ? (

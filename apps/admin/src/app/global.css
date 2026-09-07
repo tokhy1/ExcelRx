@@ -1,17 +1,32 @@
 @import "tailwindcss";
 
+@source "../../../../packages/ui/src/**/*.{js,ts,jsx,tsx}";
+@source "../../../../packages/utils/src/**/*.{js,ts,jsx,tsx}";
+@source "../../../packages/ui/src/**/*.{js,ts,jsx,tsx}";
+@source "../../../packages/utils/src/**/*.{js,ts,jsx,tsx}";
+@source "../../packages/ui/src/**/*.{js,ts,jsx,tsx}";
+@source "../../packages/utils/src/**/*.{js,ts,jsx,tsx}";
+@source "../../**/*.{js,ts,jsx,tsx}";
+@source "../src/**/*.{js,ts,jsx,tsx}";
+@source "./src/**/*.{js,ts,jsx,tsx}";
+
 @custom-variant dark (&:is(.dark *));
 
 @theme {
   --color-primary-brand: #002a54;
   --color-primary-dark: #001b36;
+  --color-primary: #002a54;
   --color-accent-brand: #28c2c2;
   --color-accent-soft: #40d6a9;
+  --color-mint: #40d6a9;
   --color-surface-brand: #f3ffff;
   --color-surface-light: #ffffff;
+  --color-surface-cool: #f3ffff;
   --color-ink-primary: #002a54;
   --color-ink-secondary: #334155;
   --color-ink-muted: #6b7280;
+  --color-text-secondary: #334155;
+  --color-text-muted: #6b7280;
   --color-cloud: #edeef7;
   --color-smoke: #d3d6e0;
   --color-steel: #bcbfcc;
@@ -23,47 +38,64 @@
   --font-sans: "Manrope", system-ui, sans-serif;
   --font-heading: "Manrope", system-ui, sans-serif;
 
-  --animate-fade-in: fade-in 0.5s ease both;
-  --animate-fade-out: fade-out 0.3s ease both;
-  --animate-rise-in: rise-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
-  --animate-slide-up: slide-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-fade-in: fade-in 0.3s ease-out forwards;
+  --animate-fade-out: fade-out 0.2s ease-out forwards;
+  --animate-rise-in: rise-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  --animate-slide-up: slide-up 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   --animate-heartbeat: heartbeat 2s ease-in-out infinite;
   --animate-heartbeat-glow-center: heartbeat-glow-center 2s ease-in-out infinite;
   --animate-ecg-move: ecg-move 2s linear infinite;
   --animate-marquee: marquee 40s linear infinite;
+}
 
-  @keyframes fade-in {
-    from { opacity: 0; }
-    to { opacity: 1; }
-  }
-  @keyframes fade-out {
-    from { opacity: 1; }
-    to { opacity: 0; }
-  }
-  @keyframes rise-in {
-    from { opacity: 0; transform: translateY(1.5rem); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-  @keyframes slide-up {
-    from { opacity: 0; transform: translateY(2rem); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-  @keyframes heartbeat {
-    0%, 40%, 100% { transform: scale(1); }
-    20% { transform: scale(1.08); }
-  }
-  @keyframes heartbeat-glow-center {
-    0%, 40%, 100% { opacity: 0.3; transform: scale(1); box-shadow: 0 0 0 0 rgba(40, 194, 194, 0.4); }
-    20% { opacity: 1; transform: scale(1.5); box-shadow: 0 0 20px 8px rgba(40, 194, 194, 0.6); }
-  }
-  @keyframes ecg-move {
-    0% { transform: translateX(0); }
-    100% { transform: translateX(-1200px); }
-  }
-  @keyframes marquee {
-    0% { transform: translateX(0); }
-    100% { transform: translateX(-50%); }
-  }
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(1rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(1rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes heartbeat {
+  0%, 40%, 100% { transform: scale(1); }
+  20% { transform: scale(1.08); }
+}
+@keyframes heartbeat-glow-center {
+  0%, 40%, 100% { opacity: 0.3; transform: scale(1); box-shadow: 0 0 0 0 rgba(40, 194, 194, 0.4); }
+  20% { opacity: 1; transform: scale(1.5); box-shadow: 0 0 20px 8px rgba(40, 194, 194, 0.6); }
+}
+@keyframes ecg-move {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-1200px); }
+}
+@keyframes marquee {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+.animate-fade-in {
+  animation: fade-in 0.3s ease-out forwards;
+}
+.animate-fade-out {
+  animation: fade-out 0.2s ease-out forwards;
+}
+.animate-rise-in {
+  animation: rise-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.animate-slide-up {
+  animation: slide-up 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.border-3 {
+  border-width: 3px;
 }
 
 @layer base {

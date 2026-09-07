@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import { SectionHeading, SafetyStrip } from "@excelrx/ui";
 import { companyData, externalLinks } from "@excelrx/utils/client";
+import { ImageWithFallback } from "@/components/image-with-fallback";
 import { optimizeImageUrl } from "@/lib/image";
 import {
   ArrowRight,
@@ -13,6 +13,7 @@ import {
   Award,
   Stethoscope,
   Pill,
+  User,
 } from "lucide-react";
 
 export const metadata: Metadata = {
@@ -71,16 +72,18 @@ export default function AboutPage() {
               {/* Doctor Portrait Photo */}
               <div className="w-full md:w-80 shrink-0">
                 <div className="relative aspect-[4/5] sm:aspect-[3/4] md:h-80 w-full overflow-hidden rounded-2xl border border-slate-200/90 bg-surface-brand shadow-xs">
-                  <Image
-                    src={
-                      optimizeImageUrl(companyData.superintendent.image) ||
-                      companyData.superintendent.localFallbackImage
-                    }
+                  <ImageWithFallback
+                    src={optimizeImageUrl(companyData.superintendent.image)}
                     alt={companyData.superintendent.name}
                     fill
                     sizes="(max-width: 768px) 100vw, 320px"
                     className="object-cover object-center"
                     priority
+                    fallback={
+                      <div className="flex h-full w-full items-center justify-center bg-slate-100 text-slate-400">
+                        <User className="size-20 opacity-40" />
+                      </div>
+                    }
                   />
                   <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between rounded-xl bg-slate-900/80 backdrop-blur-xs px-3 py-1.5 text-xs text-white">
                     <span className="flex items-center gap-1.5 font-semibold text-emerald-300">
@@ -157,16 +160,18 @@ export default function AboutPage() {
               {/* Doctor Portrait Photo */}
               <div className="w-full md:w-80 shrink-0">
                 <div className="relative aspect-[4/5] sm:aspect-[3/4] md:h-80 w-full overflow-hidden rounded-2xl border border-slate-200/90 bg-surface-brand shadow-xs">
-                  <Image
-                    src={
-                      optimizeImageUrl(companyData.prescriber.image) ||
-                      companyData.prescriber.localFallbackImage
-                    }
+                  <ImageWithFallback
+                    src={optimizeImageUrl(companyData.prescriber.image)}
                     alt={companyData.prescriber.name}
                     fill
                     sizes="(max-width: 768px) 100vw, 320px"
                     className="object-cover object-center"
                     priority
+                    fallback={
+                      <div className="flex h-full w-full items-center justify-center bg-slate-100 text-slate-400">
+                        <User className="size-20 opacity-40" />
+                      </div>
+                    }
                   />
                   <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between rounded-xl bg-slate-900/80 backdrop-blur-xs px-3 py-1.5 text-xs text-white">
                     <span className="flex items-center gap-1.5 font-semibold text-emerald-300">

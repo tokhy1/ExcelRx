@@ -12,11 +12,12 @@
  * Run with:  pnpm db:seed-dev
  */
 
-import { eq, sql } from "drizzle-orm";
+import { eq, or, sql } from "drizzle-orm";
 import * as argon2 from "argon2";
 import * as crypto from "node:crypto";
 import { db } from "./client";
 import { seedStorage } from "./seed-storage";
+import { seedProducts } from "./seed-products";
 import {
   roles, permissions, rolePermissions, type Role,
   users, userRoles,
@@ -176,72 +177,6 @@ async function seedRolePermissions(
 }
 
 // ═══════════════════════════════════════════════════════════════
-// Part 2 — Catalog (categories, products, variants, inventory)
-// ═══════════════════════════════════════════════════════════════
-
-async function seedCatalog() {
-  console.info("→ Seeding catalog categories...");
-
-  const [hairLoss] = await db.insert(categories).values({ name: "Hair Loss", slug: "hair-loss", orderIndex: 1 }).onConflictDoUpdate({ target: categories.slug, set: { name: "Hair Loss" } }).returning();
-  const [sexualHealth] = await db.insert(categories).values({ name: "Sexual Health", slug: "sexual-health", orderIndex: 2 }).onConflictDoUpdate({ target: categories.slug, set: { name: "Sexual Health" } }).returning();
-  const [skinCare] = await db.insert(categories).values({ name: "Skin Care", slug: "skin-care", orderIndex: 3 }).onConflictDoUpdate({ target: categories.slug, set: { name: "Skin Care" } }).returning();
-  const [weightLoss] = await db.insert(categories).values({ name: "Weight Management", slug: "weight-management", orderIndex: 4 }).onConflictDoUpdate({ target: categories.slug, set: { name: "Weight Management" } }).returning();
-  await db.insert(categories).values({ name: "Mental Health", slug: "mental-health", orderIndex: 5 }).onConflictDoUpdate({ target: categories.slug, set: { name: "Mental Health" } }).returning();
-  const [allergies] = await db.insert(categories).values({ name: "Allergies", slug: "allergies", orderIndex: 6 }).onConflictDoUpdate({ target: categories.slug, set: { name: "Allergies" } }).returning();
-
-  console.info("→ Seeding treatments...");
-
-  const treatFin = await db.insert(treatments).values({ name: "Finasteride", slug: "finasteride", description: "Effective treatment for male pattern baldness. Finasteride works by reducing DHT levels, helping to prevent further hair loss and promote regrowth.", categoryId: hairLoss!.id, status: "active" }).onConflictDoUpdate({ target: treatments.slug, set: { name: "Finasteride" } }).returning().then(r => r[0]);
-  const treatMinox = await db.insert(treatments).values({ name: "Minoxidil", slug: "minoxidil", description: "Topical treatment for hair loss available as a solution or foam. Suitable for both men and women experiencing pattern hair loss.", categoryId: hairLoss!.id, status: "active" }).onConflictDoUpdate({ target: treatments.slug, set: { name: "Minoxidil" } }).returning().then(r => r[0]);
-  const treatEd = await db.insert(treatments).values({ name: "Erectile Dysfunction", slug: "erectile-dysfunction", description: "Discrete and effective treatments for erectile dysfunction, including sildenafil and tadalafil. Free online consultation included.", categoryId: sexualHealth!.id, status: "active" }).onConflictDoUpdate({ target: treatments.slug, set: { name: "Erectile Dysfunction" } }).returning().then(r => r[0]);
-  await db.insert(treatments).values({ name: "Acne", slug: "acne", description: "Prescription-strength acne treatments including topical and oral medications. Start with a free consultation.", categoryId: skinCare!.id, status: "active" }).onConflictDoUpdate({ target: treatments.slug, set: { name: "Acne" } }).returning();
-  await db.insert(treatments).values({ name: "Weight Loss", slug: "weight-loss", description: "Medically supervised weight loss treatments including semaglutide-based options. Begin with a free consultation.", categoryId: weightLoss!.id, status: "active" }).onConflictDoUpdate({ target: treatments.slug, set: { name: "Weight Loss" } }).returning();
-
-  console.info("→ Seeding products...");
-
-  const prodFin = await db.insert(products).values({ name: "Finasteride 1mg Tablets", slug: "finasteride-1mg-tablets", description: "Generic finasteride 1mg tablets for the treatment of male pattern baldness. Reduces DHT levels to prevent hair loss.", isPrescriptionOnly: true, categoryId: hairLoss!.id, status: "active" }).onConflictDoUpdate({ target: products.slug, set: { name: "Finasteride 1mg Tablets" } }).returning().then(r => r[0]);
-  const prodMinox = await db.insert(products).values({ name: "Minoxidil 5% Solution", slug: "minoxidil-5-solution", description: "Topical minoxidil solution for the treatment of hair loss. Apply directly to the scalp twice daily for best results.", isPrescriptionOnly: false, categoryId: hairLoss!.id, status: "active" }).onConflictDoUpdate({ target: products.slug, set: { name: "Minoxidil 5% Solution" } }).returning().then(r => r[0]);
-  const prodSild = await db.insert(products).values({ name: "Sildenafil 50mg Tablets", slug: "sildenafil-50mg-tablets", description: "Effective treatment for erectile dysfunction. Take one tablet approximately 30-60 minutes before sexual activity.", isPrescriptionOnly: true, categoryId: sexualHealth!.id, status: "active" }).onConflictDoUpdate({ target: products.slug, set: { name: "Sildenafil 50mg Tablets" } }).returning().then(r => r[0]);
-  const prodTada = await db.insert(products).values({ name: "Tadalafil 10mg Tablets", slug: "tadalafil-10mg-tablets", description: "Longer-lasting ED treatment. Effects can last up to 36 hours, giving greater flexibility than other options.", isPrescriptionOnly: true, categoryId: sexualHealth!.id, status: "active" }).onConflictDoUpdate({ target: products.slug, set: { name: "Tadalafil 10mg Tablets" } }).returning().then(r => r[0]);
-  const prodCet = await db.insert(products).values({ name: "Cetirizine 10mg Tablets", slug: "cetirizine-10mg-tablets", description: "Non-drowsy antihistamine for the relief of hay fever and allergy symptoms. One tablet daily provides 24-hour relief.", isPrescriptionOnly: false, categoryId: allergies!.id, status: "active" }).onConflictDoUpdate({ target: products.slug, set: { name: "Cetirizine 10mg Tablets" } }).returning().then(r => r[0]);
-
-  console.info("→ Seeding product variants...");
-
-  if (prodFin) {
-    const [v1] = await db.insert(productVariants).values({ productId: prodFin.id, sku: "FIN-001-28", strength: "1mg", packSize: "28 tablets", price: "19.99", compareAtPrice: "29.99", status: "active" }).onConflictDoUpdate({ target: productVariants.sku, set: { price: "19.99" } }).returning();
-    if (v1) await db.insert(inventory).values({ variantId: v1.id, quantity: 150, lowStockThreshold: 20 }).onConflictDoNothing();
-    const [v2] = await db.insert(productVariants).values({ productId: prodFin.id, sku: "FIN-001-84", strength: "1mg", packSize: "84 tablets", price: "49.99", compareAtPrice: "69.99", status: "active" }).onConflictDoUpdate({ target: productVariants.sku, set: { price: "49.99" } }).returning();
-    if (v2) await db.insert(inventory).values({ variantId: v2.id, quantity: 5, lowStockThreshold: 15 }).onConflictDoNothing();
-  }
-  if (prodMinox) {
-    const [v3] = await db.insert(productVariants).values({ productId: prodMinox.id, sku: "MIN-005-1", strength: "5%", packSize: "60ml solution", price: "14.99", status: "active" }).onConflictDoUpdate({ target: productVariants.sku, set: { price: "14.99" } }).returning();
-    if (v3) await db.insert(inventory).values({ variantId: v3.id, quantity: 200, lowStockThreshold: 25 }).onConflictDoNothing();
-  }
-  if (prodSild) {
-    const [v4] = await db.insert(productVariants).values({ productId: prodSild.id, sku: "SIL-050-4", strength: "50mg", packSize: "4 tablets", price: "12.99", compareAtPrice: "19.99", status: "active" }).onConflictDoUpdate({ target: productVariants.sku, set: { price: "12.99" } }).returning();
-    if (v4) await db.insert(inventory).values({ variantId: v4.id, quantity: 300, lowStockThreshold: 30 }).onConflictDoNothing();
-    const [v5] = await db.insert(productVariants).values({ productId: prodSild.id, sku: "SIL-050-8", strength: "50mg", packSize: "8 tablets", price: "21.99", compareAtPrice: "34.99", status: "active" }).onConflictDoUpdate({ target: productVariants.sku, set: { price: "21.99" } }).returning();
-    if (v5) await db.insert(inventory).values({ variantId: v5.id, quantity: 250, lowStockThreshold: 25 }).onConflictDoNothing();
-  }
-  if (prodTada) {
-    const [v6] = await db.insert(productVariants).values({ productId: prodTada.id, sku: "TAD-010-4", strength: "10mg", packSize: "4 tablets", price: "14.99", status: "active" }).onConflictDoUpdate({ target: productVariants.sku, set: { price: "14.99" } }).returning();
-    if (v6) await db.insert(inventory).values({ variantId: v6.id, quantity: 200, lowStockThreshold: 20 }).onConflictDoNothing();
-  }
-  if (prodCet) {
-    const [v7] = await db.insert(productVariants).values({ productId: prodCet.id, sku: "CET-010-30", strength: "10mg", packSize: "30 tablets", price: "4.99", status: "active" }).onConflictDoUpdate({ target: productVariants.sku, set: { price: "4.99" } }).returning();
-    if (v7) await db.insert(inventory).values({ variantId: v7.id, quantity: 500, lowStockThreshold: 50 }).onConflictDoNothing();
-  }
-
-  // Treatment ↔ Product links
-  if (treatFin && prodFin) await db.insert(treatmentProducts).values({ treatmentId: treatFin.id, productId: prodFin.id }).onConflictDoNothing();
-  if (treatMinox && prodMinox) await db.insert(treatmentProducts).values({ treatmentId: treatMinox.id, productId: prodMinox.id }).onConflictDoNothing();
-  if (treatEd && prodSild) await db.insert(treatmentProducts).values({ treatmentId: treatEd.id, productId: prodSild.id }).onConflictDoNothing();
-  if (treatEd && prodTada) await db.insert(treatmentProducts).values({ treatmentId: treatEd.id, productId: prodTada.id }).onConflictDoNothing();
-
-  console.info("✓ Catalog seed complete");
-}
-
-// ═══════════════════════════════════════════════════════════════
 // Part 3 — Storage & Markdown Blog Pipeline
 // ═══════════════════════════════════════════════════════════════
 
@@ -268,15 +203,25 @@ async function seedFeatureFlags() {
 async function seedQuestionnaires() {
   console.info("→ Seeding Questionnaires...");
 
-  const [finasteride] = await db.select().from(treatments).where(eq(treatments.slug, "finasteride")).limit(1);
-  if (!finasteride) {
-    console.warn("Finasteride treatment not found — skipping questionnaire seed (catalog must seed first).");
+  let [treatment] = await db
+    .select()
+    .from(treatments)
+    .where(or(eq(treatments.slug, "hair-loss"), eq(treatments.slug, "finasteride")))
+    .limit(1);
+
+  if (!treatment) {
+    const allTreatments = await db.select().from(treatments).limit(1);
+    treatment = allTreatments[0];
+  }
+
+  if (!treatment) {
+    console.warn("Treatment not found — skipping questionnaire seed (catalog must seed first).");
     return;
   }
 
   let [template] = await db.select().from(questionnaireTemplates).where(eq(questionnaireTemplates.title, "Hair Loss Assessment")).limit(1);
   if (!template) {
-    [template] = await db.insert(questionnaireTemplates).values({ treatmentId: finasteride.id, title: "Hair Loss Assessment", version: 1, isActive: true }).returning();
+    [template] = await db.insert(questionnaireTemplates).values({ treatmentId: treatment.id, title: "Hair Loss Assessment", version: 1, isActive: true }).returning();
     console.info("  Created new Hair Loss Assessment template");
   } else {
     console.info("  Found existing Hair Loss Assessment template");
@@ -415,18 +360,13 @@ async function seedTestOrders() {
   };
 
   const orderNumbers = ["EXL-001", "EXL-002", "EXL-003", "EXL-004", "EXL-005", "EXL-006", "EXL-007"];
+  const availableVariants = await db.select().from(productVariants).limit(20);
 
   for (let i = 0; i < Math.min(orderNumbers.length, customerIds.length); i++) {
     const status = statuses[i % statuses.length];
     const orderNumber = orderNumbers[i];
     const userId = customerIds[i];
 
-    // Idempotent: reuse the existing order (by unique order number) so re-running
-    // the seed corrects/completes it instead of duplicating. An order is only
-    // ever created in a `payment_pending` state by the real checkout flow; seed
-    // data may place it directly into a terminal/fulfilled state, but doing so
-    // WITHOUT a backing `payments` row is an invalid domain state ("bought
-    // without payment"). So every non-cancelled seeded order must get a payment.
     let orderId: string;
     const [existing] = await db.select({ id: orders.id }).from(orders).where(eq(orders.orderNumber, orderNumber)).limit(1);
     if (existing) {
@@ -440,7 +380,7 @@ async function seedTestOrders() {
         status,
         ...statusDetails[status],
         currency: "GBP",
-        createdAt: new Date(Date.now() - (i * 2 * 24 * 60 * 60 * 1000)), // Different dates
+        createdAt: new Date(Date.now() - (i * 2 * 24 * 60 * 60 * 1000)),
         updatedAt: new Date(Date.now() - (i * 2 * 24 * 60 * 60 * 1000)),
       };
       await db.insert(orders).values(orderData);
@@ -448,22 +388,22 @@ async function seedTestOrders() {
 
     try {
       // Insert order items (skip if already present)
-      const variantId = i % 3 === 0 ? "FIN-001-28" : i % 3 === 1 ? "MIN-005-1" : "SIL-050-4";
-      const [variant] = await db.select({ id: productVariants.id }).from(productVariants).where(eq(productVariants.sku, variantId)).limit(1);
+      const variant = availableVariants.length > 0 ? availableVariants[i % availableVariants.length] : null;
 
       if (variant) {
         const [existingItem] = await db.select({ id: orderItems.id }).from(orderItems).where(eq(orderItems.orderId, orderId)).limit(1);
         if (!existingItem) {
+          const prodTitle = variant.sku.replace(/-/g, " ");
           await db.insert(orderItems).values({
             id: crypto.randomUUID(),
             orderId,
             variantId: variant.id,
-            productName: i % 3 === 0 ? "Finasteride 1mg Tablets" : i % 3 === 1 ? "Minoxidil 5% Solution" : "Sildenafil 50mg Tablets",
-            variantName: `v${variant.strength || ""} ${variant.packSize || ""}`,
+            productName: prodTitle.replace(/\b\w/g, (l: string) => l.toUpperCase()),
+            variantName: `${variant.strength || ""} ${variant.packSize || ""}`.trim() || "Standard",
             quantity: 1,
-            unitPrice: i % 3 === 0 ? "19.99" : i % 3 === 1 ? "14.99" : "12.99",
-            totalPrice: i % 3 === 0 ? "19.99" : i % 3 === 1 ? "14.99" : "12.99",
-            isPrescriptionOnly: i % 3 === 0 ? 1 : 0,
+            unitPrice: variant.price || "19.99",
+            totalPrice: variant.price || "19.99",
+            isPrescriptionOnly: 1,
             vatRate: "20.00",
           });
         }
@@ -482,9 +422,7 @@ async function seedTestOrders() {
         }
       }
 
-      // Payment record — required for every non-cancelled order. Without it the
-      // order is in an invalid "paid/fulfilled without payment" state, which
-      // makes payment-lifecycle operations (confirm/refund/pharmacy) fail.
+      // Payment record
       if (status !== "cancelled") {
         const [existingPayment] = await db.select({ id: payments.id }).from(payments).where(eq(payments.orderId, orderId)).limit(1);
         if (!existingPayment) {
@@ -510,7 +448,7 @@ async function seedTestOrders() {
           }
         }
       }
-    } catch (err) {
+    } catch (err: any) {
       console.warn(`Failed to create order ${orderNumber}:`, err.message);
     }
   }
@@ -702,7 +640,7 @@ async function main() {
     await seedRolePermissions(roleMap, permMap);
     await seedAdminUser();
     // 2. Development/demo data
-    await seedCatalog();
+    await seedProducts();
     await syncMediaAndBlog();
     await seedFeatureFlags();
     await seedQuestionnaires();

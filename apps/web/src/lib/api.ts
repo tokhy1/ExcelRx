@@ -87,6 +87,8 @@ export interface BlogPost {
   publishedAt: string;
   readingTimeMinutes: number | null;
   content: any;
+  /** JSON blob stored in the DB – may arrive as a string or parsed object */
+  metadata: Record<string, any> | string | null;
   category: { name: string; slug: string } | null;
   tags: Array<{ id: string; name: string; slug: string }>;
 }

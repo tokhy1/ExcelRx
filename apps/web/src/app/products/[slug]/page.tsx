@@ -1,7 +1,7 @@
 import { getCatalogProduct } from "@/lib/api";
 import Link from "next/link";
-import Image from "next/image";
 import { notFound } from "next/navigation";
+import { ImageWithFallback } from "@/components/image-with-fallback";
 import { optimizeImageUrl } from "@/lib/image";
 import { ProductPurchase } from "@/components/product-purchase";
 import {
@@ -155,13 +155,20 @@ export default async function ProductDetailPage({
             <div className="space-y-4">
               <div className="relative aspect-square bg-surface-light rounded-3xl overflow-hidden border border-slate-200 shadow-sm flex items-center justify-center p-8">
                 {product.images && product.images[0] ? (
-                  <Image
+                  <ImageWithFallback
                     src={optimizeImageUrl(product.images[0].url) ?? product.images[0].url}
                     alt={product.images[0].altText || product.name}
                     fill
                     priority
                     sizes="(min-width: 1024px) 50vw, 100vw"
                     className="object-contain p-8"
+                    fallback={
+                      <div className="flex h-full w-full items-center justify-center">
+                        <div className="size-24 rounded-full bg-slate-100 flex items-center justify-center text-ink-muted">
+                          <Pill className="size-12 text-accent-brand/50" />
+                        </div>
+                      </div>
+                    }
                   />
                 ) : (
                   <div className="size-24 rounded-full bg-slate-100 flex items-center justify-center text-ink-muted">
@@ -182,12 +189,17 @@ export default async function ProductDetailPage({
                       key={img.id}
                       className="relative aspect-square bg-surface-light rounded-2xl overflow-hidden border border-slate-200 p-2"
                     >
-                      <Image
+                      <ImageWithFallback
                         src={optimizeImageUrl(img.url) ?? img.url}
-                        alt={img.altText || ""}
+                        alt={img.altText || product.name}
                         fill
                         sizes="120px"
                         className="object-contain p-2"
+                        fallback={
+                          <div className="flex h-full w-full items-center justify-center bg-slate-50">
+                            <Pill className="size-6 text-accent-brand/40" />
+                          </div>
+                        }
                       />
                     </div>
                   ))}

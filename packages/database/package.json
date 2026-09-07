@@ -33,7 +33,7 @@
     "clean": "rm -rf .turbo dist"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1101.0",
+    "@excelrx/storage": "workspace:*",
     "argon2": "^0.45.1",
     "dotenv": "^16.4.5",
     "drizzle-orm": "^0.43.1",

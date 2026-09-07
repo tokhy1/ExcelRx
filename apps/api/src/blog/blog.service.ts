@@ -30,6 +30,7 @@ export class BlogService {
         excerpt: blogPosts.excerpt,
         publishedAt: blogPosts.publishedAt,
         readingTimeMinutes: blogPosts.readingTimeMinutes,
+        metadata: blogPosts.metadata,
         category: { name: blogCategories.name, slug: blogCategories.slug },
       })
       .from(blogPosts)

@@ -22,7 +22,6 @@ COPY package.json pnpm-workspace.yaml turbo.json pnpm-lock.yaml ./
 COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
 COPY apps/admin/package.json ./apps/admin/
-COPY apps/cms/package.json ./apps/cms/
 
 # Full packages dir — drizzle schema + config live here
 COPY packages/ ./packages/

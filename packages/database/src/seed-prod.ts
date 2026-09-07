@@ -18,6 +18,7 @@
 
 import { db } from "./client";
 import { roles, permissions, rolePermissions, type Role } from "./schema";
+import { seedProducts } from "./seed-products";
 
 // ─── Types ────────────────────────────────────────────────────────────────
 
@@ -217,7 +218,7 @@ async function seedRolePermissions(
 
 async function main() {
   console.info("=== ExcelRx Production Seed ===");
-  console.info("Seeding: roles + permissions ONLY");
+  console.info("Seeding: roles + permissions + product catalog");
   if (!process.env.DATABASE_URL) {
     console.warn("DATABASE_URL not set; using default local connection");
   }
@@ -225,7 +226,8 @@ async function main() {
     const roleMap = await seedRoles();
     const permMap = await seedPermissions();
     await seedRolePermissions(roleMap, permMap);
-    console.info("✅ Production seed complete (roles + permissions only)");
+    await seedProducts();
+    console.info("✅ Production seed complete (roles + permissions + product catalog)");
     process.exit(0);
   } catch (err) {
     console.error("❌ Production seed failed:", err);

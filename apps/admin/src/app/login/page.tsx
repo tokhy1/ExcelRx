@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, FormEvent } from "react";
+import { useState, useEffect, FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { getPublicMediaUrl } from "@excelrx/storage/client";
 import { getApiUrl, fetchCsrfToken } from "@/lib/api-client";
-import { authActions } from "@/lib/auth-store";
+import { authActions, useAuth } from "@/lib/auth-store";
 import {
   Lock,
   Mail,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 
 export default function LoginPage() {
+  const { user, status } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -24,6 +26,25 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+
+  // Auto-redirect if already authenticated
+  useEffect(() => {
+    if (status === "authenticated" && user) {
+      const isStaff = (user.roles || []).some((r: string) =>
+        ["SuperAdmin", "Admin", "Doctor", "Pharmacist", "Support"].includes(r),
+      );
+
+      if (!user.emailVerified) {
+        router.push("/verify-email");
+      } else if (user.mustChangePassword) {
+        router.push("/change-password");
+      } else if (isStaff && !user.mfaEnabled) {
+        router.push("/setup-mfa");
+      } else {
+        router.push("/");
+      }
+    }
+  }, [status, user, router]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();

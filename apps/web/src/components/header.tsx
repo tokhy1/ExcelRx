@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { companyData, externalLinks } from "@excelrx/utils/client";
+import { getPublicMediaUrl } from "@excelrx/storage/client";
 import { useAuth, authActions } from "@/lib/auth-store";
 import { apiFetch } from "@/lib/api-client";
 
@@ -95,7 +96,14 @@ export function Header() {
       >
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
           <Link href="/" className="flex shrink-0 items-center" aria-label="Excel Rx home">
-            <Image src="/logos/Logo 1.svg" alt="Excel Rx" width={140} height={48} priority className="h-10 w-auto sm:h-12" />
+            <Image
+              src="/logos/Logo 1.svg"
+              alt="Excel Rx"
+              width={140}
+              height={48}
+              priority
+              className="h-10 w-auto sm:h-12"
+            />
           </Link>
 
           <nav className="hidden items-center gap-6 lg:flex" aria-label="Primary">

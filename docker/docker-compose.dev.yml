@@ -181,6 +181,8 @@ services:
       - /app/packages/utils/node_modules
       - /app/packages/utils/dist
       - /app/packages/config/node_modules
+      - /app/packages/storage/node_modules
+      - /app/packages/storage/dist
       - /app/packages/database/node_modules
       - /app/packages/database/dist
       - /app/packages/email/node_modules
@@ -245,6 +247,8 @@ services:
       - /app/packages/utils/node_modules
       - /app/packages/utils/dist
       - /app/packages/config/node_modules
+      - /app/packages/storage/node_modules
+      - /app/packages/storage/dist
       - /app/packages/database/node_modules
       - /app/packages/database/dist
       - /app/packages/email/node_modules
@@ -255,7 +259,8 @@ services:
       - /app/apps/admin/.next
       - /app/.turbo
     command: >
-      sh -c "pnpm --filter @excelrx/database build &&
+      sh -c "pnpm --filter @excelrx/storage build &&
+             pnpm --filter @excelrx/database build &&
              pnpm --filter @excelrx/types build &&
              pnpm --filter @excelrx/utils build &&
              pnpm --filter @excelrx/email build &&
@@ -301,6 +306,8 @@ services:
       - /app/packages/types/dist
       - /app/packages/utils/node_modules
       - /app/packages/utils/dist
+      - /app/packages/storage/node_modules
+      - /app/packages/storage/dist
       - /app/packages/database/node_modules
       - /app/packages/database/dist
       - /app/packages/email/node_modules

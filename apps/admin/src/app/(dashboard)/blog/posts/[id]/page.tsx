@@ -187,7 +187,7 @@ export default function BlogPostEdit() {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-80">
-        <div className="size-10 rounded-full border-3 border-accent-brand/20 border-t-accent-brand animate-spin" />
+        <div className="size-10 rounded-full border-4 border-accent-brand/20 border-t-accent-brand animate-spin" />
       </div>
     );
   }

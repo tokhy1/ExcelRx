@@ -1,18 +1,22 @@
 import Link from "next/link";
 import Image from "next/image";
 import { companyData, footerColumns, footerNav } from "@excelrx/utils/client";
+import { getPublicMediaUrl } from "@excelrx/storage/client";
 import { FacebookIcon, InstagramIcon, LinkedinIcon, TwitterIcon } from "@excelrx/ui";
 
-
 export function Footer() {
-
-
   return (
     <footer className="bg-primary-brand text-surface-brand mt-auto">
       <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between pb-12 border-b border-surface-brand/15">
           <Link href="/" aria-label="Excel Rx home">
-            <Image src="/logos/Logo 2.svg" alt="Excel Rx" width={140} height={48} className="h-10 w-auto sm:h-12" />
+            <Image
+              src="/logos/Logo 2.svg"
+              alt="Excel Rx"
+              width={140}
+              height={48}
+              className="h-10 w-auto sm:h-12"
+            />
           </Link>
           <div className="flex items-center gap-4 text-surface-brand/80">
             <span className="text-sm font-semibold">Connect with us:</span>

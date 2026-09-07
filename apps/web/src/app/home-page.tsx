@@ -1,67 +1,33 @@
 import Link from "next/link";
-import Image from "next/image";
 import { HeroEditorial } from "@/components/hero-editorial";
+import { ImageWithFallback } from "@/components/image-with-fallback";
 import { optimizeImageUrl } from "@/lib/image";
+import { User, BookOpen } from "lucide-react";
 import {
   TrustStrip,
   SafetyStrip,
   Band,
   SectionHeading,
 } from "@excelrx/ui";
-import { companyData } from "@excelrx/utils/client";
-import { conditionsData } from "@excelrx/utils/client";
+import { companyData, conditionsData } from "@excelrx/utils/client";
 
-const blogPosts = [
-  {
-    id: "understanding-hair-loss",
-    title: "Understanding Hair Loss: Causes, Myths, and Evidence-Based Treatments",
-    slug: "understanding-hair-loss",
-    excerpt: "Hair loss affects millions of men and women. We explain the science behind male pattern baldness and what clinical treatments actually work.",
-    readingTime: 5,
-    category: "Men's Health",
-    author: "Dr Zubair Gani Wani",
-  },
-  {
-    id: "how-online-consultations-work",
-    title: "How Online Consultations Work: Safe, Doctor-Led Healthcare",
-    slug: "how-online-consultations-work",
-    excerpt: "Learn how registered online pharmacies ensure patient safety with GMC-registered prescriber reviews and secure dispensing.",
-    readingTime: 4,
-    category: "Clinical Safety",
-    author: "Majd Aljeroudi MRPharmS",
-  },
-  {
-    id: "weight-management-clinical-approaches",
-    title: "Weight Management: Clinical Approaches to Sustainable Health",
-    slug: "weight-management-clinical-approaches",
-    excerpt: "A look at modern medically supervised weight loss programs, GLP-1 medications, and long-term metabolic health.",
-    readingTime: 6,
-    category: "Weight Loss",
-    author: "Dr Zubair Gani Wani",
-  },
-];
+interface HomePageProps {
+  posts?: any[];
+  treatments?: any[];
+}
 
-export default function HomePage() {
-  const displayConditions = conditionsData && conditionsData.length > 0 ? conditionsData : [
-    {
-      id: "mens-health",
-      slug: "mens-health",
-      title: "Men's Health",
-      tagline: "Assessment and treatment for conditions affecting men, reviewed by a doctor.",
-    },
-    {
-      id: "weight-loss",
-      slug: "weight-loss",
-      title: "Weight Loss",
-      tagline: "Supported weight management, assessed by a doctor before any treatment is offered.",
-    },
-    {
-      id: "hair-loss",
-      slug: "hair-loss",
-      title: "Hair Loss",
-      tagline: "A private assessment of what may be causing your hair loss, and honest advice on treatment.",
-    },
-  ];
+export default function HomePage({ posts = [], treatments = [] }: HomePageProps) {
+  // Prefer live DB treatments; fall back to static constants only when the API
+  // returns nothing (e.g. first-boot before seeding).
+  const displayConditions =
+    treatments.length > 0
+      ? treatments.map((t: any) => ({
+          id: t.id,
+          slug: t.slug,
+          title: t.name,
+          tagline: t.description || "Start a confidential online medical consultation to determine appropriate prescription treatments.",
+        }))
+      : conditionsData;
 
   return (
     <>
@@ -142,7 +108,7 @@ export default function HomePage() {
             intro="Each service begins with its own consultation. A doctor reviews every one before any treatment is offered."
           />
           <div className="mt-12 grid gap-6 md:grid-cols-3">
-            {displayConditions.map((condition) => (
+            {displayConditions.slice(0, 6).map((condition) => (
               <Link
                 key={condition.id}
                 href={`/treatments/${condition.slug}`}
@@ -156,6 +122,9 @@ export default function HomePage() {
                 </span>
               </Link>
             ))}
+            {displayConditions.length === 0 && (
+              <p className="col-span-full text-center text-sm text-ink-muted py-8">Our clinical services are currently being updated. Please check back shortly.</p>
+            )}
           </div>
 
           <div className="mt-12 text-center">
@@ -199,14 +168,12 @@ export default function HomePage() {
                   role: "Superintendent Pharmacist",
                   reg: `GPhC ${companyData.superintendent.registrationNumber}`,
                   image: companyData.superintendent.image,
-                  fallback: companyData.superintendent.localFallbackImage,
                 },
                 {
                   name: companyData.prescriber.name,
                   role: "Prescriber, GMC registered doctor",
                   reg: `GMC ${companyData.prescriber.registrationNumber}`,
                   image: companyData.prescriber.image,
-                  fallback: companyData.prescriber.localFallbackImage,
                 },
               ].map((person) => (
                 <div
@@ -214,12 +181,17 @@ export default function HomePage() {
                   className="flex items-center gap-5 rounded-3xl border border-slate-200 bg-surface-light p-6 shadow-xs hover:border-accent-brand/40 transition-colors"
                 >
                   <div className="relative h-16 w-16 sm:h-20 sm:w-20 shrink-0 overflow-hidden rounded-full border-2 border-accent-brand/30 bg-surface-brand shadow-xs">
-                    <Image
-                      src={optimizeImageUrl(person.image) || person.fallback}
+                    <ImageWithFallback
+                      src={optimizeImageUrl(person.image)}
                       alt={person.name}
                       fill
                       sizes="(max-width: 768px) 64px, 80px"
                       className="object-cover object-top"
+                      fallback={
+                        <div className="flex h-full w-full items-center justify-center bg-slate-100 text-slate-400">
+                          <User className="size-8 opacity-40" />
+                        </div>
+                      }
                     />
                   </div>
                   <div>
@@ -242,49 +214,82 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 7. From The Blog */}
-      <section className="bg-surface-light py-20 sm:py-28">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SectionHeading
-            eyebrow="From the blog"
-            title="Health advice and updates"
-            intro="Practical health information from our clinical team."
-          />
-          <div className="mt-12 grid gap-6 md:grid-cols-3">
-            {blogPosts.slice(0, 3).map((post) => (
+      {/* 7. From The Blog (Render only when posts are available) */}
+      {posts && posts.length > 0 && (
+        <section className="bg-surface-light py-20 sm:py-28">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <SectionHeading
+              eyebrow="From the blog"
+              title="Health advice and updates"
+              intro="Practical health information from our clinical team."
+            />
+            <div className="mt-12 grid gap-6 md:grid-cols-3">
+              {posts.slice(0, 3).map((post: any) => {
+                let parsedMeta: any = {};
+                try {
+                  parsedMeta = typeof post.metadata === "string" ? JSON.parse(post.metadata) : (post.metadata || {});
+                } catch {}
+
+                const coverImage = parsedMeta.coverImage || post.coverImage || post.coverImageUrl;
+                const categoryName = post.tags?.[0]?.name || post.category?.name || "Healthcare";
+                const readingTime = post.readingTimeMinutes || post.readingTime || 4;
+
+                return (
+                  <Link
+                    key={post.id}
+                    href={`/blog/${post.slug}`}
+                    className="group flex flex-col rounded-3xl border border-slate-200 bg-surface-brand overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:border-accent-brand hover:shadow-lg"
+                  >
+                    <div className="relative h-44 w-full overflow-hidden bg-gradient-to-br from-accent-brand/20 via-accent-soft/15 to-primary-brand/10 flex items-center justify-center">
+                      <ImageWithFallback
+                        src={coverImage ? optimizeImageUrl(coverImage) : null}
+                        alt={post.title}
+                        fill
+                        sizes="(max-width: 768px) 100vw, 380px"
+                        className="object-cover transition-transform duration-500 group-hover:scale-105"
+                        fallback={
+                          <div className="flex h-full w-full items-center justify-center">
+                            <div className="size-12 rounded-2xl bg-surface-light/80 backdrop-blur-sm flex items-center justify-center text-accent-brand shadow-sm">
+                              <BookOpen className="size-6" />
+                            </div>
+                          </div>
+                        }
+                      />
+                    </div>
+                    <div className="p-6 flex-1 flex flex-col justify-between">
+                      <div>
+                        <span className="text-xs font-bold uppercase tracking-widest text-accent-brand">
+                          {categoryName}
+                        </span>
+                        <h3 className="mt-3 text-lg font-extrabold text-ink-primary group-hover:text-accent-brand">
+                          {post.title}
+                        </h3>
+                        <p className="mt-2 text-sm leading-relaxed text-ink-secondary line-clamp-3">
+                          {post.excerpt}
+                        </p>
+                      </div>
+                      <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-ink-muted">
+                        <span>{readingTime} min read</span>
+                        <span className="font-bold text-accent-brand transition-transform group-hover:translate-x-1">
+                          Read more →
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+            <div className="mt-10 text-center">
               <Link
-                key={post.id}
-                href={`/blog/${post.slug}`}
-                className="group flex flex-col rounded-3xl border border-slate-200 bg-surface-brand p-6 transition-all duration-300 hover:-translate-y-1 hover:border-accent-brand hover:shadow-lg"
+                href="/blog"
+                className="inline-flex items-center gap-2 rounded-full border-2 border-primary-brand/20 px-7 py-3 text-sm font-bold text-ink-primary transition-all hover:border-accent-brand hover:text-accent-brand"
               >
-                <span className="text-xs font-bold uppercase tracking-widest text-accent-brand">
-                  {post.category}
-                </span>
-                <h3 className="mt-3 text-lg font-extrabold text-ink-primary group-hover:text-accent-brand">
-                  {post.title}
-                </h3>
-                <p className="mt-2 flex-1 text-sm leading-relaxed text-ink-secondary">
-                  {post.excerpt}
-                </p>
-                <div className="mt-4 flex items-center justify-between text-xs text-ink-muted">
-                  <span>{post.readingTime} min read</span>
-                  <span className="font-bold text-accent-brand transition-transform group-hover:translate-x-1">
-                    Read more →
-                  </span>
-                </div>
+                View all articles
               </Link>
-            ))}
+            </div>
           </div>
-          <div className="mt-10 text-center">
-            <Link
-              href="/blog"
-              className="inline-flex items-center gap-2 rounded-full border-2 border-primary-brand/20 px-7 py-3 text-sm font-bold text-ink-primary transition-all hover:border-accent-brand hover:text-accent-brand"
-            >
-              View all articles
-            </Link>
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* 8. Safety Strip */}
       <SafetyStrip />

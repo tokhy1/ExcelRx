@@ -431,7 +431,8 @@ interface ProductGroup {
   variants: Variant[];
 }
 
-async function main() {
+export async function seedProducts() {
+  console.info("→ Seeding product catalog from product dataset...");
   const rows = PRODUCT_ROWS as Row[];
   const groups = new Map<string, ProductGroup>();
 
@@ -473,7 +474,7 @@ async function main() {
     console.log(
       `DRY RUN - no database writes performed. Would upsert products=${pc} variants=${vc} categories/treatments=${cats.size}`,
     );
-    process.exit(0);
+    return;
   }
 
   const { db } = await import("./client");
@@ -608,23 +609,29 @@ async function main() {
       if (CREATE_INVENTORY) {
         await db
           .insert(inventory)
-          .values({ variantId: variant.id, quantity: 0, lowStockThreshold: 10 })
+          .values({ variantId: variant.id, quantity: 100, lowStockThreshold: 10 })
           .onConflictDoNothing();
         inventoryCount++;
       }
     }
   }
 
-  console.log(
-    `Import complete (dryRun=${DRY_RUN}). products=${productCount} variants=${variantCount} categories=${categoryCount} treatments=${treatmentCount} links=${treatmentProductLinkCount} inventory=${inventoryCount}`,
+  console.info(
+    `✓ Product catalog seed complete (dryRun=${DRY_RUN}). products=${productCount} variants=${variantCount} categories=${categoryCount} treatments=${treatmentCount} links=${treatmentProductLinkCount} inventory=${inventoryCount}`,
   );
-
-  const client = (db as unknown as { $client?: { end?: () => Promise<void> } }).$client;
-  if (client?.end) await client.end();
-  process.exit(0);
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+if (typeof require !== "undefined" && require.main === module) {
+  seedProducts()
+    .then(async () => {
+      const { db } = await import("./client");
+      const client = (db as unknown as { $client?: { end?: () => Promise<void> } }).$client;
+      if (client?.end) await client.end();
+      process.exit(0);
+    })
+    .catch((e) => {
+      console.error(e);
+      process.exit(1);
+    });
+}
+

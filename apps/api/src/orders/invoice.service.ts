@@ -3,7 +3,7 @@ import { db } from "@excelrx/database";
 import { orders, orderItems, invoices, users } from "@excelrx/database";
 import { eq } from "drizzle-orm";
 import PDFDocument from "pdfkit";
-import { StorageService } from "../storage/storage.service";
+import { StorageService, StorageKeys } from "@excelrx/storage";
 
 @Injectable()
 export class InvoiceService {
